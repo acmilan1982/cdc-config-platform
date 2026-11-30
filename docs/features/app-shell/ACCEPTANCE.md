@@ -35,8 +35,8 @@ formal_acceptance_execution_status=NOT_RUN               # 本次批准不宣布
 | ID | 关联需求 | 前置条件 | 操作 | 预期 | 证据 / 状态 |
 |---|---|---|---|---|---|
 | AS-AC-001 | AS-REQ-001、AS-REQ-002 | 已加载公共布局 | 打开任一公共布局页面，观察侧栏 | 侧栏固定 220px、始终展开、含完整标题“CDC 配置管理平台”，无折叠入口 | `PASSED_OWNER_MANUAL`（固定侧栏，5201 验收）+ 源码核对 |
-| AS-AC-002 | AS-REQ-003、AS-REQ-004 | 已加载公共布局 | 依次点击“配置管理”“运行监控”下各菜单项 | 菜单分组与项与 `menu.ts` 一致；当前路径对应项为选中态 | `STATIC_ONLY`（`default-active=route.path`）；菜单数据由 `menu.spec.ts` 覆盖（`PASS_UNIT`）；运行态选中同步待验证 |
-| AS-AC-003 | AS-REQ-006 | 已加载某页面 | 切换到不同分组/标题页面 | 面包屑显示“分组 / 标题”；空工作区不显示 | `STATIC_ONLY` |
+| AS-AC-002 | AS-REQ-003、AS-REQ-004 | 已加载公共布局 | 依次点击“配置管理”“运行监控”下各菜单项 | 菜单分组与项与 `menu.ts` 一致；当前路径对应项为选中态 | `PASS_BROWSER_PROBE`（2026-11-27，5202 构建 `index-1x59Uxdx`，Chromium 147，1366×768）：菜单分组实测「配置管理」4 项、「运行监控」6 项，与 `menu.ts` 一致；跨分组点击 数据源管理→探针端管理（`/config/client`，选中「探针端管理」）→CDC 节点状态（`/monitor/cdc-node`，选中「CDC 节点状态」）；经顶部已开标签切回探针端管理，`/config/client` 且选中项同步为「探针端管理」；菜单数据另由 `menu.spec.ts` 覆盖（`PASS_UNIT`） |
+| AS-AC-003 | AS-REQ-006 | 已加载某页面 | 切换到不同分组/标题页面 | 面包屑显示“分组 / 标题”；空工作区不显示 | `PASS_BROWSER_PROBE`（2026-11-27，5202 构建，Chromium 147，1366×768）：`/config/data-source` 面包屑「配置管理 / 数据源管理」，`/monitor/cdc-node` 面包屑「运行监控 / CDC 节点状态」；关闭全部标签进入 `/workspace` 后 `.breadcrumb` 不存在、显示空工作区 |
 | AS-AC-004 | AS-REQ-007、AS-REQ-009、AS-REQ-019 | 冷启动，直接导航到 `/config/client` | 观察标签与承载宿主 | 自动出现“探针端管理”标签且为激活态（路由与标签激活同步）；宿主只包含探针页实例，数据源页未挂载 | `PASS_UNIT`（`tabs.spec.ts`）+ `coldLoadClient` 结构证据（tabs=1、active=探针端管理、wrappers=1、`dsPresent=false`）；`PASS_SERVER_EVIDENCE` |
 | AS-AC-005 | AS-REQ-008、AS-REQ-009 | 已打开“数据源管理” | 再次进入 `/config/data-source` | 只激活既有标签，当前路由对应标签为激活态，不新增重复项 | `PASS_UNIT`（`tabs.spec.ts`“同一路径再次访问只激活、不重复”） |
 | AS-AC-006 | AS-REQ-010、AS-REQ-032 | 两管理页已打开并在数据源页滚动 | 仅改变查询字符串（如 `/config/data-source?probe=1`，同路径） | 不新增标签、不重挂载管理页实例、不触发路径级滚动保存/恢复（`.content-area.scrollTop` 不被重置） | 本轮浏览器探针（5202 构建，273 行）：标签仍 2 个、宿主实例仍 2、`scrollTop` 保持 4800；`PASS_BROWSER_PROBE` |
@@ -56,14 +56,14 @@ formal_acceptance_execution_status=NOT_RUN               # 本次批准不宣布
 | AS-AC-020 | AS-REQ-029 | 两页已打开 | 视口缩到 1000px；数据源横向滚动 240px 后往返 | 不撑破布局；横滚与固定右列保持；隐藏页宽度与激活态一致 | `final-candidate.dsHScroll*`（`PASS_SERVER_EVIDENCE`） |
 | AS-AC-021 | AS-REQ-027 | 打开带轮询的监控页 | 离开监控页并观察 ≥60s | 离开后不再轮询（定时器停止） | `poll-candidate`（离开后 63s 内 0 次，激活期 1 次）；`PASS_SERVER_EVIDENCE` |
 | AS-AC-022 | AS-REQ-020、AS-REQ-028 | — | 打开 `/large-screen` | 无侧栏/面包屑/标签条，页面独立渲染；进入时卸载 `MainLayout`，已打开的常驻页实例与标签随之销毁，返回公共布局按当前 URL 重建 | `final-candidate.largeScreen`（`PASS_SERVER_EVIDENCE`）；卸载边界为 `STATIC_ONLY`（`App.vue` 分流） |
-| AS-AC-023 | AS-REQ-011 | 多个标签，焦点在标签上 | 左右方向键 / `Home` / `End` | 焦点与激活在标签间按预期移动，具可见焦点样式 | `PENDING_VERIFICATION`（源码具备 `keydown` 处理，未单独执行键盘用例） |
-| AS-AC-024 | AS-REQ-012 | 标签数量超过可视宽度 | 切换到靠后的标签 | 标签条横向滚动，激活项进入可视范围 | `PENDING_VERIFICATION`（源码 `scrollIntoView`，未单独执行） |
-| AS-AC-025 | AS-REQ-031 | 已打开多个标签 | 浏览器刷新 | 仅按当前 URL 重建当前页标签，滚动从顶部 | `PENDING_VERIFICATION`（源码：标签仅内存态，未单独执行） |
+| AS-AC-023 | AS-REQ-011 | 多个标签，焦点在标签上 | 左右方向键 / `Home` / `End` | 焦点与激活在标签间按预期移动，具可见焦点样式 | `PASS_BROWSER_PROBE`（2026-11-27，5202 构建，Chromium 147，1366×768）：4 个标签（数据源管理/探针端管理/数据订阅/CDC 节点状态）聚焦激活标签，初始 `:focus-visible=true`、outline `2px solid rgb(64,158,255)`；按 右→（CDC 节点状态→数据源管理，环形）、右→（→探针端管理）、左←（→数据源管理）、`End`（→CDC 节点状态）、`Home`（→数据源管理），每步焦点、`aria-selected=true`、路由与激活项一致，焦点样式均可见 |
+| AS-AC-024 | AS-REQ-012 | 标签数量超过可视宽度 | 切换到靠后的标签 | 标签条横向滚动，激活项进入可视范围 | `PASS_BROWSER_PROBE`（2026-11-27，5202 构建，Chromium 147，760×700，10 标签）：`.page-tabs__list` `scrollWidth=1182`＞`clientWidth=524`（溢出）；`Home` 后 `scrollLeft=0` 且激活「数据源管理」在可视范围，`End` 后 `scrollLeft=658` 且激活「故障监控」进入可视范围（右缘 726≤列右缘 752） |
+| AS-AC-025 | AS-REQ-031 | 已打开多个标签 | 浏览器刷新 | 仅按当前 URL 重建当前页标签，滚动从顶部 | `PASS_BROWSER_PROBE`（2026-11-27，5202 构建，Chromium 147，1100×460/340）：3 个标签、`.content-area` 可滚（`scrollHeight=14084`、`clientHeight=373`），置 `scrollTop=260` 后刷新当前 `/config/data-source`：仅保留「数据源管理」1 个标签、激活态正确、`scrollTop` 回到 0；直接加载 `/workspace` 无标签且显示空工作区，直接加载 `/large-screen` 无标签、无 `MainLayout`（独立布局） |
 | AS-AC-026 | AS-REQ-030 | 进入/离开源库快照状态与其他路由 | 切换路由观察 `.content-area` class | 仅 `stableScrollbarGutter===true` 路由启用稳定槽位，其余保持默认 | `PASS_UNIT`（`MainLayout.spec.ts` 全组） |
 | AS-AC-027 | AS-REQ-005 | 当前在日志查询页 | 再次点击“日志查询”菜单 | 触发页面重新初始化；其他页首次进入不误触发 | `PASS_UNIT`（`SidebarReinit.spec.ts` 4 条） |
 | AS-AC-028 | AS-REQ-001、AS-REQ-002 | Windows Chrome，生产预览 | 人工试用固定侧栏版本 | 负责人确认固定侧栏通过 | `PASSED_OWNER_MANUAL`（“固定侧栏验收通过”） |
 | AS-AC-029 | AS-REQ-020 | Windows Chrome，5202 候选，两管理页已打开 | 数据源与探针端两标签之间切换 | 切换后仍为原页面、无重建/空白；负责人体感“感觉不到明显的停顿”（未采集真机毫秒） | `PASSED_OWNER_MANUAL`（2026-11-27） |
-| AS-AC-030 | AS-REQ-026 | 已打开一个普通页（如数据订阅/中心端配置） | 切到其他页再返回 | 普通页离开即卸载、返回重建，按原有数量重新发起自身请求；不被常驻承载 | `STATIC_ONLY`（不在 `CACHEABLE_VIEWS`，RouterView 卸载重建；未在候选上单独计时） |
+| AS-AC-030 | AS-REQ-026 | 已打开一个普通页（如数据订阅/中心端配置） | 切到其他页再返回 | 普通页离开即卸载、返回重建，按原有数量重新发起自身请求；不被常驻承载 | `PASS_BROWSER_PROBE`（2026-11-27，5202 构建，Chromium 147，1366×768，候选页=中心端配置 `/config/server`）：首次进入触发 1 次 `GET /api/server-config`，标记根节点 A（`isConnected=true`）；切到数据订阅后 A 从文档脱离（`isConnected=false`、DOM 无 `data-verify-id=A`、无 `.server-config-page`）；返回 `/config/server` 重新发起 1 次 `GET /api/server-config`，得到新节点 B（B≠A，A 仍脱离）——普通页离开即卸载、返回重建并按自身数量重发请求，未被常驻承载 |
 
 ## 3. 需求—验收追踪矩阵
 
@@ -122,7 +122,7 @@ formal_acceptance_execution_status=NOT_RUN               # 本次批准不宣布
 - **服务器只读 A/B / 结构证据**：实验阶段产出，归档于仓库外证据目录（服务器路径仅作辅助索引），详见 [reports/APP-SHELL-ACCEPTANCE-5202.md](./reports/APP-SHELL-ACCEPTANCE-5202.md) §8。
 - **历史单元测试批次**：既有执行结果只记录“5 个相关测试文件、343 个用例全部通过”，未附逐文件清单；本草案引用该合计，不把推测的文件名归入该批次，也不重跑。
 - **源码测试索引（非该批次清单）**：源码中可定位的相关测试包括 `stores/tabs.spec.ts`、`layouts/MainLayout.spec.ts`、`config/menu.spec.ts`、`views/log-query/SidebarReinit.spec.ts` 等，供复核时检索；`PASS_UNIT` 指这些源码测试，而非 343 批次的逐文件证据。
-- **浏览器探针（本轮）**：2026-11-27 在 5202 生产预览（`index-1x59Uxdx.js`，对应 `fe53383`）以 Chromium 1400×900 复验关闭/重开滚动、实例保留时的滚动恢复、同路径查询字符串变化；只记录脱敏读数，不记录业务行明细。
+- **浏览器探针（本轮）**：2026-11-27 在 5202 生产预览（`index-1x59Uxdx.js`，对应 `fe53383`；该构建前端树与 `305e017` 一致）以 Chromium 1400×900 复验关闭/重开滚动、实例保留时的滚动恢复、同路径查询字符串变化；另以 Chromium 147 在 1366×768/760×700/1100×460 补验 AS-AC-002/003/023/024/025/030（菜单与面包屑、标签键盘与横滚、刷新重建、普通页卸载重建），读数见各用例证据列；只记录脱敏读数，不记录业务行明细。
 - **人工验收**：固定侧栏与两管理页切换体感为 Windows Chrome 负责人体验级结论，非逐项正式执行。
 - 本草案**不宣布**通用正式验收通过；标 `PENDING_VERIFICATION` 的用例需后续在真实浏览器补充执行。
 
@@ -134,3 +134,4 @@ formal_acceptance_execution_status=NOT_RUN               # 本次批准不宣布
 | 2026-11-27 | `CDC-APP-SHELL-BASELINE-REVIEW-R1` | 补 AS-AC-018 滚动重开浏览器探针、AS-AC-006 查询字符串检查；校正 031/032/033 映射与 343 批次措辞 |
 | 2026-11-27 | `CDC-APP-SHELL-BASELINE-REVIEW-R2` | 逐对齐 AS-REQ-009/019；矩阵改为一对一行；展开合写编号并按可观察性修正 003/004/005、015/016、020/021/022、023/024 等关联 |
 | 2026-11-27 | `CDC-APP-SHELL-BASELINE-CLOSEOUT-001` | 文档状态批准为 `APPROVED`（已审提交 `979180e`）；正式逐项验收维持 `NOT_RUN`，待验证用例状态不变 |
+| 2026-11-27 | `CDC-APP-SHELL-BROWSER-REVERIFICATION-001` | 5202 预览（`index-1x59Uxdx`，Chromium 147）补验 AS-AC-002/003/023/024/025/030 六项，逐项由 `PENDING_VERIFICATION`/`STATIC_ONLY` 更新为 `PASS_BROWSER_PROBE` 并附脱敏读数；`NOT_RUN` 与 `APPROVED`、用例/映射不变 |
