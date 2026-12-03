@@ -59,6 +59,8 @@
 
 ### 3.2 功能级基线
 
+新会话接手具体功能时，从[项目基线入口](docs/baseline/README.md)开始，按 §3.1 读完六份正式基线，再经[功能总索引](docs/features/README.md)进入目标功能 README，确认当前步骤、待确认事项和下一步。专项文档和历史证据的读取方式见[功能开发流程](docs/baseline/FEATURE_DEVELOPMENT_AND_ADJUSTMENT_PROCESS.md) §6、§21。
+
 如果当前任务属于一个已经建立正式功能基线的功能，还必须读取 `docs/features/<feature>/` 下与该任务相关的正式功能基线。功能级基线不存在时，不得自行假设已经存在；不得用过程材料、旧提示词或临时报告冒充正式功能基线。
 
 ### 3.3 过程材料
