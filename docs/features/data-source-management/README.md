@@ -1,6 +1,8 @@
 # 数据源管理 Feature 入口（README）
 
-## 接口文档入口
+## 页面与接口文档入口
+
+[删除旧页面规格](./prompts/DATA-SOURCE-LEGACY-PAGE-REMOVAL-001.md)：已完成。页面规则见[需求](./REQUIREMENTS.md)和[界面设计](./UI.md)，分轮验收见[验收基线](./ACCEPTANCE.md)。
 
 [删除旧接口稿](./prompts/DATA-SOURCE-LEGACY-API-REMOVAL-001.md)：已完成。当前接口契约见[功能 API 基线](./API.md)。
 
