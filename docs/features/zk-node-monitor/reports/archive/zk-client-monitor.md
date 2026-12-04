@@ -96,7 +96,7 @@ status 只表示最后一次上报状态；
 
 ### 5.1 数据来源
 
-所有字段均从 ZooKeeper `/bsoft-cdc/clients` 子树中只读获取。字段与 ZK 节点的映射关系详见 `docs/zookeeper/field-mapping.md`。
+所有字段均从 ZooKeeper `/bsoft-cdc/clients` 子树中只读获取。字段与 ZK 节点的映射关系详见 [当时的候选字段映射](https://github.com/acmilan1982/cdc-config-platform/blob/f5e12d89a9a4afe1a7f64347dad8af994e74a177/docs/zookeeper/field-mapping.md)。
 
 ### 5.2 客户端级字段
 
@@ -460,8 +460,8 @@ cdc:
 | ZK 数据格式 | [历史原件](../../reports/archive/node-data-format.md) |
 | ZK 节点类型映射 | [历史原件](https://github.com/acmilan1982/cdc-config-platform/blob/c8fc18cb921d5c24018cadb6217c8dd00eaa1e3b/docs/zookeeper/node-type-mapping.md) |
 | ZK 在线规则 | [历史原件](https://github.com/acmilan1982/cdc-config-platform/blob/c8fc18cb921d5c24018cadb6217c8dd00eaa1e3b/docs/zookeeper/online-rules.md) |
-| ZK 字段映射 | docs/zookeeper/field-mapping.md |
-| ZK 分析摘要 | docs/zookeeper/analysis-summary.md |
+| ZK 字段映射 | [当时的候选字段映射](https://github.com/acmilan1982/cdc-config-platform/blob/f5e12d89a9a4afe1a7f64347dad8af994e74a177/docs/zookeeper/field-mapping.md) |
+| ZK 分析摘要 | [当时的分析摘要](https://github.com/acmilan1982/cdc-config-platform/blob/f5e12d89a9a4afe1a7f64347dad8af994e74a177/docs/zookeeper/analysis-summary.md) |
 | 候选设计方案 | [候选稿的历史版本](https://github.com/acmilan1982/cdc-config-platform/blob/77db4afc97585523fee0d100c652c2c33d245dea/docs/pages/zk-client-monitor-candidates.md) |
 | 全局业务模块 | docs/product/modules.md |
 | 菜单结构 | docs/product/menus.md |

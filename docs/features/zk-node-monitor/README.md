@@ -126,3 +126,7 @@ CDC 同步客户端进程在运行时将自身状态信息注册到 ZooKeeper �
 ## 16. SCN 更新时间提示
 
 [SCN 更新时间提示需求修订](prompts/ZK-MONITOR-SCN-STALE-BASELINE-001.md)（已完成）。[需求 §5.3](REQUIREMENTS.md#53-scn-采集进度) 已按现行实现明确默认 24 小时、严格超过阈值才提示，以及提示与任务在线状态的关系。
+
+## 17. 节点分析资料收尾
+
+[分析资料收尾](prompts/ZK-MONITOR-ANALYSIS-CLOSEOUT-001.md)（已完成）：已核对八项决定并归档[负责人原始答复](reports/archive/open-questions.md)，删除早期候选字段映射和分析摘要。节点读取及状态判定见[详细设计](DESIGN.md)。

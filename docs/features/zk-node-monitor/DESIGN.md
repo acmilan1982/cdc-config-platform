@@ -11,7 +11,7 @@
 | 当前客户端节点 | 每个直接子节点表示一个客户端进程，名称来自目录枚举。 |
 | `alive` | 客户端会话临时节点。先独立检查是否存在，存在时再读取 JSON 中的 pid、instanceId、startTime。 |
 | `ip` | 读取 JSON 的 ip 字段。节点缺失或内容无法解析时附客户端告警。 |
-| `status` | 读取 code、description、detailInfo、updateTime。状态码取上报值，详细信息可为普通文本或多行堆栈。 |
+| `status` | 读取 code、description、detailInfo、updateTime。状态码取上报值，detailInfo 可为普通文本或多行堆栈，其内容不参与客户端或任务运行状态判定。 |
 | `jobs` | 枚举该客户端的采集任务。允许列表为空。 |
 | `jobs/{job}` | 任务自身的 JSON 可包含 dataSourceOrg。去除首尾空白后用作展示名；缺失、空白或解析失败时使用任务节点名，标识仍为原节点名。 |
 | `jobs/{job}/alive` | 单独检查任务临时节点是否存在，据此判断任务运行状态。判断无需读取其内容。 |
