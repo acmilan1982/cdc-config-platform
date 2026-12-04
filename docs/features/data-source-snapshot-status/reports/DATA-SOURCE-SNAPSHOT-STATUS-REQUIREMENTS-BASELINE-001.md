@@ -40,7 +40,7 @@
 ## 4. 依据与输入
 
 - 任务提示词：`docs/prompts/data-source-snapshot-status/DATA-SOURCE-SNAPSHOT-STATUS-REQUIREMENTS-BASELINE-001.md`。
-- 已提交数据库只读复核报告（本 Feature 数据库事实权威依据）：`docs/database/reports/DATA-SOURCE-SNAPSHOT-STATUS-DATABASE-VERIFICATION-001.md`（提交 `72b305a...`）。本任务**不重新查询数据库**。
+- 已提交数据库只读复核报告（本 Feature 数据库事实权威依据）：`docs/features/data-source-snapshot-status/reports/DATA-SOURCE-SNAPSHOT-STATUS-DATABASE-VERIFICATION-001.md`（提交 `72b305a...`）。本任务**不重新查询数据库**。
 - Feature 生命周期：`FEATURE_DEVELOPMENT_AND_ADJUSTMENT_PROCESS.md`（需求/验收草案 → ChatGPT 正式复审 → 项目负责人审阅/批准 → 设计 → 实现 → 验收）。
 - 参考结构与风格：`docs/features/topic-offset/`（同属运行监控只读自动刷新页面，断点结构模板）、`docs/features/client-config/`、`docs/features/data-source-management/`。
 - 前端 AS-IS 事实：路由 `/monitor/data-source-state`（`frontend/src/router/index.ts`）、菜单“数据源运行状态”（`frontend/src/config/menu.ts`）、占位页 `frontend/src/views/data-source-run-state/DataSourceRunStatePage.vue`（标题“数据源运行状态”）。以上为既有未提交工作区内容所在，本任务不修改这些文件。

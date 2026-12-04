@@ -40,7 +40,7 @@
 - **本文件是 Feature 查询设计，不是重新执行数据库复核。** 本任务**未连接数据库、未执行任何 SELECT/DML/DDL**；所有 `CDC_DATA_SOURCE_RUN_STATE` 物理事实一律以已提交只读复核报告为权威依据：
 
   ```text
-  docs/database/reports/DATA-SOURCE-SNAPSHOT-STATUS-DATABASE-VERIFICATION-001.md
+  docs/features/data-source-snapshot-status/reports/DATA-SOURCE-SNAPSHOT-STATUS-DATABASE-VERIFICATION-001.md
   ```
 
 - 复核报告为 `PASS_WITH_FINDINGS`（2026-09-05）：对象/6 字段/约束/索引/数据特征均只读核验；F1~F5 为事实性观察。下文 §3/§11 引用其结论，**不复制数据库凭据、不输出连接串、不声称本任务重新验证了实时数据**。

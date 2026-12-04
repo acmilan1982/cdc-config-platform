@@ -13,7 +13,7 @@
 | 批准内容基准 | `4234af73db2190098f3dcd219319a4281fdabafd`（已批准需求/验收的批准内容基准，正式批准版本 `DATA-SOURCE-SNAPSHOT-STATUS-REQUIREMENTS-BASELINE-APPROVAL-001`） |
 | 依据需求 | `REQUIREMENTS.md`（`DSS-REQ-001~065`，已批准，本任务未改动） |
 | 依据验收 | `ACCEPTANCE.md`（`DSS-AC-001~068` 全部 `NOT_RUN`，已批准，本任务未改动） |
-| 数据库事实依据 | `docs/database/reports/DATA-SOURCE-SNAPSHOT-STATUS-DATABASE-VERIFICATION-001.md`（已提交数据库只读复核报告，提交 `72b305a`；本任务未访问数据库） |
+| 数据库事实依据 | `docs/features/data-source-snapshot-status/reports/DATA-SOURCE-SNAPSHOT-STATUS-DATABASE-VERIFICATION-001.md`（已提交数据库只读复核报告，提交 `72b305a`；本任务未访问数据库） |
 | 执行分支 | `develop` |
 | 本报告是否自引用本次结果提交 | 否（本报告不预填尚未产生的 result_commit_id；结果提交与推送结果见任务提交记录与本任务机器可读输出 `AGENT_TASK_RESULT`） |
 

@@ -1,5 +1,9 @@
 # 源库快照状态 Feature（data-source-snapshot-status）导航与状态
 
+## 数据库资料整理
+
+[复核报告归档任务](./prompts/DATA-SOURCE-SNAPSHOT-STATUS-REPORT-MIGRATION-001.md)：已完成。2026-09-05 的[数据库只读复核报告](./reports/DATA-SOURCE-SNAPSHOT-STATUS-DATABASE-VERIFICATION-001.md)已归档。日常接手请先查阅[功能数据库设计](./DATABASE.md)，其中记录了三表只读关联、未知状态的处理，以及时间字段用于展示的边界。
+
 ## 1. Feature 身份
 
 | 项目 | 值 |
@@ -123,7 +127,7 @@
 | `reports/DATA-SOURCE-SNAPSHOT-STATUS-SELECT-POPPER-FIXED-WIDTH-BASELINE-R2-APPROVAL-001.md` | 本任务（查询下拉固定宽度基线 R2 支持边界修正文档批准收口：ChatGPT 已从远程 Git 对批准内容基准提交 `0666cd96f1f27784f6d77404bd8d4820dbd96013` 完成 R2 复审 `APPROVED`、项目负责人明确回复“批准”，R2 文档由 `DRAFT_PENDING_CHATGPT_REVIEW_AND_PROJECT_OWNER_APPROVAL` 收口为 `APPROVED`；正式支持视口下限 `1280px`、`<1280px` 仅防御性观察、`ultra_narrow` 正式验收要求 `WITHDRAWN_BY_APPROVED_R2`；实现仍 `IMPLEMENTED_ADJUSTMENT_PENDING_REVIEW`、代码复审仍 `CHANGES_REQUIRED`、正式验收仍 `NOT_RUN`（107 条全部 `NOT_RUN`）（该报告时点历史；当前实现已由 `DATA-SOURCE-SNAPSHOT-STATUS-SELECT-POPPER-FIXED-WIDTH-IMPLEMENTATION-REVIEW-CLOSEOUT-001` 复审收口为 `popper_width_formal_code_review_status=APPROVED`、`human_visual_interaction_review_status=APPROVED_BY_PROJECT_OWNER`，正式验收已执行 `PASS 107 / FAIL 0 / BLOCKED 0 / NOT_RUN 0`）；纯文档，未实现/未验收）批准报告 | 已建立（2026-09-12，批准收口） |
 | `evidence/DATA-SOURCE-SNAPSHOT-STATUS-SELECT-POPPER-FIXED-WIDTH-IMPLEMENTATION-001/` | 本任务开发自测证据目录（`git/` 环境预检与 Git 现场、`browser/` 真实浏览器视口/状态几何矩阵与窄视口/回归/截图、`tests/` 自动化测试与构建原始输出、`docs/` 需求/验收业务行 zero-change 提取物、`backend/` 后端只读观察；开发自测证据，不替代正式验收） | 已建立（2026-09-11） |
 | `evidence/DATA-SOURCE-SNAPSHOT-STATUS-QUERY-CONTROL-INTERACTION-ADJUSTMENT-IMPLEMENTATION-001/` | 本任务开发自测证据目录（`git/` 环境预检与 Git 现场、`before/` 基线真实浏览器几何、`after/` 实现后几何/截断/Tooltip/截图、`tests/` 自动化测试与构建原始输出、`docs/` 需求/验收业务行 zero-change 提取物、`backend/` 后端只读观察；开发自测证据，不替代正式验收） | 已建立（2026-09-11） |
-| `docs/database/reports/DATA-SOURCE-SNAPSHOT-STATUS-DATABASE-VERIFICATION-001.md` | `CDC_DATA_SOURCE_RUN_STATE` 数据库只读复核报告（已提交，提交 `72b305a`） | 已建立；本 Feature 的数据库事实一律以该报告为依据 |
+| `docs/features/data-source-snapshot-status/reports/DATA-SOURCE-SNAPSHOT-STATUS-DATABASE-VERIFICATION-001.md` | `CDC_DATA_SOURCE_RUN_STATE` 数据库只读复核报告（已提交，提交 `72b305a`） | 已建立；本 Feature 的数据库事实一律以该报告为依据 |
 
 ## 6. 页面与路由现状（本实现任务后事实）
 
