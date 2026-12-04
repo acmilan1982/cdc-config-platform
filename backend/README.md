@@ -96,7 +96,7 @@ curl 'http://localhost:8080/api/data-sources?id=DS001'
 | GET | `/api/monitor/zookeeper/clients` | 查询全部 CDC 客户端节点（聚合 clients/status/ip/jobs/scn） |
 | GET | `/api/monitor/zookeeper/health` | ZooKeeper 连接健康检查 |
 
-详见 `docs/api/zk-client-monitor-api.md`。
+详见 [节点监控接口](../docs/features/zk-node-monitor/API.md)。
 
 ### 环境变量
 
