@@ -17,7 +17,7 @@
 **本次核验在 16 张已批准单表物理基线范围内均未发现任何物理 FOREIGN KEY 约束。**
 
 - 14 张当前访问表：2026-08-26 只读核验（PROJECT-DATABASE-BASELINE-001）未发现物理外键；
-- 2 张已批准待实现表（`CDC_SERVER`、`CDC_SERVER_CONFIG`）：2026-08-27 只读核验（DATABASE-BASELINE-SERVER-CONFIG-001）同样未发现物理外键。
+- 2 张第二批表（`CDC_SERVER`、`CDC_SERVER_CONFIG`）：2026-08-27 只读核验（DATABASE-BASELINE-SERVER-CONFIG-001）同样未发现物理外键。
 
 16 张已批准表范围内**均不设置物理外键**，这是项目确认的架构决策。数据库不强制保证引用完整性；各写入方和读取方必须在代码层处理空引用、孤立引用与无效引用。只读数据核验仅描述核验时点的实际状态，不构成持续完整性保证。
 
@@ -45,7 +45,7 @@
 | R10 | CDC_JOB_FAILURE_EVENT.DATA_SOURCE_ID | CDC_DATA_SOURCE.DATA_SOURCE_ID | 多对一 | N | JobFailureServiceImpl 按 dataSourceId 筛选故障事件，并通过 selectBatchIds 获取数据源名称 | sync-client 写入 / 管理平台只读 | JobFailureServiceImpl.loadAndAssemble 中 .eq(JobFailureEvent::getDataSourceId, dataSourceId)；loadDataSourceNames 中 dataSourceMapper.selectBatchIds | 0 空值 0 孤立；行数见 DATA_PROFILE.md §1.1 |
 | R11 | CDC_JOB_FAILURE_HANDLE_LOG.FAILURE_EVENT_ID | CDC_JOB_FAILURE_EVENT.ID | 多对一（反向：一个故障事件对应多条处理日志） | N | JobFailureServiceImpl 按事件 ID 列表批量获取处理日志 | sync-client 写入 / 管理平台只读 | JobFailureServiceImpl.loadLogsByEventIds 中 .in(JobFailureHandleLog::getFailureEventId, eventIds) | 0 空值 0 孤立；行数见 DATA_PROFILE.md §1.1 |
 | R15 | CDC_DATA_SOURCE_EXTEND.TARGET_DATA_SOURCE_ID | CDC_DATA_SOURCE.DATA_SOURCE_ID | 目标库弱逻辑引用：业务上每条策略的 `TARGET_DATA_SOURCE_ID` 必填（目标库，`DATA_SOURCE_CATEGORY='TARGET'`），一个目标库可被多个源库策略引用；数据库字段仍物理可空且无外键/类别约束 | Y | 字段含义由项目负责人 2026-08-26 明确确认；当前代码未映射该字段、无代码级 JOIN；无物理外键、无类别约束 | 管理平台（EXTEND 联写维护该行；TARGET_DATA_SOURCE_ID 字段当前代码未映射，属待改造） | 项目负责人 2026-08-26 明确确认字段含义（目标库）；无代码级 JOIN | 10 行中 2 行非空（2 个不同值），均匹配 category=target，0 孤立（定向核验） |
-| R16 | CDC_SERVER_CONFIG.SERVER_ID | CDC_SERVER.SERVER_ID | 多对一（反向：一个中心端对应多条配置项） | Y | 负责人确认（`CONFIRMED_BY_OWNER`）；未来 `server-config` Feature 查询全部既有配置并只更新可编辑记录的 `CONFIG_VALUE`，不新增/删除，也不维护 `CDC_SERVER` | 未来 `server-config` Feature（未实现）；当前管理平台不维护两表 | 项目负责人 2026-08-27 明确确认一对多逻辑关系；无代码级 JOIN（当前仓库无生产代码访问两表，仅占位路由/占位页提及表名） | 8 行全部归属 `Server001`，`SERVER_ID` NULL 0、孤立引用 0、同中心端重复 `CONFIG_KEY` 0（定向核验，开发库 2026-08-27） |
+| R16 | CDC_SERVER_CONFIG.SERVER_ID | CDC_SERVER.SERVER_ID | 多对一（反向：一个中心端对应多条配置项） | Y | 按唯一中心端 ID 查询配置，保存时校验归属 | `server-config` 只读登记表，受控更新配置值 | 负责人确认一对多关系，服务层分表查询并按 SERVER_ID 校验 | 8 行全部归属 `Server001`，`SERVER_ID` NULL 0、孤立引用 0、同中心端重复 `CONFIG_KEY` 0（定向核验，开发库 2026-08-27） |
 
 ## 4. 高度可信逻辑关系（R12～R14）
 

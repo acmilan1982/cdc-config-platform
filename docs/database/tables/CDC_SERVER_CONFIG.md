@@ -10,10 +10,10 @@
 > 数据库：Oracle 19c 开发库（192.168.174.65:1521/prod.enmotech.com）
 > Schema：CDC
 > 元数据来源：真实数据库只读核验（ALL_TABLES / ALL_TAB_COLUMNS / ALL_COL_COMMENTS / ALL_CONSTRAINTS / ALL_INDEXES / ALL_OBJECTS / ALL_DEPENDENCIES / COUNT(*) 等）
-> 关联代码模块 / Feature：无（当前仓库无生产代码访问；仅占位路由与占位页提及表名，见 §8）
-> 数据维护方：未来“中心端配置”Feature 只维护既有记录中 `IS_EDITABLE` 允许编辑行的 `CONFIG_VALUE`（`CONFIRMED_BY_OWNER` / `FUTURE_FEATURE_TARGET`；当前未实现）
+> 关联功能：[中心端配置](../../features/server-config/README.md)
+> 数据维护方：中心端配置功能受控更新配置值。
 
-> 正式定位：已批准单表物理基线。当前管理平台尚未实现访问；未来 `server-config` Feature 查询全部既有配置，并且只更新可编辑记录的 `CONFIG_VALUE`（`FUTURE_FEATURE_TARGET`，尚未实现，见 §8）。本表批准纳入已批准物理基线，不改变“当前生产代码实际访问 14 张表”的事实分层（详见 `docs/database/README.md` 与 `SCHEMA.md`）。
+> 已批准单表物理基线。按中心端 ID 查询配置，保存时只更新通过校验的既有记录的 `CONFIG_VALUE`。
 
 ---
 
@@ -27,7 +27,7 @@
 | 外键 | 无（本项目不使用物理外键；通过 `SERVER_ID` 与 `CDC_SERVER` 构成逻辑关系） |
 | 分区 | 无（本次核验 `ALL_TAB_PARTITIONS` 未发现，`ALL_TABLES.PARTITIONED=NO`） |
 | LOB | 无 |
-| 当前读写属性 | 只读（当前仓库无读写路径；未来 Feature 才允许受控修改 `CONFIG_VALUE`） |
+| 当前读写属性 | 读取并受控更新既有配置的 `CONFIG_VALUE` |
 | 表注释 | 无（`ALL_TAB_COMMENTS` 未返回注释） |
 | 对象状态 | TABLE / VALID |
 | LAST_DDL_TIME | 2026-08-27 |
@@ -61,7 +61,7 @@
 | CHECK (NOT NULL) | SYS_C0043138 | ID_SERVER_CONFIG | ENABLED |
 
 - 无 UNIQUE（除主键外）、无 FOREIGN KEY。
-- 无其他 CHECK 约束；`IS_EDITABLE` 不受数据库 Check 约束，其取值校验只能依赖未来 Feature 应用层规则（`FUTURE_FEATURE_TARGET`）。
+- 无其他 CHECK 约束；`IS_EDITABLE` 不受数据库 Check 约束，保存时由应用层检查其值为 `1`。
 - 数据库不存在 `(SERVER_ID, CONFIG_KEY)` 唯一约束；当前数据无重复配置项 key，属数据事实（`OBSERVED_DATABASE`），不是数据库强制唯一。
 
 ---
@@ -97,24 +97,9 @@
 
 ## 8. 当前代码访问入口与读写边界
 
-仓库代码只读核验结果（`OBSERVED_CODE`）：
+按中心端 ID 查询配置，保存时只更新通过校验的既有记录的 `CONFIG_VALUE`。保存时按主键重读记录，核对中心端归属、可编辑标记、配置键和值后，在同一事务内更新。功能提供查询与保存，不提供新增或删除。
 
-| 层 | 文件 | 内容 | 读写属性 |
-|---|---|---|---|
-| 前端路由 | `frontend/src/router/index.ts` | 路由 `/config/server`（name `ServerConfig`，title “服务端配置”，group “配置管理”）指向占位页 | 占位 |
-| 前端页面 | `frontend/src/views/server-config/ServerConfigPage.vue` | 占位页（`PlaceholderPage`），info 文本提及“CDC_SERVER、CDC_SERVER_CONFIG”，无任何数据访问 | 占位 |
-| 前端构建产物 | `backend/src/main/resources/static/assets/ServerConfigPage-BLgdPsG8.js` | 提交进仓库的既有 Vite 构建产物，仅含占位页字符串 | 构建产物 |
-
-- 未发现任何 Java Entity、Mapper、Service、Controller、XML Mapper 或 SQL 访问 `CDC_SERVER_CONFIG`。
-- 当前仓库不存在中心端配置 Feature 的查询或批量保存接口（`OBSERVED_CODE`）。
-
-维护边界（负责人确认事实，`CONFIRMED_BY_OWNER`）：
-
-1. 后续“中心端配置”Feature 只维护 `CDC_SERVER_CONFIG` 的既有记录，**禁止新增、删除**。
-2. 只有 `IS_EDITABLE` 表示当前配置项是否允许编辑；只有 `IS_EDITABLE` 允许编辑的记录才能修改。
-3. 可编辑记录也**只允许修改 `CONFIG_VALUE`**，其他字段均只读。
-4. `CONFIG_VALUE` 到目前为止不包含敏感内容，不要求脱敏；这只是当前业务事实，不代表以后永远不得增加敏感配置。
-5. 上述第 1–3 项为未来 Feature 目标（`FUTURE_FEATURE_TARGET`），不是当前已实现的代码事实。
+代码入口见 [ServerConfigServiceImpl](../../../backend/src/main/java/com/bsoft/cdcconfig/serverconfig/service/impl/ServerConfigServiceImpl.java)，字段和错误处理见[功能数据库设计](../../features/server-config/DATABASE.md)。
 
 ---
 
@@ -172,8 +157,8 @@
 
 ## 11. 已知结构差异、待确认项与观察项
 
-- `IS_EDITABLE` 无数据库 Check 约束：其取值语义（如 `0/1` 之外是否还有其他合法值）只能由未来 Feature 应用层定义（`FUTURE_FEATURE_TARGET`）；当前数据仅出现 `0/1`（`OBSERVED_DATABASE`），不得写成数据库允许值全集。
-- `SERVER_ID`、`CONFIG_KEY`、`CONFIG_VALUE`、`CONFIG_DESC` 均无 NOT NULL 约束；未来 Feature 若依赖这些字段必须为应用层提供，需在需求阶段确认（`FUTURE_FEATURE_TARGET` 前瞻）。
+- `IS_EDITABLE` 无数据库 Check 约束：应用层仅允许修改标记为 `1` 的记录；当前数据仅出现 `0/1`（`OBSERVED_DATABASE`），不得写成数据库允许值全集。
+- `SERVER_ID`、`CONFIG_KEY`、`CONFIG_VALUE`、`CONFIG_DESC` 均无 NOT NULL 约束；应用层校验见功能数据库设计。
 - `(SERVER_ID, CONFIG_KEY)` 无数据库唯一约束；若未来业务要求配置项 key 在中心端内唯一，需由需求确认后走独立收口任务（`FUTURE_SCOPE_RECONFIRMATION`，未来边界，非当前待确认项）。
 - 当前 `PENDING_USER_CONFIRMATION` 数量为 0；以上均为未来边界前瞻说明，不构成本基线的当前待确认项。
 

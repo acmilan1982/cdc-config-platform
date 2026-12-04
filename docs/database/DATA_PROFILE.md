@@ -41,7 +41,7 @@
 
 > 成本原则：CDC_LOG_CORRECT 为大规模日志表，按统计信息估算；若需精确值需另行评估成本与授权。个别小表统计信息陈旧（如 ALL_TABLES.NUM_ROWS 对 CDC_LOG_ERROR=1、CDC_STATS_DAILY_OVERVIEW=2、CDC_STATS_DIM_DAILY=13），精确计数以 §1.1 为准。
 
-### 1.3 已批准待实现表快照（`OBSERVED_EXACT`，开发库 2026-08-27）
+### 1.3 中心端登记与配置表快照（`OBSERVED_EXACT`，开发库 2026-08-27）
 
 以下为 2026-08-27 只读核验（DATABASE-BASELINE-SERVER-CONFIG-001）的精确 `COUNT(*)` 与定向核验结果：
 

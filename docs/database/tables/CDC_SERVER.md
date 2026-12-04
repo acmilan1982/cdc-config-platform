@@ -10,10 +10,10 @@
 > 数据库：Oracle 19c 开发库（192.168.174.65:1521/prod.enmotech.com）
 > Schema：CDC
 > 元数据来源：真实数据库只读核验（ALL_TABLES / ALL_TAB_COLUMNS / ALL_COL_COMMENTS / ALL_CONSTRAINTS / ALL_INDEXES / ALL_OBJECTS / ALL_DEPENDENCIES / COUNT(*) 等）
-> 关联代码模块 / Feature：无（当前仓库无生产代码访问；仅占位路由与占位页提及表名，见 §8）
+> 关联功能：[中心端配置](../../features/server-config/README.md)
 > 数据维护方：`sync-server` 启动时插入（`CONFIRMED_BY_OWNER`；当前仓库无法验证其实现，见 §8）
 
-> 正式定位：已批准单表物理基线。当前管理平台不维护 `CDC_SERVER` 记录；未来 `server-config` Feature 读取该表以确定唯一中心端并用于异常判断（`FUTURE_FEATURE_TARGET`，尚未实现，见 §8）。本表批准纳入已批准物理基线，不改变“当前生产代码实际访问 14 张表”的事实分层（详见 `docs/database/README.md` 与 `SCHEMA.md`）。
+> 已批准单表物理基线。查询和保存配置时读取登记记录，识别唯一中心端；管理平台只读。
 
 ---
 
@@ -93,23 +93,9 @@
 
 ## 8. 当前代码访问入口与读写边界
 
-仓库代码只读核验结果（`OBSERVED_CODE`）：
+查询和保存配置时读取登记记录，识别唯一中心端；管理平台只读。登记记录为零或多条时，查询和保存均报错。负责人确认外部 `sync-server` 启动时登记，已有记录时不重复插入。管理平台没有该表的维护页面。
 
-| 层 | 文件 | 内容 | 读写属性 |
-|---|---|---|---|
-| 前端路由 | `frontend/src/router/index.ts` | 路由 `/config/server`（name `ServerConfig`，title “服务端配置”，group “配置管理”）指向占位页 | 占位 |
-| 前端页面 | `frontend/src/views/server-config/ServerConfigPage.vue` | 占位页（`PlaceholderPage`），info 文本提及“CDC_SERVER、CDC_SERVER_CONFIG”，无任何数据访问 | 占位 |
-| 前端构建产物 | `backend/src/main/resources/static/assets/ServerConfigPage-BLgdPsG8.js` | 提交进仓库的既有 Vite 构建产物，仅含占位页字符串 | 构建产物 |
-
-- 未发现任何 Java Entity、Mapper、Service、Controller、XML Mapper 或 SQL 访问 `CDC_SERVER`。
-- `sync-server` 不在当前仓库中（全仓 `rg` 仅在 `docs/**` 命中）。负责人确认 `CDC_SERVER` 记录由 `sync-server` 启动时插入、记录已存在时不重复插入（`CONFIRMED_BY_OWNER`），但**当前仓库无法验证该启动插入实现**；不得把负责人说明写成已由本仓库代码验证。
-- 管理平台不为 `CDC_SERVER` 提供独立维护页面，也不允许通过本功能维护其记录（`CONFIRMED_BY_OWNER`）。
-
-读写边界结论：
-
-- 数据库物理事实：表存在、可读；当前仓库无写路径（`OBSERVED_CODE`）。
-- 负责人确认事实：写方为 `sync-server` 启动登记；管理平台不维护（`CONFIRMED_BY_OWNER`）。
-- 未来目标：后续“中心端配置”Feature 只维护 `CDC_SERVER_CONFIG` 的既有记录，不新增、删除 `CDC_SERVER` 记录（`FUTURE_FEATURE_TARGET`）。
+代码入口见 [ServerConfigServiceImpl](../../../backend/src/main/java/com/bsoft/cdcconfig/serverconfig/service/impl/ServerConfigServiceImpl.java)，字段和错误处理见[功能数据库设计](../../features/server-config/DATABASE.md)。
 
 ---
 

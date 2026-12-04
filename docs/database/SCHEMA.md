@@ -8,7 +8,7 @@
 > 数据库：Oracle 19c 开发库（192.168.174.65:1521/prod.enmotech.com）
 > Schema：CDC
 > 元数据来源：真实数据库只读核验（ALL_TABLES / ALL_TAB_COLUMNS / ALL_COL_COMMENTS / ALL_CONSTRAINTS / ALL_INDEXES / ALL_OBJECTS / ALL_LOBS / ALL_TAB_PARTITIONS / DATABASE_PROPERTIES / V$VERSION / V$NLS_PARAMETERS）
-> 本文件是数据库结构权威入口之一；单表物理结构见 `tables/` 下 16 个单表基线文件（14 张当前访问表 + 2 张已批准待实现表）。
+> 已批准的 16 份单表物理基线分两批核验。功能读取或写入一张表，即计为使用。
 
 ---
 
@@ -28,9 +28,9 @@
 
 ---
 
-## 2. 当前实际使用表总清单（14 张）
+## 2. 已批准单表基线清单
 
-下表为当前生产代码实际访问、已建立单表物理基线的 14 张表。主键栏注明数据库层主键；数据维护方栏区分管理平台写入、外部同步程序写入、人工维护及待确认。
+下表列出首批 14 张表，中心端配置两表另列于 §2.1。
 
 | # | 表名 | 表注释 | 主键 | 表类型 | 当前用途 | 读写属性 | 数据维护方 | 单表文档 |
 |---|---|---|---|---|---|---|---|---|
@@ -49,24 +49,24 @@
 | 13 | CDC_STATS_TASK_CONFIG | 大屏统计任务配置表（启动时读取一次，修改后重启生效） | PK_CDC_STATS_TASK_CONFIG（TASK_CODE） | 普通堆表 | 大屏统计任务调度参数 | 只读 | 人工维护（启动时读取一次） | [CDC_STATS_TASK_CONFIG.md](tables/CDC_STATS_TASK_CONFIG.md) |
 | 14 | CDC_STATS_WATERMARK | 大屏统计水位表（CORRECT/ERROR 独立水位） | PK_CDC_STATS_WATERMARK（TASK_CODE, LOG_TYPE） | 普通堆表 | 大屏统计增量断点水位 | 读 + 写 | 管理平台大屏统计调度（CAS） | [CDC_STATS_WATERMARK.md](tables/CDC_STATS_WATERMARK.md) |
 
-**自校验：上表 14 行 = 任务确认的 14 张表，每张恰好一个单表文件。**
+**首批共 14 份单表基线。**
 
-### 2.1 已批准、待 `server-config` Feature 实现使用表（2 张）
+### 2.1 中心端配置使用的两张表
 
-以下 2 张表已于 2026-08-27 建立并批准单表物理基线，但当前生产代码尚未访问（见 §7 权威边界与 `tables/` 下对应文档）。主键栏注明数据库层主键；数据维护方区分外部进程写入与未来 Feature 维护。
+两表于 2026-08-27 批准物理基线。访问方式按现行 [server-config 数据库设计](../features/server-config/DATABASE.md)登记。
 
 | # | 表名 | 表注释 | 主键 | 表类型 | 当前用途 | 读写属性 | 数据维护方 | 单表文档 |
 |---|---|---|---|---|---|---|---|---|
-| 15 | CDC_SERVER | 中心端 | PK_CDC_SERVER（SERVER_ID） | 普通堆表 | 中心端登记（当前开发库 1 行，主键 SERVER_ID） | 只读（当前仓库无写路径） | `sync-server` 启动时插入（负责人确认，本仓库不可验证实现）；管理平台不维护 | [CDC_SERVER.md](tables/CDC_SERVER.md) |
-| 16 | CDC_SERVER_CONFIG | （无注释） | PK_CDC_SERVER_CONFIG（ID_SERVER_CONFIG） | 普通堆表 | 中心端配置项（当前开发库 8 行，全部归属 Server001） | 只读（当前仓库无读写路径） | 未来 `server-config` Feature 只更新可编辑记录的 CONFIG_VALUE（未实现） | [CDC_SERVER_CONFIG.md](tables/CDC_SERVER_CONFIG.md) |
+| 15 | CDC_SERVER | 中心端 | PK_CDC_SERVER（SERVER_ID） | 普通堆表 | 中心端登记（核验时开发库 1 行，主键 SERVER_ID） | 只读，识别唯一中心端 | `sync-server` 启动时插入（负责人确认，本仓库不可验证实现）；管理平台不维护 | [CDC_SERVER.md](tables/CDC_SERVER.md) |
+| 16 | CDC_SERVER_CONFIG | （无注释） | PK_CDC_SERVER_CONFIG（ID_SERVER_CONFIG） | 普通堆表 | 中心端配置项（核验时开发库 8 行，全部归属 Server001） | 读取并受控更新 | `server-config` 只更新通过校验的既有记录的 `CONFIG_VALUE` | [CDC_SERVER_CONFIG.md](tables/CDC_SERVER_CONFIG.md) |
 
-> 自校验：§2 的 14 张当前访问表 + §2.1 的 2 张已批准待实现表 = **16 张已批准单表物理基线**，每张恰好一个单表文件。当前仓库实际访问仍为 14 张；两表批准不等于 Feature 已实现，Feature 实现后再按实际代码事实调整分类。
+> 两批共 16 张表，每张对应一份已批准的单表物理基线。
 
 ---
 
 ## 3. 当前使用的视图、序列、触发器、物化视图、存储过程等对象
 
-本次核验（ALL_OBJECTS / 业务对象定向核验）结论：
+以下为首批 14 张表的 2026-08-26 核验记录。
 
 - 视图：**本次核验未发现** 属于当前 14 张使用表的视图；CDC Schema 下存在 2 个视图，见 §5 排除/待分析区。
 - 序列：**本次核验未发现**（14 张使用表均未使用数据库序列；主键由程序统一 ID 生成器生成）。
@@ -81,7 +81,7 @@
 **本次核验在 16 张已批准单表物理基线范围内均未发现任何物理 FOREIGN KEY 约束。**
 
 - 14 张当前访问表：2026-08-26 只读核验（PROJECT-DATABASE-BASELINE-001）未发现物理外键；
-- 2 张已批准待实现表（`CDC_SERVER`、`CDC_SERVER_CONFIG`）：2026-08-27 只读核验（DATABASE-BASELINE-SERVER-CONFIG-001）同样未发现物理外键。
+- 2 张第二批表（`CDC_SERVER`、`CDC_SERVER_CONFIG`）：2026-08-27 只读核验（DATABASE-BASELINE-SERVER-CONFIG-001）同样未发现物理外键。
 
 16 张已批准表范围内**均不设置物理外键**，这是项目确认的架构决策。数据库不强制保证引用完整性；各写入方和读取方必须在代码层处理空引用、孤立引用与无效引用。只读数据核验仅描述核验时点的实际状态，不构成持续完整性保证。跨表关系定义见 `RELATIONS.md`。
 
@@ -89,7 +89,7 @@
 
 ## 5. 数据库存在但当前生产代码未使用 / 禁止使用 / 待分析的对象
 
-以下对象存在于 CDC Schema，但**均不在当前生产代码访问范围内**（代码扫描确认生产数据库表访问恰好为 §2 的 14 张表），不建立单表基线文件，仅在此登记分类。这些对象按 `DOCUMENTED_NOT_USED` / 范围外登记，不阻塞基线批准；是否纳入后续范围由独立决策决定。
+以下为原基线核验时点的范围外对象分类，后续功能的访问范围以相应功能数据库设计为准。
 
 ### 5.1 历史提及但当前生产代码未使用（待分析）
 
@@ -135,7 +135,7 @@
 - **数据源管理已批准目标维护边界（尚未实现）**：修改 `CDC_DATA_SOURCE.DATA_SOURCE_ID` 只修改主表当前记录，不同步 `CDC_DATA_SOURCE_EXTEND.DATA_SOURCE_ID`、`TARGET_DATA_SOURCE_ID` 或其他表引用；删除源库或目标库只物理删除主表当前记录，不检查、不删除、不更新、不级联处理 `CDC_DATA_SOURCE_EXTEND` 或其他表；删除单条命名策略只删除对应的 `CDC_DATA_SOURCE_EXTEND` 行。上述目标尚未实现，当前旧候选行为（双表联写、ID 同步、级联删除）仍为真实代码事实。
 - **外部同步程序写入**：CDC_LOG_CORRECT、CDC_LOG_ERROR（写入链 `sync-server → Kafka → sync-log`，见日志查询 Feature 基线）；CDC_JOB_FAILURE_EVENT、CDC_JOB_FAILURE_HANDLE_LOG 由 `sync-client` 进程写入（项目负责人 2026-08-26 确认）。
 - **人工维护**：CDC_CLIENT_MULTIPLE（客户端登记，当前管理平台仅只读，后续计划单独开发 CRUD，尚未实现）；CDC_DATA_SUBSCRIBE（当前管理平台仅只读，后续计划单独开发 CRUD，尚未实现）；CDC_STATS_TASK_CONFIG（调度配置，启动时读取一次，修改后重启生效）。
-- 管理平台对上述全部 14 张表均只读或按上述写入方边界操作；单表文档 §8 列出代码访问入口。
+- 中心端配置读取 `CDC_SERVER` 识别唯一中心端，按该中心端查询 `CDC_SERVER_CONFIG`，保存时受控更新配置值。
 
 ---
 
