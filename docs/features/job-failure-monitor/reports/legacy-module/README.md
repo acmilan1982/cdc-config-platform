@@ -19,9 +19,9 @@ CDC 配置管理平台的 Job 故障与恢复只读监控模块。
 
 ### 现行专题文档
 
-- [数据模型与表结构分析](../../../../database/job-failure-table-data-analysis.md) — DDL、字段字典、索引、数据质量
-- [故障链算法设计](../../../../database/job-failure-chain-algorithm-design.md) — 故障过程归并、Job 链、异常检测算法（代码实现基本匹配）
-- [查询与索引设计建议](../../../../database/job-failure-query-and-index-design.md) — 查询计划和索引推荐
+- [数据模型与表结构分析](../database-analysis/job-failure-table-data-analysis.md) — DDL、字段字典、索引、数据质量
+- [故障链算法设计](../database-analysis/job-failure-chain-algorithm-design.md) — 故障过程归并、Job 链、异常检测算法（代码实现基本匹配）
+- [查询与索引设计建议](../database-analysis/job-failure-query-and-index-design.md) — 查询计划和索引推荐
 
 ### 历史文档
 
@@ -54,7 +54,7 @@ CDC 配置管理平台的 Job 故障与恢复只读监控模块。
 **分析过程文档**:
 - `docs/database/040-job-failure-data-association-and-closure-analysis.md`
 - `docs/database/040-job-failure-data-association-and-closure-analysis-answers.md`
-- `docs/database/job-failure-analysis-open-questions.md`
+- `docs/features/job-failure-monitor/reports/database-analysis/job-failure-analysis-open-questions.md`
 - `docs/database/job-failure-record-analysis.md`
 
 ---

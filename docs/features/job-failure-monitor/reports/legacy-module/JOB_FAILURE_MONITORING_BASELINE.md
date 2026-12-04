@@ -129,7 +129,7 @@ Flink 作业的唯一标识（32 位 hex 字符串），存储在 `FAILED_JOB_ID
 
 ### 4.1 两张核心表
 
-详见 [数据模型与表结构分析](../../../../database/job-failure-table-data-analysis.md)。核心字段摘要：
+详见 [数据模型与表结构分析](../database-analysis/job-failure-table-data-analysis.md)。核心字段摘要：
 
 **CDC_JOB_FAILURE_EVENT**：
 
@@ -457,7 +457,7 @@ ELSE → "恢复中"
 
 ### 9.3 数据库脚本
 
-无独立 SQL 脚本文件。表结构见 `docs/database/job-failure-table-data-analysis.md` 中的 DDL。
+无独立 SQL 脚本文件。表结构见 `docs/features/job-failure-monitor/reports/database-analysis/job-failure-table-data-analysis.md` 中的 DDL。
 
 ---
 
@@ -595,9 +595,9 @@ ELSE → "恢复中"
 
 | 文档 | 类型 | 说明 |
 |------|------|------|
-| `docs/database/job-failure-table-data-analysis.md` | 现行 | 表结构 DDL、字段字典、数据质量分析 |
-| `docs/database/job-failure-chain-algorithm-design.md` | 现行/参考 | 算法设计，代码实现大致匹配 |
-| `docs/database/job-failure-query-and-index-design.md` | 现行/参考 | 查询和索引设计建议 |
+| `docs/features/job-failure-monitor/reports/database-analysis/job-failure-table-data-analysis.md` | 现行 | 表结构 DDL、字段字典、数据质量分析 |
+| `docs/features/job-failure-monitor/reports/database-analysis/job-failure-chain-algorithm-design.md` | 现行/参考 | 算法设计，代码实现大致匹配 |
+| `docs/features/job-failure-monitor/reports/database-analysis/job-failure-query-and-index-design.md` | 现行/参考 | 查询和索引设计建议 |
 | `docs/pages/job-failure-backend-api-spec.md` | **历史** | TASK 045 设计阶段 API 规格，路径和结构与实际不同 |
 | `docs/pages/job-runtime-failure-recovery-spec.md` | **历史** | TASK 041 页面规格，早期设计 |
 | `docs/pages/job-runtime-failure-recovery-ui-review.md` | **历史** | UI 评审修订记录 |

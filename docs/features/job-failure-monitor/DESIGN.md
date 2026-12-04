@@ -31,3 +31,14 @@
 列表和统计按摘要读取；用户查看长文本时，单独请求指定过程内的事件或日志正文，归属校验、截断标志和参数见[接口说明](./API.md)。
 
 已有[组装器测试](../../../backend/src/test/java/com/bsoft/cdcconfig/monitor/jobfailure/algorithm/FaultProcessAssemblerTest.java)覆盖单次恢复、多事件归并、未闭环和重启计数；[历史服务测试](../../../backend/src/test/java/com/bsoft/cdcconfig/monitor/jobfailure/service/impl/FaultHistoryServiceImplTest.java)覆盖自然日统计及列表；[精确 ID 测试](../../../backend/src/test/java/com/bsoft/cdcconfig/monitor/jobfailure/service/impl/JobFailurePreciseIdTest.java)覆盖详情与下钻标识。测试来源用于定位实现依据。负责人已接受的业务范围见[功能 README](./README.md)及需求 §6 的对应调整记录。
+
+## 数据库专题稿中的索引与旧问题
+
+项目单表基线 §4 记录了核验时两表的主键索引。旧查询稿提出的三个业务索引 `IDX_FEVT_CLIENT_DS`、`IDX_FHDL_EVENT_ID`、`IDX_FHDL_NEW_JOB_ID` 仍属建议。事件表 D03、处理记录表 D04 均为待决策项。后续评估应以实际查询计划和定向元数据核验为依据。
+
+| 旧问题 | 现行依据与边界 |
+|---|---|
+| Q1 多事件样例、Q2 重启计数、Q3 可空字段、Q4 未观测阶段、Q8 同时刻排序 | 上述归并、计数、状态与时间线规则已有实现和测试入口。多事件测试使用构造数据，历史样本覆盖范围按当次报告理解。 |
+| Q5 创建时间、Q6 异常详情 | 两张单表基线分别登记 `CREATED_AT` 的类型、非空约束与默认值。字段注释中的 SYSDATE 描述不构成数据库默认值的核验证据。`ERROR_DETAIL` 是可空 CLOB，历史样本为空时仍保留详情按需读取的接口。 |
+| Q7 无故障记录、Q10 刷新一致性 | 首页按启用客户端配置展示。无故障过程时缺失项显示“—”，不提供详情入口。手动和自动刷新保留现有查询条件和展开状态，ZK 故障重试另按需求处理。 |
+| Q9 日期兼容性 | Oracle DATE 映射有[专项测试](../../../backend/src/test/java/com/bsoft/cdcconfig/monitor/jobfailure/compat/OracleDateMappingTest.java)。历史环境中的测试结果应按当时的驱动及环境解读。 |
