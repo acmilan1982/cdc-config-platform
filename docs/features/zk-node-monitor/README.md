@@ -101,16 +101,7 @@ CDC 同步客户端进程在运行时将自身状态信息注册到 ZooKeeper �
 
 功能概览与核心需求见本页及 REQUIREMENTS.md。两个只读接口的现行契约见 [API.md](./API.md)。
 
-以下内容**尚未固化**为正式基线：
-
-- 当前页面布局和组件结构**不等于**正式 UI 基线；
-- 当前刷新周期、字段顺序、颜色、图标**不等于**设计规范。
-
-后续经用户确认功能调整方向后，可按需补充以下文档：
-
-- `DESIGN.md`：功能设计说明
-- `UI.md`：页面和交互规范
-- `ACCEPTANCE.md`：验收标准
+页面现行布局、刷新和异常展示见 [UI.md](UI.md)。后续可按需补充 DESIGN.md 和 ACCEPTANCE.md。
 
 ## 11. 历史验收记录
 
@@ -121,3 +112,7 @@ CDC 同步客户端进程在运行时将自身状态信息注册到 ZooKeeper �
 ## 12. 接口文档整理
 
 [接口建档任务](./prompts/ZK-MONITOR-API-001.md)：已完成。
+
+## 13. 页面文档整理
+
+[页面建档与旧稿整理](./prompts/ZK-MONITOR-UI-001.md)（已完成）：已按实现补建 [UI.md](UI.md)，删除候选稿，并归档 [2026-07-17 页面定稿](reports/archive/zk-client-monitor.md)。

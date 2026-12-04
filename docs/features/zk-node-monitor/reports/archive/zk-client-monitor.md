@@ -1,5 +1,7 @@
 # CDC 客户端节点监控 — 最终页面规格
 
+> 历史设计定稿（2026-07-17）。现行页面规则见 [UI.md](../../UI.md)。
+
 > 任务编号：ZK_MONITOR_DESIGN_002
 > 设计日期：2026-07-17
 > 设计依据：ZK_MONITOR_DESIGN_001（候选方案）/ ZK_MONITOR_DESIGN_002（本任务：固化确认结论）
@@ -460,7 +462,7 @@ cdc:
 | ZK 在线规则 | docs/zookeeper/online-rules.md |
 | ZK 字段映射 | docs/zookeeper/field-mapping.md |
 | ZK 分析摘要 | docs/zookeeper/analysis-summary.md |
-| 候选设计方案 | docs/pages/zk-client-monitor-candidates.md |
+| 候选设计方案 | [候选稿的历史版本](https://github.com/acmilan1982/cdc-config-platform/blob/77db4afc97585523fee0d100c652c2c33d245dea/docs/pages/zk-client-monitor-candidates.md) |
 | 全局业务模块 | docs/product/modules.md |
 | 菜单结构 | docs/product/menus.md |
 | 页面清单 | docs/product/page-list.md |

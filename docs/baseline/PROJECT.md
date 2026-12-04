@@ -146,7 +146,7 @@
 - `docs/database/` — 项目级数据库物理基线（已批准 APPROVED，14 张表、15 条逻辑关系）
 - `docs/features/` — Feature 级基线（含 Feature 总索引）
 - `docs/product/` — 产品功能文档
-- `docs/pages/` — 各页面设计文档
+- 各页面现行界面设计见对应功能目录的 `UI.md`，从[功能总索引](../features/README.md)进入
 - `docs/acceptance/` — 历史验收报告
 - `docs/agent-prompts/` — 历史任务提示词和执行报告
 - `docs/baseline-work/` — 基线盘点与修订过程材料（BASELINE-001/002、DATABASE-CODE-MAPPING-001 等）
