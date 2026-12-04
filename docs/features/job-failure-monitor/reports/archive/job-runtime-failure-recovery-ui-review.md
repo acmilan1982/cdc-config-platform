@@ -3,7 +3,7 @@
 > 任务编号：043
 > 日期：2026-07-28
 > 修订日期：2026-07-28（v1.2，依据 043 视觉验收结论修订）
-> 依据规格：docs/pages/job-runtime-failure-recovery-spec.md（v1.2）
+> 依据规格：[当时的页面规格](https://github.com/acmilan1982/cdc-config-platform/blob/202b83397be70822f2c0d490d1d57909cee424b0/docs/pages/job-runtime-failure-recovery-spec.md)（v1.2）
 > 性质：视觉设计与文档，不涉及代码与数据库变更
 
 ---
@@ -12,9 +12,9 @@
 
 | 画面 | 文件名 | 路径 |
 |------|--------|------|
-| 主页面 | `job-runtime-failure-recovery-overview.png` | `docs/images/job-runtime-failure-recovery-overview.png` |
-| 详情页-最近一次故障 | `job-runtime-failure-recovery-detail-latest.png` | `docs/images/job-runtime-failure-recovery-detail-latest.png` |
-| 详情页-历史故障 | `job-runtime-failure-recovery-detail-history.png` | `docs/images/job-runtime-failure-recovery-detail-history.png` |
+| 主页面 | `job-runtime-failure-recovery-overview.png` | [PNG](../../../../images/job-runtime-failure-recovery-overview.png) · [HTML 原型](../../../../images/job-runtime-failure-recovery-overview.html) |
+| 详情页-最近一次故障 | `job-runtime-failure-recovery-detail-latest.png` | [PNG](../../../../images/job-runtime-failure-recovery-detail-latest.png) · [HTML 原型](../../../../images/job-runtime-failure-recovery-detail-latest.html) |
+| 详情页-历史故障 | `job-runtime-failure-recovery-detail-history.png` | [PNG](../../../../images/job-runtime-failure-recovery-detail-history.png) · [HTML 原型](../../../../images/job-runtime-failure-recovery-detail-history.html) |
 
 所有效果图均为 1920×1080 PNG，基于 HTML 原型通过 Chrome headless 截图生成。HTML 原型文件同目录保存，便于后续修改。
 

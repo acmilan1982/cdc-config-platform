@@ -40,5 +40,5 @@
 
 - **不要从旧任务提示词反推当前需求** — 以功能基线和当前代码为准
 - **历史文档（docs/agent-prompts/）仅用于追溯**，不作为当前需求依据
-- **早期设计文档（docs/pages/job-failure-backend-api-spec.md 等）**的 API 路径和数据结构与当前实现不一致，已由基线取代
+- **早期设计文档（[旧接口规格](https://github.com/acmilan1982/cdc-config-platform/blob/202b83397be70822f2c0d490d1d57909cee424b0/docs/pages/job-failure-backend-api-spec.md)等）**的 API 路径和数据结构与当前实现不一致，已由基线取代
 - 模块当前为只读监控，不提供写操作、不读取 ZooKeeper、不读取 RUN_STATE

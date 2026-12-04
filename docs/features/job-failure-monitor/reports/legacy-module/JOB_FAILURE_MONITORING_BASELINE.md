@@ -598,9 +598,9 @@ ELSE → "恢复中"
 | `docs/features/job-failure-monitor/reports/database-analysis/job-failure-table-data-analysis.md` | 现行 | 表结构 DDL、字段字典、数据质量分析 |
 | `docs/features/job-failure-monitor/reports/database-analysis/job-failure-chain-algorithm-design.md` | 现行/参考 | 算法设计，代码实现大致匹配 |
 | `docs/features/job-failure-monitor/reports/database-analysis/job-failure-query-and-index-design.md` | 现行/参考 | 查询和索引设计建议 |
-| `docs/pages/job-failure-backend-api-spec.md` | **历史** | TASK 045 设计阶段 API 规格，路径和结构与实际不同 |
-| `docs/pages/job-runtime-failure-recovery-spec.md` | **历史** | TASK 041 页面规格，早期设计 |
-| `docs/pages/job-runtime-failure-recovery-ui-review.md` | **历史** | UI 评审修订记录 |
+| [job-failure-backend-api-spec](https://github.com/acmilan1982/cdc-config-platform/blob/202b83397be70822f2c0d490d1d57909cee424b0/docs/pages/job-failure-backend-api-spec.md) | **历史** | TASK 045 设计阶段 API 规格，路径和结构与实际不同 |
+| [job-runtime-failure-recovery-spec](https://github.com/acmilan1982/cdc-config-platform/blob/202b83397be70822f2c0d490d1d57909cee424b0/docs/pages/job-runtime-failure-recovery-spec.md) | **历史** | TASK 041 页面规格，早期设计 |
+| [job-runtime-failure-recovery-ui-review](../archive/job-runtime-failure-recovery-ui-review.md) | **历史** | UI 评审修订记录 |
 | `docs/agent-prompts/TASK_04[5-8]*.md` | **历史** | 开发任务提示词 |
 | `docs/agent-prompts/033*.md` ~ `044*.md` | **历史** | 早期分析和设计提示词 |
 

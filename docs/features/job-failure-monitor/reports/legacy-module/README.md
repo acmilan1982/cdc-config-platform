@@ -47,9 +47,9 @@ CDC 配置管理平台的 Job 故障与恢复只读监控模块。
 - `docs/agent-prompts/TASK_049_JOB_FAILURE_MONITORING_DOCUMENTATION_CLOSURE_001.md`
 
 **早期设计文档**（已被当前实现取代）:
-- `docs/pages/job-failure-backend-api-spec.md` — TASK 045 设计阶段 API 规格，路径和数据结构与实际实现不一致
-- `docs/pages/job-runtime-failure-recovery-spec.md` — TASK 041 页面规格，早期设计
-- `docs/pages/job-runtime-failure-recovery-ui-review.md` — UI 评审修订记录
+- [job-failure-backend-api-spec](https://github.com/acmilan1982/cdc-config-platform/blob/202b83397be70822f2c0d490d1d57909cee424b0/docs/pages/job-failure-backend-api-spec.md) — TASK 045 设计阶段 API 规格，路径和数据结构与实际实现不一致
+- [job-runtime-failure-recovery-spec](https://github.com/acmilan1982/cdc-config-platform/blob/202b83397be70822f2c0d490d1d57909cee424b0/docs/pages/job-runtime-failure-recovery-spec.md) — TASK 041 页面规格，早期设计
+- [job-runtime-failure-recovery-ui-review](../archive/job-runtime-failure-recovery-ui-review.md) — UI 评审修订记录
 
 **分析过程文档**:
 - `docs/database/040-job-failure-data-association-and-closure-analysis.md`

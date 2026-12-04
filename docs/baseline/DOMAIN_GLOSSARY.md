@@ -168,9 +168,7 @@
 来源: JobChainBuilder、MainChainFilter
 
 ### 两级状态系统
-**Job当前状态（2种）+ 故障过程状态（5种）**。Job当前状态为RUNNING或STOPPED；故障过程状态为更细粒度的故障生命周期状态。此设计由提示词043（V1.2规格修订）引入。
-
-来源: docs/pages/job-runtime-failure-recovery-spec.md
+Job 当前状态用于概览展示，结合 ZooKeeper 在线信息和最近故障过程判定，包含离线、正常、恢复中等情况。故障过程状态描述一次故障的进展；五种对外状态及尚未统一映射的范围见[功能需求 §9、§19](../features/job-failure-monitor/REQUIREMENTS.md)和[现行设计](../features/job-failure-monitor/DESIGN.md)。
 
 ---
 
