@@ -1,5 +1,7 @@
 # Job 失败事件监控（job-failure-monitor）
 
+接手时先看 [DESIGN.md](./DESIGN.md) 的故障链、自然日统计和状态差距，再按页面操作查 [API.md](./API.md) 的七个只读接口。业务规则及分项验收依据见 [REQUIREMENTS.md](./REQUIREMENTS.md) §6、§17。概览运行状态融合、独立故障历史页及其完整列表无分页调整已有分项收口记录；对外状态映射的开放项见本页 §13。当前文档整理进度和下一步见 §16。
+
 ## 1. 功能名称
 
 **Job 失败事件监控**（菜单和页面标题："故障监控"）。
@@ -271,7 +273,7 @@
 |---|---|---|---|
 | API-1 | GET | `/api/job-failure/summary` | 故障汇总：按逻辑 Job 返回最新故障概况 |
 | API-2 | GET | `/api/job-failure/latest/{clientId}/{dataSourceId}` | 最新故障：指定逻辑 Job 的最近一次故障过程详情 |
-| API-3 | GET | `/api/job-failure/history/{clientId}/{dataSourceId}` | 历史故障（另一条既有合法调用链，可继续分页）：按时间范围查询，需 `startTime`/`endTime` |
+| API-3 | GET | `/api/job-failure/history/{clientId}/{dataSourceId}` | 历史故障（另一条既有合法调用链，可继续分页）：按时间范围查询，可选 `startTime`/`endTime` |
 | API-4 | GET | `/api/job-failure/process/{faultRootId}` | 故障过程详情：按 `faultRootId` 查询任意一次故障过程 |
 | API-5 | GET | `/api/job-failure/clob/{faultRootId}/{clobField}/{recordId}` | CLOB 内容：按需懒加载，`recordId` 用于校验记录归属 |
 | API-6 | GET | `/api/job-failure/history/summary` | 故障历史概览汇总：返回所有当前配置数据源的全集与今日/近7天/近30天故障次数，纯数据库历史统计，不读 ZooKeeper |
@@ -442,3 +444,9 @@ Flink 作业的唯一标识（32 位 hex 字符串），存储在 `FAILED_JOB_ID
 - [DOMAIN_GLOSSARY.md](../../baseline/DOMAIN_GLOSSARY.md) — 领域词汇表（§Job 故障监控领域）
 - [DEVELOPMENT_RULES.md](../../baseline/DEVELOPMENT_RULES.md) — 开发规则
 - [CLAUDE.md](../../../CLAUDE.md) — Agent 开发规范
+
+## 16. 当前文档整理
+
+| 步骤 | 任务 | 状态 |
+|---|---|---|
+| 承接现行设计与接口 | [JOB-FAILURE-DESIGN-API-001](./prompts/JOB-FAILURE-DESIGN-API-001.md) | 已承接并校验。历史原件迁移及跨目录引用修复待负责人另行确认。 |
