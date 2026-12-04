@@ -116,3 +116,7 @@ CDC 同步客户端进程在运行时将自身状态信息注册到 ZooKeeper �
 ## 13. 页面文档整理
 
 [页面建档与旧稿整理](./prompts/ZK-MONITOR-UI-001.md)（已完成）：已按实现补建 [UI.md](UI.md)，删除候选稿，并归档 [2026-07-17 页面定稿](reports/archive/zk-client-monitor.md)。
+
+## 14. 连接资料整理
+
+[连接旧稿清理](prompts/ZK-MONITOR-CONNECTION-CLEANUP-001.md)（已完成）：已删除 2026-07-17 的旧环境连接记录，修复两处历史引用。现行连接配置见[环境基线](../../baseline/ENVIRONMENT.md) §3，只读约束见[开发规则](../../baseline/DEVELOPMENT_RULES.md) §5。

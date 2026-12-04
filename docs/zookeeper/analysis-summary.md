@@ -73,7 +73,7 @@ alive 依赖 ZK 临时节点和会话生命周期，不需要周期性更新数�
 
 | 文档 | 路径 | 状态 |
 |------|------|------|
-| 连接信息 | docs/zookeeper/connection.md | 完成 |
+| 连接信息 | [当时的连接记录](https://github.com/acmilan1982/cdc-config-platform/blob/9c200719a7f60aecf6ee7cd56b07c6b4ebc31e8d/docs/zookeeper/connection.md)；[现行环境配置](../baseline/ENVIRONMENT.md) §3 | 完成 |
 | 节点树 | docs/zookeeper/node-tree.md | 完成 |
 | 数据格式 | docs/zookeeper/node-data-format.md | 已更新（固化确认结论） |
 | 节点类型映射 | docs/zookeeper/node-type-mapping.md | 已更新（固化确认结论） |

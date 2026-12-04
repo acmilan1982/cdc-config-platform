@@ -455,7 +455,7 @@ cdc:
 
 | 文档 | 路径 |
 |------|------|
-| ZK 连接信息 | docs/zookeeper/connection.md |
+| ZK 连接信息 | [当时的连接记录](https://github.com/acmilan1982/cdc-config-platform/blob/9c200719a7f60aecf6ee7cd56b07c6b4ebc31e8d/docs/zookeeper/connection.md)；[现行环境配置](../../../../baseline/ENVIRONMENT.md) §3 |
 | ZK 节点树 | docs/zookeeper/node-tree.md |
 | ZK 数据格式 | docs/zookeeper/node-data-format.md |
 | ZK 节点类型映射 | docs/zookeeper/node-type-mapping.md |
