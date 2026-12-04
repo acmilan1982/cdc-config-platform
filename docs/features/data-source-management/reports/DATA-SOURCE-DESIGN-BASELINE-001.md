@@ -44,7 +44,7 @@
 - 项目规则/流程：`CLAUDE.md`、`agent-env.sh`、`docs/baseline/FEATURE_DEVELOPMENT_AND_ADJUSTMENT_PROCESS.md`、`PROJECT.md`、`ENVIRONMENT.md`、`ARCHITECTURE.md`、`DEVELOPMENT_RULES.md`、`PROJECT_STATUS.md`、`DOMAIN_GLOSSARY.md`。
 - 已批准 Feature 基线：`docs/features/data-source-management/REQUIREMENTS.md`（DS-REQ-001~109）、`ACCEPTANCE.md`（DS-AC-001~106）、`reports/DATA-SOURCE-REQUIREMENTS-APPROVAL-CLOSEOUT-001.md`、`reports/DATA-SOURCE-BASELINE-IMPACT-ALIGNMENT-001.md`、`reports/DATA-SOURCE-BASELINE-IMPACT-ALIGNMENT-001-R1.md`。
 - 数据库权威基线：`docs/database/README.md`、`SCHEMA.md`、`RELATIONS.md`、`CODE_VALUES.md`、`DATA_PROFILE.md`、`CHANGELOG.md`、`tables/CDC_DATA_SOURCE.md`、`tables/CDC_DATA_SOURCE_EXTEND.md`。
-- 当前代码与历史候选：后端 `datasource` 包（controller/service/mapper/entity/dto/error-code）、`pom.xml` JDBC 依赖、公共 `ApiResponse`/`BusinessException`/`GlobalExceptionHandler`/`PageResult`、前端路由/菜单/`DataSourcePage.vue` 占位页/`http.ts`/`logQuery.ts` 超时模式、`/api/data-sources` 全部调用者、历史候选 `docs/api/data-source-api.md`、`docs/pages/data-source-management.md`。
+- 当前代码与历史候选：后端 `datasource` 包（controller/service/mapper/entity/dto/error-code）、`pom.xml` JDBC 依赖、公共 `ApiResponse`/`BusinessException`/`GlobalExceptionHandler`/`PageResult`、前端路由/菜单/`DataSourcePage.vue` 占位页/`http.ts`/`logQuery.ts` 超时模式、`/api/data-sources` 全部调用者、历史候选 [当时的数据源接口稿](https://github.com/acmilan1982/cdc-config-platform/blob/7d3af338db0f90f51c30b7671595176e47b4d1e2/docs/api/data-source-api.md)、`docs/pages/data-source-management.md`。
 
 数据库结构、字段、约束、索引、数据画像均以已批准基线为准，本任务未重新连接数据库。
 

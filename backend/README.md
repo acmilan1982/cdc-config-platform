@@ -57,44 +57,22 @@ java -jar target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar
 | 接口 | 地址 |
 |------|------|
 | 健康检查 | http://localhost:8080/api/health |
-| 数据源分页查询 | GET /api/data-sources |
+| 数据源列表查询 | GET /api/data-sources |
 | 数据源详情 | GET /api/data-sources/{dataSourceId} |
 | Swagger UI | http://localhost:8080/swagger-ui.html |
 | OpenAPI JSON | http://localhost:8080/v3/api-docs |
 
 ## 数据源管理 API
 
-已实现数据源管理完整 CRUD（7 个接口），详见 `docs/api/data-source-api.md`。
+数据源列表支持按 ID、名称或主机模糊查询，返回匹配记录数组。新增、编辑、删除、启停、连接测试、业务属性及命名策略的接口见[数据源管理 API 基线](../docs/features/data-source-management/API.md)。
 
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/api/data-sources` | 分页查询（ID精确/名称模糊） |
-| GET | `/api/data-sources/{id}` | 详情（含扩展配置） |
-| POST | `/api/data-sources` | 新增（主+扩展同事务） |
-| PUT | `/api/data-sources/{id}` | 修改（支持ID修改、密码留空不覆盖） |
-| DELETE | `/api/data-sources/{id}` | 删除（先扩展后主表，物理删除） |
-| PUT | `/api/data-sources/{id}/enable` | 启用（FG_ACTIVE=1） |
-| PUT | `/api/data-sources/{id}/disable` | 停用（FG_ACTIVE=0） |
-
-### 只读验证方式
+### 只读查询示例
 
 ```bash
-# 分页查询
-curl http://localhost:8080/api/data-sources?pageNum=1\&pageSize=20
-
-# 详情查询
-curl http://localhost:8080/api/data-sources/DS001
+curl 'http://localhost:8080/api/data-sources?id=DS001'
 ```
 
-### 真实写操作审批说明
-
-以下接口已开发完成但**未获得真实开发库写入授权**，调用前须经项目负责人审批：
-
-- POST /api/data-sources（新增）
-- PUT /api/data-sources/{id}（修改）
-- DELETE /api/data-sources/{id}（删除）
-- PUT /api/data-sources/{id}/enable（启用）
-- PUT /api/data-sources/{id}/disable（停用）
+实际调用写入开发库的接口前，须按项目规定取得负责人授权。
 
 ## 当前状态
 
@@ -108,7 +86,7 @@ curl http://localhost:8080/api/data-sources/DS001
 - 健康检查接口
 - CORS 开发环境跨域配置
 - Oracle 数据源连接
-- 数据源管理 CRUD（含扩展表一对一事务）
+- 数据源管理 CRUD、启停、业务属性及源库到目标库的命名策略
 - ZooKeeper 客户端监控只读 API
 
 ## ZooKeeper 客户端监控 API

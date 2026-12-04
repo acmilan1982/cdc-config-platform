@@ -450,10 +450,10 @@
 
 > **本轮已批准调整基线局部替代提示（§11，`APPROVED`）**：上表两条 `PUT /api/data-sources/{id}/enable`、`PUT /api/data-sources/{id}/disable` 的“**删除**”处理，被 `DS-REQ-168`~`DS-REQ-173` **局部替代**为“**保留路径风格、重新提供能力**”，但语义收敛为“**只更新主表 `FG_ACTIVE` 的独立接口**（启用写 `'1'`、停用写 `'0'`），不联写、不级联、不访问源库、不操作进程/ZK/Kafka”（§11.1/§11.3）。替代边界：旧候选实现对这两条接口的**旧语义**（一对一 EXTEND 联写等）仍按原结论**移除**；本表其余各行（无分页列表替换、详情收敛、新增/编辑/删除不联写）**继续有效**，不被本轮替代。
 
-### 6.2 仓库内调用者扫描
+### 6.2 仓库内调用者扫描（初版设计时）
 
 - 后端：`DataSourceController` 是 `/api/data-sources` 的**唯一**后端入口；`backend/src/test/.../DataSourceControllerTest.java` 覆盖旧 7 接口（含 enable/disable），实现阶段须同步适配到目标接口（本任务不修改测试）。
-- 前端：当前 `DataSourcePage.vue` 为占位页，路由/菜单保持既有值不变，**无真实调用者**；旧历史候选文档 `docs/api/data-source-api.md` 描述的旧接口将被目标接口取代。
+- 前端：当前 `DataSourcePage.vue` 为占位页，路由/菜单保持既有值不变，**无真实调用者**；当时的[旧接口稿](https://github.com/acmilan1982/cdc-config-platform/blob/7d3af338db0f90f51c30b7671595176e47b4d1e2/docs/api/data-source-api.md)保存在 Git 历史中。现行前端调用见[数据源 API 客户端](../../../frontend/src/api/dataSource.ts)。
 - 本设计只能陈述**仓库内证据**；不声明外部系统无调用者。兼容策略：旧的分页/启停/一对一 EXTEND 接口语义不再提供；如有仓库外调用者，须由用户评估迁移（不在本任务范围）。
 
 ### 6.3 契约调整说明（本草案相对旧候选/历史文档）
