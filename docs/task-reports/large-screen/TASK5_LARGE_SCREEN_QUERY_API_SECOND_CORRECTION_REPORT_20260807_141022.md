@@ -440,7 +440,7 @@ M	frontend/src/router/index.ts
 - `agent-env.sh` — 项目环境脚本
 - `docs/database/TASK2_DDL_20260806_171426.sql` — TASK 2 DDL（含 UPDATE_TIME NOT NULL 约束）
 - `docs/database/TASK2_IMPLEMENTATION_REPORT_20260806.md` — TASK 2 实施报告
-- `docs/task-reports/large-screen/TASK4_EXECUTION_REPORT_20260807.md` — TASK 4 执行报告（经实际路径核实为 `docs/database/TASK4_EXECUTION_REPORT_20260807.md`）
+- [TASK 4 执行报告](../../features/large-screen/reports/task-4/TASK4_EXECUTION_REPORT_20260807.md)
 - `docs/task-reports/large-screen/TASK5_LARGE_SCREEN_QUERY_API_CORRECTION_REPORT_20260807_135407.md` — TASK 5 第一轮补正报告
 - `docs/agent-prompts/large-screen/TASK5_LARGE_SCREEN_QUERY_API_SECOND_CORRECTION_PROMPT.md` — 第二次补正提示词
 - `docs/agent-prompts/large-screen/TASK5_LARGE_SCREEN_QUERY_API_EVIDENCE_CORRECTION_PROMPT.md` — 证据补正提示词
