@@ -106,8 +106,8 @@
 
 | 验收项 | 报告状态 | 复核状态 |
 |---|---|---|
-| ZK客户端监控集成验收 | 通过 (docs/acceptance/zk-client-monitor-integration.md) | ZK-ENV-001: ZK 10.19.16.111:2181 可达，v3.4.14，会话建立成功，/bsoft-cdc/clients 读取成功 |
-| 故障监控功能验收 | 通过 (docs/acceptance/job-failure-acceptance.md) | 用户验收通过（主要页面与已列调整）；统一内部→对外状态映射层仍开放（GAP-STATUS-001/002/003，独立接续任务处理） |
+| ZK客户端监控集成验收 | 通过 ([2026-07-20 集成验收报告](../features/zk-node-monitor/reports/archive/zk-client-monitor-integration.md)) | ZK-ENV-001: ZK 10.19.16.111:2181 可达，v3.4.14，会话建立成功，/bsoft-cdc/clients 读取成功 |
+| 故障监控功能验收 | 已列调整通过，见[功能概览与已知差距](../features/job-failure-monitor/README.md)、[需求与分项验收记录](../features/job-failure-monitor/REQUIREMENTS.md)（§6、§17） | 用户验收通过（主要页面与已列调整）；统一内部→对外状态映射层仍开放（GAP-STATUS-001/002/003，独立接续任务处理） |
 | 大屏视觉验收 (TASK7) | 用户验收通过 (commit 8822795) | 已确认 |
 | 日志查询开发验收 | 功能基线已批准，实现与开发验收已完成 | ACCEPTANCE PASS 121 / BLOCKED 8 / NOT_RUN 46 / DEFERRED_UNTIL_PHYSICAL_DESIGN 5 |
 

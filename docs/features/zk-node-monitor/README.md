@@ -113,3 +113,9 @@ CDC 同步客户端进程在运行时将自身状态信息注册到 ZooKeeper �
 - `API.md`：接口契约
 - `UI.md`：页面和交互规范
 - `ACCEPTANCE.md`：验收标准
+
+## 11. 历史验收记录
+
+[验收报告归档任务](./prompts/ZK-MONITOR-ACCEPTANCE-ARCHIVE-001.md)：已完成。
+
+2026-07-20 的[集成验收报告](./reports/archive/zk-client-monitor-integration.md)记录了当时对 `/monitor/cdc-node` 页面的验证，涵盖两个只读 API、在线状态映射、刷新及异常处理。报告结论为 18 项收尾条件通过，后端 73 项测试全部通过。当前基线范围见 §10。
