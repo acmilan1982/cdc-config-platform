@@ -1,5 +1,7 @@
 # 故障监控模块 — 会话交接
 
+> 2026-07 历史归档。文中的“当前”和交接顺序均指当时版本。接手本功能请从[现行功能 README](../../../README.md)开始。
+
 > 上一会话结束时的研发现场记录，新会话应从这里接手。
 
 ---
@@ -155,10 +157,10 @@
 
 ```
 1. CLAUDE.md
-2. docs/modules/job-failure-monitoring/handoffs/CURRENT_HANDOFF.md
+2. docs/features/job-failure-monitor/reports/legacy-module/handoffs/CURRENT_HANDOFF.md
 3. 本文件（最新日期交接文档）
-4. docs/modules/job-failure-monitoring/JOB_FAILURE_MONITORING_BASELINE.md
-5. docs/modules/job-failure-monitoring/README.md
+4. docs/features/job-failure-monitor/reports/legacy-module/JOB_FAILURE_MONITORING_BASELINE.md
+5. docs/features/job-failure-monitor/reports/legacy-module/README.md
 6. 仅按任务需要读取 README 中列出的现行专题文档
 7. 只有追溯原因时才读取历史提示词和执行报告
 ```
@@ -169,10 +171,10 @@
 
 | 文件 | 类型 | 说明 |
 |------|------|------|
-| `docs/modules/job-failure-monitoring/README.md` | 新建 | 模块文档导航入口 |
-| `docs/modules/job-failure-monitoring/JOB_FAILURE_MONITORING_BASELINE.md` | 新建 | 模块功能基线（唯一事实来源） |
-| `docs/modules/job-failure-monitoring/handoffs/2026-07-31-job-failure-monitoring-handoff.md` | 新建 | 日期交接文档（本文件） |
-| `docs/modules/job-failure-monitoring/handoffs/CURRENT_HANDOFF.md` | 新建 | 交接入口（稳定指针） |
+| `docs/features/job-failure-monitor/reports/legacy-module/README.md` | 新建 | 模块文档导航入口 |
+| `docs/features/job-failure-monitor/reports/legacy-module/JOB_FAILURE_MONITORING_BASELINE.md` | 新建 | 模块功能基线（唯一事实来源） |
+| `docs/features/job-failure-monitor/reports/legacy-module/handoffs/2026-07-31-job-failure-monitoring-handoff.md` | 新建 | 日期交接文档（本文件） |
+| `docs/features/job-failure-monitor/reports/legacy-module/handoffs/CURRENT_HANDOFF.md` | 新建 | 交接入口（稳定指针） |
 
 ### TASK 050 提交
 

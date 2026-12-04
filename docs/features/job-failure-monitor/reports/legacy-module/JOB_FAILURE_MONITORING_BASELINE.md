@@ -1,5 +1,7 @@
 # Job Failure Monitoring — 功能基线
 
+> 2026-07 历史归档。文中的“当前”和交接顺序均指当时版本。接手本功能请从[现行功能 README](../../README.md)开始。
+
 > 故障监控模块当前功能的唯一事实来源。
 > 当其他文档与本基线冲突时，以本基线和当前代码为准。
 
@@ -127,7 +129,7 @@ Flink 作业的唯一标识（32 位 hex 字符串），存储在 `FAILED_JOB_ID
 
 ### 4.1 两张核心表
 
-详见 [数据模型与表结构分析](../../database/job-failure-table-data-analysis.md)。核心字段摘要：
+详见 [数据模型与表结构分析](../../../../database/job-failure-table-data-analysis.md)。核心字段摘要：
 
 **CDC_JOB_FAILURE_EVENT**：
 

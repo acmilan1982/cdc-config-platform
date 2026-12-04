@@ -449,4 +449,5 @@ Flink 作业的唯一标识（32 位 hex 字符串），存储在 `FAILED_JOB_ID
 
 | 步骤 | 任务 | 状态 |
 |---|---|---|
-| 承接现行设计与接口 | [JOB-FAILURE-DESIGN-API-001](./prompts/JOB-FAILURE-DESIGN-API-001.md) | 已承接并校验。历史原件迁移及跨目录引用修复待负责人另行确认。 |
+| 承接现行设计与接口 | [JOB-FAILURE-DESIGN-API-001](./prompts/JOB-FAILURE-DESIGN-API-001.md) | 已承接并校验。 |
+| 迁移历史原件 | [JOB-FAILURE-HISTORY-MIGRATION-001](./prompts/JOB-FAILURE-HISTORY-MIGRATION-001.md) | 已归档并校验四份原件及其引用。历史导航见[旧模块 README](./reports/legacy-module/README.md)。 |

@@ -1,5 +1,7 @@
 # 当前交接入口
 
+> 2026-07 历史归档。文中的“当前”和交接顺序均指当时版本。接手本功能请从[现行功能 README](../../../README.md)开始。
+
 > 稳定入口，始终指向最新交接文档。
 
 ---
@@ -24,10 +26,10 @@
 
 ```
 1. CLAUDE.md
-2. docs/modules/job-failure-monitoring/handoffs/CURRENT_HANDOFF.md（本文件）
+2. docs/features/job-failure-monitor/reports/legacy-module/handoffs/CURRENT_HANDOFF.md（本文件）
 3. 最新日期交接文档
-4. docs/modules/job-failure-monitoring/JOB_FAILURE_MONITORING_BASELINE.md
-5. docs/modules/job-failure-monitoring/README.md
+4. docs/features/job-failure-monitor/reports/legacy-module/JOB_FAILURE_MONITORING_BASELINE.md
+5. docs/features/job-failure-monitor/reports/legacy-module/README.md
 6. 仅按任务需要读取 README 中列出的现行专题文档
 7. 只有追溯原因时才读取历史提示词和执行报告
 ```
