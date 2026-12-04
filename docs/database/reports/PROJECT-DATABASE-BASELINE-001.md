@@ -149,7 +149,7 @@
 
 | # | 冲突 | 分类 | 处理 |
 |---|---|---|---|
-| C1 | `open-questions.md` 声称 CDC_DATA_SUBSCRIBE 主键“已验证”，本次真实库核验**无主键** | 历史文档 vs 数据库物理事实 | 以数据库物理事实为准；单表文档记录为 D01，标 `PENDING_USER_CONFIRMATION` |
+| C1 | [open-questions.md](../archive/open-questions.md) 声称 CDC_DATA_SUBSCRIBE 主键“已验证”，本次真实库核验**无主键** | 历史文档 vs 数据库物理事实 | 以数据库物理事实为准；单表文档记录为 D01，标 `PENDING_USER_CONFIRMATION` |
 | C2 | 历史分析中的 10 表白名单（含 CDC_SERVER / CDC_TOPIC_OFFSET 等）已不在当前 14 表使用范围 | 历史文档 vs 代码现状 | 以当前代码扫描为准；旧文档已历史化，对象归入 `SCHEMA.md` §5 排除/待分析区 |
 | C3 | `CDC_DATA_SOURCE_EXTEND.TARGET_DATA_SOURCE_ID` 数据库存在但当前代码未映射 | 数据库 vs 代码 | 记录为已确认字段，含义待确认；`PENDING_USER_CONFIRMATION` |
 | C4 | `CDC_DATA_SOURCE.DATA_SOURCE_CATEGORY` 大小写混用（target/SOURCE/source） | 数据现状 vs 业务规则（统一大写） | 记录当前事实；目标规则写入 `CODE_VALUES.md`，存量数据无需修正 |
@@ -164,7 +164,7 @@
 | P1 | 写入方 | CDC_DATA_SUBSCRIBE、CDC_JOB_FAILURE_EVENT、CDC_JOB_FAILURE_HANDLE_LOG 的写入方未在本项目后端代码中发现，需确认维护方 |
 | P2 | 字段含义 | CDC_DATA_SOURCE_EXTEND.TARGET_DATA_SOURCE_ID 含义待确认（数据库存在、代码未映射） |
 | P3 | 维护约定 | CDC_STATS_TASK_CONFIG.UPDATED_BY 由谁维护待确认 |
-| P4 | 历史冲突 | `open-questions.md` 声称 SUBSCRIBE 主键“已验证”与本次核验“无主键”冲突（见 C1） |
+| P4 | 历史冲突 | [open-questions.md](../archive/open-questions.md) 声称 SUBSCRIBE 主键“已验证”与本次核验“无主键”冲突（见 C1） |
 | P5 | 对象范围 | `SCHEMA.md` §5 中历史/待分析对象是否仍属当前项目范围，需确认（CDC_CLIENT 已确认废弃除外） |
 
 `pending_user_confirmation_count = 5`。

@@ -35,7 +35,7 @@
 
 | 资料 | 声称 | 本次核验结果 | 状态 |
 |---|---|---|---|
-| `docs/database/open-questions.md`（历史 DB-Q 确认记录） | CDC_DATA_SUBSCRIBE 的 DATA_SUB_ID 主键“已验证” | 2026-08-26 首次核验未发现主键（D01/P4）；2026-08-30 定向只读核验 `ALL_CONSTRAINTS`/`ALL_INDEXES` 确认主键 `PK_CDC_DATA_SUBSCRIBE`（`DATA_SUB_ID`）存在：PRIMARY KEY、ENABLED、NOT DEFERRABLE IMMEDIATE，对应唯一索引 NORMAL/UNIQUE/VALID（LAST_DDL_TIME 2026-08-28 17:36:20） | 已确认（2026-08-30 只读核验 `DATABASE_VERIFIED`）：主键 `PK_CDC_DATA_SUBSCRIBE`（`DATA_SUB_ID`）确已建立，历史“已验证”记载成立；原 P4 关闭判定（2026-08-26 误判为旧资料错误）与 D01 待决策状态一并更新 |
+| [open-questions.md](archive/open-questions.md)（历史 DB-Q 确认记录） | CDC_DATA_SUBSCRIBE 的 DATA_SUB_ID 主键“已验证” | 2026-08-26 首次核验未发现主键（D01/P4）；2026-08-30 定向只读核验 `ALL_CONSTRAINTS`/`ALL_INDEXES` 确认主键 `PK_CDC_DATA_SUBSCRIBE`（`DATA_SUB_ID`）存在：PRIMARY KEY、ENABLED、NOT DEFERRABLE IMMEDIATE，对应唯一索引 NORMAL/UNIQUE/VALID（LAST_DDL_TIME 2026-08-28 17:36:20） | 已确认（2026-08-30 只读核验 `DATABASE_VERIFIED`）：主键 `PK_CDC_DATA_SUBSCRIBE`（`DATA_SUB_ID`）确已建立，历史“已验证”记载成立；原 P4 关闭判定（2026-08-26 误判为旧资料错误）与 D01 待决策状态一并更新 |
 | [table-detail.md](archive/table-detail.md)（2026-07-03 快照） | 旧 10 表白名单（含 CDC_SERVER/SERVER_CONFIG/TOPIC_OFFSET/RUN_STATE 等）及部分字段类型记录 | 本次核验确认当前生产代码仅使用 14 张表；部分旧字段类型记录（如 RESULT_CODE/OFFSET）需以本次核验为准（NUMBER(10)） | 旧资料部分过时，已历史化；差异见报告 |
 
 ## 3. 待独立决策的候选物理设计（`PENDING_DECISION`，未实施、不得写成事实）

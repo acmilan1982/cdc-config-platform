@@ -165,7 +165,7 @@
 
 - `docs/database/reports/**` 中既有报告——属历史执行记录，本任务为纯文档同步，不篡改历史原文；
 - 标记 `HISTORICAL_SUPERSEDED` 的旧文档——已退出现行权威范围，保持历史状态；
-- `docs/database/open-questions.md`、`open-questions-answers.md` 等历史问答与负责人当时答复——记录当时结论，不因新批准规则改写历史答复；
+- [open-questions.md](../../../database/archive/open-questions.md)、[open-questions-answers.md](../../../database/archive/open-questions-answers.md) 等历史问答与负责人当时答复——记录当时结论，不因新批准规则改写历史答复；
 - 旧任务当时的变更记录和批准记录——保持原样；
 - 其他 Feature 文档、代码、测试、构建配置、菜单、路由——不在授权范围。
 

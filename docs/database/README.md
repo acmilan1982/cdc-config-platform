@@ -36,7 +36,7 @@
 
 ### 已归档的数据库分析资料
 
-归档目录统一命名为 `archive/`。本目录的 [archive/](archive/) 保存 2026-07-03 的五份已被取代的数据库分析原件。日常接手按下表现行入口阅读，追溯当时的观测和答复时再查原件。
+归档目录统一命名为 `archive/`。本目录的 [archive/](archive/) 保存 2026-07-03 的数据库分析原件及当时的负责人答复。日常接手按下表现行入口阅读，追溯当时的观测和答复时再查原件。
 
 | 历史原件 | 现行入口 |
 |---|---|
@@ -45,6 +45,12 @@
 | [表关系](archive/table-relations.md) | [跨表关系](RELATIONS.md)。源库与命名策略按源库及目标库组合关联，一个源库可以有多条策略。 |
 | [数据特征](archive/data-characteristics.md) | [数据画像](DATA_PROFILE.md)和[公共码值](CODE_VALUES.md)。行数及分布须连同核验日期读取。 |
 | [负责人确认的业务规则](archive/confirmed-business-rules.md) | 公共取值查[码值](CODE_VALUES.md)，页面读写边界查[数据源管理](../features/data-source-management/DATABASE.md)、[数据订阅](../features/data-subscription/DATABASE.md)、[中心端配置](../features/server-config/DATABASE.md)、[日志查询](../features/log-query/README.md)及上述快照状态、同步进度文档。 |
+| [字典分类初稿](archive/dictionary-candidates.md) | 通用字段见[公共码值](CODE_VALUES.md)。命名策略的两种页面选项见[数据源管理需求](../features/data-source-management/REQUIREMENTS.md)。快照状态的未知值处理见[快照状态数据库设计](../features/data-source-snapshot-status/DATABASE.md)。 |
+| [DB-Q-001～014](archive/open-questions.md)、[负责人原始答复](archive/open-questions-answers.md) | 订阅表主键的历次核验见[数据库变更记录 §2](CHANGELOG.md)。外部写入、页面只读等功能边界按对应功能基线查阅。 |
+
+**历史答复的适用范围。** DB-Q-003 原记“部分确认”，正文记载剩余未确认内容为零。2026-08-30 的定向核验确认订阅表主键为 `PK_CDC_DATA_SUBSCRIBE`。DB-Q-007 所述一对一关系已由源库到目标库的命名策略取代。DB-Q-008、012 在原清单逐项标为“暂不处理”，DB-Q-013 将正确日志表注释列为按需补充。原统计栏与逐项数量有差异，追溯时以逐项记录为准。
+
+**配置值的适用范围。** 旧样本中的八个 `CONFIG_KEY` 只描述当时的数据。中心端配置页面读取既有记录，保存时检查可编辑标记和键白名单。`raw-message-storage-strategy` 仅接受 `NONE / PLAIN / COMPRESS`，`tableRowDeleteStrategy` 仅接受 `DELETE / DELETE_FLAG`。这些是应用层保存规则，数据库约束按单表物理基线核对。见[中心端配置需求 §11](../features/server-config/REQUIREMENTS.md)和[配置项表](tables/CDC_SERVER_CONFIG.md)。
 
 ## 4. 表索引（16 张已批准单表物理基线）
 

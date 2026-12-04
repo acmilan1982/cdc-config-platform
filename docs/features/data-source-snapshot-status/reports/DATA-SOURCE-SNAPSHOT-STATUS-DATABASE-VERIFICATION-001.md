@@ -1,6 +1,6 @@
 # 源库快照状态 —— `CDC_DATA_SOURCE_RUN_STATE` 数据库只读复核报告
 
-> 归档导航：文中引用的五份 2026-07-03 数据库历史快照现存于[数据库归档目录](../../../database/archive/)。
+> 归档导航：文中引用的2026-07-03 数据库历史快照与字典初稿现存于[数据库归档目录](../../../database/archive/)。
 
 > 文档状态：执行报告（一次性只读复核）
 > 任务代码：`DATA-SOURCE-SNAPSHOT-STATUS-DATABASE-VERIFICATION-001`
