@@ -54,7 +54,7 @@
 | [topic-offset](./topic-offset/README.md) | 数据同步进度 | 占位（功能未实现，`NOT_STARTED`） | README、REQUIREMENTS、ACCEPTANCE | DRAFT（草案待审批，已入库未批准） | docs/features/topic-offset/（README/REQUIREMENTS/ACCEPTANCE）；既有路由 /monitor/topic-offset 保持既有值不变 | 功能未实现（前端 `views/topic-offset/` 为占位页）；缺 DESIGN/API/UI/DATABASE；`CDC_TOPIC_OFFSET` 物理表结构待后续单独只读复核 | 用户审阅并批准或退回需求与验收草案 |
 | [log-query](./log-query/README.md) | 日志查询 | 前后端已实现，已执行开发阶段验收 | README、REQUIREMENTS、DESIGN、API、UI、ACCEPTANCE、reports、prompts | 基线 APPROVED；整体正式验收待收口 | 负责人已确认五项页面操作；补验后 184 项中 130 PASS、44 NOT_RUN、5 BLOCKED、5 延期 | 物理设计及生产等价性能验收延期 | 复审补验证据，详见功能 README |
 | [job-failure-monitor](./job-failure-monitor/README.md) | 故障监控 | 主要页面与已列调整已实现并验收；仍存在已记录的状态映射差距 | README、REQUIREMENTS、[DESIGN](./job-failure-monitor/DESIGN.md)、[API](./job-failure-monitor/API.md) | 基线：现行业务需求已建立，多个调整链（ZK 状态融合/详情导航/故障历史/无分页等）已 APPROVED/收口（closeout 提交 e03c6df、bcc2320、2b54db3）；实现：主要页面与已列调整已实现验收，GAP-STATUS-001/002/003 仍开放 | docs/features/job-failure-monitor/；docs/acceptance/job-failure-acceptance.md | 统一的内部→对外状态映射层（对外 5 种状态）未实现（GAP-STATUS-001/002/003）；缺 UI/ACCEPTANCE/DATABASE 独立基线文档 | 针对开放 GAP 进入已有 Feature 调整/接续，不重新新建 Feature |
-| large-screen（功能目录及 README 待补） | 数据同步统计大屏 | 已实现（视觉验收通过） | README、REQUIREMENTS（AS-IS-R3） | LOCAL_CANDIDATE（未入库，待独立复审） | docs/features/large-screen/（未提交）；Git 已提交 standalone 路由 /large-screen | 大屏基线文档未进入 Git；缺 DESIGN/API/UI/ACCEPTANCE/DATABASE 正式基线；大屏菜单入口仅存在于工作区未提交 menu.ts（本地候选），Git 已提交菜单不含大屏入口 | 复审（独立任务） |
+| [large-screen](./large-screen/README.md) | 数据同步统计大屏 | 已实现（视觉验收通过） | 功能导航 README 已建立 | AS-IS-R3 版 README、REQUIREMENTS 为 LOCAL_CANDIDATE，待独立复审 | [功能入口](./large-screen/README.md)、已提交的独立路由 `/large-screen` | 六份专项基线待建立或复核；已提交菜单中无大屏入口 | 分组整理统计任务资料，取得历史候选原件后独立复核 |
 
 ## 应用外壳
 
@@ -64,7 +64,7 @@
 
 ## 本地候选说明
 
-`docs/features/app-shell/`、`docs/features/large-screen/` 为服务器上未提交的 Feature 基线候选，按 PROJECT-BASELINE-AND-DOCUMENTATION-RECOVERY-001 §12 处理：列入本索引、标记"本地候选待独立复审"，默认不随本任务批量提交；只有被当前 Git、批准报告和实现充分证明且不引入新规则时，才可作为恢复文件提交。
+历史盘点登记的 `docs/features/app-shell/` 候选及大屏 AS-IS-R3 版 README、REQUIREMENTS 为服务器本地候选；大屏现行导航 README 已独立建档。上述历史候选，按 PROJECT-BASELINE-AND-DOCUMENTATION-RECOVERY-001 §12 处理：列入本索引、标记"本地候选待独立复审"，默认不随本任务批量提交；只有被当前 Git、批准报告和实现充分证明且不引入新规则时，才可作为恢复文件提交。
 
 ## 下一步
 
