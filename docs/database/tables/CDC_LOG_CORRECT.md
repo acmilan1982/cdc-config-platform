@@ -102,7 +102,7 @@
 ## 9. 已知结构差异、历史兼容与待确认项
 
 - 大表成本原则：本表为大规模日志表，行数按统计信息评估（`OBSERVED_ESTIMATED`，约 3,819,479 行，LAST_ANALYZED 2026-08-12），见 `DATA_PROFILE.md`；未做大表全表 COUNT 精确统计。
-- 既有旧快照 `docs/database/table-detail.md`（2026-07-03）记录 RESULT_CODE/OFFSET 等字段类型需核对；本次核验确认 RESULT_CODE、OFFSET 为 `NUMBER(10)`（精度/小数见 §2）。
+- 既有旧快照 [table-detail.md](../archive/table-detail.md)（2026-07-03）记录 RESULT_CODE/OFFSET 等字段类型需核对；本次核验确认 RESULT_CODE、OFFSET 为 `NUMBER(10)`（精度/小数见 §2）。
 - 字段 `SOURCE_SCHEMA_NAME` 注释含历史遗留字样“to lei”，属历史注释残留，不影响结构；保留原注释。
 
 ## 10. 文档级变更记录

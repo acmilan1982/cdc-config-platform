@@ -1,5 +1,7 @@
 # 实施报告：PROJECT-DATABASE-BASELINE-001（建立项目级数据库基线）
 
+> 归档导航：文中引用的五份 2026-07-03 数据库历史快照现存于[数据库归档目录](../archive/)。
+
 > 文档状态：`APPROVED`
 > 批准任务：PROJECT-DATABASE-BASELINE-APPROVAL-001
 > 批准日期：2026-08-26

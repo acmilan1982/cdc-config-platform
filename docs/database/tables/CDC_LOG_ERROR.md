@@ -107,7 +107,7 @@
 ## 9. 已知结构差异、历史兼容与待确认项
 
 - 与 CDC_LOG_CORRECT 相比，本表多 3 个普通索引（见 §4）；两表其余结构一致。属当前事实差异，无历史兼容冲突。
-- 既有旧快照 `docs/database/table-detail.md`（2026-07-03）记录 RESULT_CODE/OFFSET 等字段类型需核对；本次核验确认 RESULT_CODE、OFFSET 为 `NUMBER(10)`。
+- 既有旧快照 [table-detail.md](../archive/table-detail.md)（2026-07-03）记录 RESULT_CODE/OFFSET 等字段类型需核对；本次核验确认 RESULT_CODE、OFFSET 为 `NUMBER(10)`。
 - 字段 `SOURCE_SCHEMA_NAME` 注释含历史遗留字样“to lei”，属历史注释残留，不影响结构；保留原注释。
 - 本表当前为小规模（错误日志未大量积累），行数见 `DATA_PROFILE.md`（`OBSERVED_EXACT`）；项目负责人确认其量级上限可能达到十万/百万/千万级（`CONFIRMED_EXPECTED_SCALE`，非硬上限），见 `DATA_PROFILE.md`。
 

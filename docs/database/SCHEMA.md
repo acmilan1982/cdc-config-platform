@@ -93,7 +93,7 @@
 
 ### 5.1 历史提及但当前生产代码未使用（待分析）
 
-以下表在旧文档 `table-list.md` / `table-detail.md` 或其他历史资料中出现，但当前生产代码未访问（`DOCUMENTED_NOT_USED` / 待分析）：
+以下表在旧文档 [table-list.md](archive/table-list.md) / [table-detail.md](archive/table-detail.md) 或其他历史资料中出现，但当前生产代码未访问（`DOCUMENTED_NOT_USED` / 待分析）：
 
 | 对象 | 类型 | 历史提及 | 当前代码访问 |
 |---|---|---|---|

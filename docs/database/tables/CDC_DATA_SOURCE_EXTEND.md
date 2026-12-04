@@ -39,7 +39,7 @@
 | 4 | TABLE_NAME_SUFFIX | VARCHAR2 | 128 | — | Y | — | 目标表的后缀 |
 | 5 | TARGET_DATA_SOURCE_ID | VARCHAR2 | 128 | — | Y | — | （无数据库注释；字段含义已确认，见 §9） |
 
-> 备注：列 5 `TARGET_DATA_SOURCE_ID` 为本次核验新增发现的字段；既有 `docs/database/table-detail.md`（2026-07-03 快照）仅记录 4 列，且当前代码 `DataSourceExtend` 实体也未映射该列。字段含义已由项目负责人 2026-08-26 确认（目标库弱逻辑引用，见 `RELATIONS.md` R15），详见 §9。
+> 备注：列 5 `TARGET_DATA_SOURCE_ID` 为本次核验新增发现的字段；既有 [table-detail.md](../archive/table-detail.md)（2026-07-03 快照）仅记录 4 列，且当前代码 `DataSourceExtend` 实体也未映射该列。字段含义已由项目负责人 2026-08-26 确认（目标库弱逻辑引用，见 `RELATIONS.md` R15），详见 §9。
 
 > 批准业务语义（不是数据库注释）：`CDC_DATA_SOURCE_EXTEND` 为源库到目标库的命名策略；`DATA_SOURCE_ID` 表示源库，一个源库可有 0..N 条策略；`TARGET_DATA_SOURCE_ID` 表示业务必填目标库，一个目标库可被多个源库策略引用。`DATA_SOURCE_ID` 字段的数据库原注释“原则上与 CDC_DATA_SOURCE 表记录一对一”为旧表注释/旧意图，不代表已批准规则；`(DATA_SOURCE_ID, TARGET_DATA_SOURCE_ID)` 为逻辑联合唯一组合，第一版仅由后端保存前查询校验，数据库不新增主键/唯一约束/索引/DDL。见 `docs/features/data-source-management/REQUIREMENTS.md`。
 

@@ -34,6 +34,18 @@
 | [DATA_PROFILE.md](DATA_PROFILE.md) | 数据现状与负责人规模画像：精确/估算行数、负责人确认的硬上限与量级、完整性核验、待确认项 |
 | [reports/](reports/) | 基线实施报告与批准收口报告，记录核验过程、冲突与结论（`PROJECT-DATABASE-BASELINE-001.md`、`DATABASE-BASELINE-SERVER-CONFIG-001.md`、`DATABASE-BASELINE-SERVER-CONFIG-APPROVAL-001.md`） |
 
+### 已归档的数据库分析资料
+
+归档目录统一命名为 `archive/`。本目录的 [archive/](archive/) 保存 2026-07-03 的五份已被取代的数据库分析原件。日常接手按下表现行入口阅读，追溯当时的观测和答复时再查原件。
+
+| 历史原件 | 现行入口 |
+|---|---|
+| [表清单](archive/table-list.md) | 本页 §4、[Schema 概览](SCHEMA.md)。快照状态和消费断点的功能使用范围分别见[快照状态](../features/data-source-snapshot-status/DATABASE.md)和[同步进度](../features/topic-offset/DATABASE.md)。 |
+| [表结构详情](archive/table-detail.md) | [已批准单表基线](tables/)及相应功能数据库设计，按表查字段、约束与索引。 |
+| [表关系](archive/table-relations.md) | [跨表关系](RELATIONS.md)。源库与命名策略按源库及目标库组合关联，一个源库可以有多条策略。 |
+| [数据特征](archive/data-characteristics.md) | [数据画像](DATA_PROFILE.md)和[公共码值](CODE_VALUES.md)。行数及分布须连同核验日期读取。 |
+| [负责人确认的业务规则](archive/confirmed-business-rules.md) | 公共取值查[码值](CODE_VALUES.md)，页面读写边界查[数据源管理](../features/data-source-management/DATABASE.md)、[数据订阅](../features/data-subscription/DATABASE.md)、[中心端配置](../features/server-config/DATABASE.md)、[日志查询](../features/log-query/README.md)及上述快照状态、同步进度文档。 |
+
 ## 4. 表索引（16 张已批准单表物理基线）
 
 ### 4.1 首批批准的 14 张表
