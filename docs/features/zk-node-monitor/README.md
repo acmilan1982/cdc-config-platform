@@ -25,7 +25,7 @@ CDC 同步客户端进程在运行时将自身状态信息注册到 ZooKeeper �
 
 监控路径：`/bsoft-cdc/clients`（当前有效配置见 [ENVIRONMENT.md](../../baseline/ENVIRONMENT.md) §3）。
 
-具体节点结构和数据格式参见 [node-data-format.md](../../zookeeper/node-data-format.md)，在线判定规则参见 [online-rules.md](../../zookeeper/online-rules.md)。
+节点结构、数据格式和在线判定流程见[详细设计](DESIGN.md)。
 
 ## 5. 数据操作边界
 
@@ -37,7 +37,7 @@ CDC 同步客户端进程在运行时将自身状态信息注册到 ZooKeeper �
 - 不向数据库写入任何业务数据；
 - 不提供客户端启停或其他控制操作。
 
-后端通过 `ZooKeeperReadOnlyClient` 封装只读访问，仅暴露 `getChildren()` 和 `getData()` 操作。详见 [CLAUDE.md](../../../CLAUDE.md) §14。
+后端通过 `ZooKeeperReadOnlyClient` 封装只读访问，通过存在性检查、子节点枚举和数据读取获取状态。详见 [CLAUDE.md](../../../CLAUDE.md) §14。
 
 ## 6. 与其他功能的职责关系
 
@@ -92,16 +92,14 @@ CDC 同步客户端进程在运行时将自身状态信息注册到 ZooKeeper �
 | [ENVIRONMENT.md](../../baseline/ENVIRONMENT.md) | ZooKeeper 连接信息、地址、版本 |
 | [ARCHITECTURE.md](../../baseline/ARCHITECTURE.md) | ZK 监控数据模型（§5） |
 | [DEVELOPMENT_RULES.md](../../baseline/DEVELOPMENT_RULES.md) | ZooKeeper 操作规则（§5） |
-| [node-data-format.md](../../zookeeper/node-data-format.md) | ZK 节点数据格式 |
-| [online-rules.md](../../zookeeper/online-rules.md) | 在线判定规则 |
-| [node-tree.md](../../zookeeper/node-tree.md) | ZK 节点树结构 |
+| [DESIGN.md](DESIGN.md) | 节点路径、读取字段和在线判定流程 |
 | [CLAUDE.md](../../../CLAUDE.md) | Agent 开发规范（§14 ZooKeeper 规则） |
 
 ## 10. 当前阶段的基线说明
 
 功能概览与核心需求见本页及 REQUIREMENTS.md。两个只读接口的现行契约见 [API.md](./API.md)。
 
-页面现行布局、刷新和异常展示见 [UI.md](UI.md)。后续可按需补充 DESIGN.md 和 ACCEPTANCE.md。
+页面现行布局、刷新和异常展示见 [UI.md](UI.md)。节点读取流程见 [DESIGN.md](DESIGN.md)，后续可按需补充 ACCEPTANCE.md。
 
 ## 11. 历史验收记录
 
@@ -120,3 +118,7 @@ CDC 同步客户端进程在运行时将自身状态信息注册到 ZooKeeper �
 ## 14. 连接资料整理
 
 [连接旧稿清理](prompts/ZK-MONITOR-CONNECTION-CLEANUP-001.md)（已完成）：已删除 2026-07-17 的旧环境连接记录，修复两处历史引用。现行连接配置见[环境基线](../../baseline/ENVIRONMENT.md) §3，只读约束见[开发规则](../../baseline/DEVELOPMENT_RULES.md) §5。
+
+## 15. 节点读取设计整理
+
+[节点读取设计建档](prompts/ZK-MONITOR-NODE-DESIGN-001.md)（已完成）：已补建[详细设计](DESIGN.md)，归档[节点树快照](reports/archive/node-tree.md)和[数据格式](reports/archive/node-data-format.md)，清理两份旧规则稿并更新引用。

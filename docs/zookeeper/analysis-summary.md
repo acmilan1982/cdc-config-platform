@@ -74,10 +74,10 @@ alive 依赖 ZK 临时节点和会话生命周期，不需要周期性更新数�
 | 文档 | 路径 | 状态 |
 |------|------|------|
 | 连接信息 | [当时的连接记录](https://github.com/acmilan1982/cdc-config-platform/blob/9c200719a7f60aecf6ee7cd56b07c6b4ebc31e8d/docs/zookeeper/connection.md)；[现行环境配置](../baseline/ENVIRONMENT.md) §3 | 完成 |
-| 节点树 | docs/zookeeper/node-tree.md | 完成 |
-| 数据格式 | docs/zookeeper/node-data-format.md | 已更新（固化确认结论） |
-| 节点类型映射 | docs/zookeeper/node-type-mapping.md | 已更新（固化确认结论） |
-| 在线规则 | docs/zookeeper/online-rules.md | 已更新（固化确认结论） |
+| 节点树 | [历史原件](../features/zk-node-monitor/reports/archive/node-tree.md) | 完成 |
+| 数据格式 | [历史原件](../features/zk-node-monitor/reports/archive/node-data-format.md) | 已更新（固化确认结论） |
+| 节点类型映射 | [历史原件](https://github.com/acmilan1982/cdc-config-platform/blob/c8fc18cb921d5c24018cadb6217c8dd00eaa1e3b/docs/zookeeper/node-type-mapping.md) | 已更新（固化确认结论） |
+| 在线规则 | [历史原件](https://github.com/acmilan1982/cdc-config-platform/blob/c8fc18cb921d5c24018cadb6217c8dd00eaa1e3b/docs/zookeeper/online-rules.md) | 已更新（固化确认结论） |
 | 字段映射 | docs/zookeeper/field-mapping.md | 已更新（固化确认结论） |
 | 待确认问题 | docs/zookeeper/open-questions.md | 已更新（全部已确认） |
 | 分析摘要 | docs/zookeeper/analysis-summary.md | 已更新（本文档） |
