@@ -453,6 +453,7 @@ Flink 作业的唯一标识（32 位 hex 字符串），存储在 `FAILED_JOB_ID
 | 迁移历史原件 | [JOB-FAILURE-HISTORY-MIGRATION-001](./prompts/JOB-FAILURE-HISTORY-MIGRATION-001.md) | 已归档并校验四份原件及其引用。历史导航见[旧模块 README](./reports/legacy-module/README.md)。 |
 | 归档数据库专题稿 | [任务提示词](./prompts/JOB-FAILURE-DATABASE-REPORTS-001.md) | 已完成，索引与旧问题的核对结论见[现行设计](./DESIGN.md)。 |
 | 整理历史页面规格 | [任务提示词](./prompts/JOB-FAILURE-PAGES-001.md) | 已完成 |
+| 归档视觉评审附件 | [任务提示词](./prompts/JOB-FAILURE-UI-ASSETS-001.md) | 已完成，三组 PNG 与 HTML 原件随评审正文归档。 |
 
 历史专题原件：[历史问题 Q1～Q10](./reports/database-analysis/job-failure-analysis-open-questions.md)、[故障链算法](./reports/database-analysis/job-failure-chain-algorithm-design.md)、[SQL 与索引建议](./reports/database-analysis/job-failure-query-and-index-design.md)、[两表数据分析](./reports/database-analysis/job-failure-table-data-analysis.md)。
 

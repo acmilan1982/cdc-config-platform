@@ -12,9 +12,9 @@
 
 | 画面 | 文件名 | 路径 |
 |------|--------|------|
-| 主页面 | `job-runtime-failure-recovery-overview.png` | [PNG](../../../../images/job-runtime-failure-recovery-overview.png) · [HTML 原型](../../../../images/job-runtime-failure-recovery-overview.html) |
-| 详情页-最近一次故障 | `job-runtime-failure-recovery-detail-latest.png` | [PNG](../../../../images/job-runtime-failure-recovery-detail-latest.png) · [HTML 原型](../../../../images/job-runtime-failure-recovery-detail-latest.html) |
-| 详情页-历史故障 | `job-runtime-failure-recovery-detail-history.png` | [PNG](../../../../images/job-runtime-failure-recovery-detail-history.png) · [HTML 原型](../../../../images/job-runtime-failure-recovery-detail-history.html) |
+| 主页面 | `job-runtime-failure-recovery-overview.png` | [PNG](ui-review-assets/job-runtime-failure-recovery-overview.png) · [HTML 原型](ui-review-assets/job-runtime-failure-recovery-overview.html) |
+| 详情页-最近一次故障 | `job-runtime-failure-recovery-detail-latest.png` | [PNG](ui-review-assets/job-runtime-failure-recovery-detail-latest.png) · [HTML 原型](ui-review-assets/job-runtime-failure-recovery-detail-latest.html) |
+| 详情页-历史故障 | `job-runtime-failure-recovery-detail-history.png` | [PNG](ui-review-assets/job-runtime-failure-recovery-detail-history.png) · [HTML 原型](ui-review-assets/job-runtime-failure-recovery-detail-history.html) |
 
 所有效果图均为 1920×1080 PNG，基于 HTML 原型通过 Chrome headless 截图生成。HTML 原型文件同目录保存，便于后续修改。
 
