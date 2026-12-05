@@ -25,7 +25,7 @@
 
 平台提供CDC配置的可视化管理和运行状态的全景监控能力，面向CDC运维和开发人员。
 
-来源: CLAUDE.md §1、docs/product/business-rules.md、代码审查
+来源: CLAUDE.md §1、[首版产品决定（历史原件）](reports/archive/product-design/business-rules.md)、代码审查
 
 ---
 
@@ -37,14 +37,14 @@
 
 **配置管理（4项）**：
 - 数据源管理 — 源库/目标库连接配置的CRUD与启停
-- 客户端配置 — CDC同步客户端实例管理
+- 探针端管理 — CDC同步客户端实例管理
 - 数据订阅 — 源表到目标表的同步订阅关系管理
-- 服务端配置 — CDC服务端参数配置
+- 中心端配置 — CDC服务端参数配置
 
 **运行监控（7项，含大屏）**：
 - CDC节点状态 — ZK客户端/Job实时在线监控
-- 数据源运行状态 — 数据源级别的运行状态查看
-- Topic偏移量 — Kafka Topic消费偏移量监控
+- 源库快照状态 — 数据源级别的运行状态查看
+- 数据同步进度 — Kafka Topic消费偏移量监控
 - 日志查询 — CDC同步日志检索（已实现）
 - 故障监控 — Job故障事件全生命周期追踪（含故障过程详情）
 - 故障历史 — 故障事件历史检索（按时间范围/客户端/数据源）
@@ -56,25 +56,18 @@
 2. **Git 已提交实现事实**：大屏 standalone 路由 `/large-screen` 已提交；Git 已提交菜单为 **2 组 10 项**（配置管理 4 + 运行监控 6，不含大屏入口）；
 3. **服务器本地候选**：工作区未提交的 `menu.ts` 修改已增加大屏入口（共 11 项），仅能标为本地候选，不作为 Git 可复核事实。
 
-来源: menu.ts（Git 已提交 10 项 / 工作区本地候选 11 项）、router/index.ts、docs/product/modules.md
+来源: menu.ts（Git 已提交 10 项 / 工作区本地候选 11 项）、router/index.ts、[功能总索引](../features/README.md)
 
 ### 2.2 实现现状
 
-当前前端实现形态为4个较完整业务功能页面和6个占位页面。各功能的最终完成状态、本期范围和后续优先级分别记录，不以页面数量直接计算项目完成率。
+各功能的实现与验收进度见[功能总索引](../features/README.md)，进入对应功能 README 可查当前步骤和任务。默认路由进入数据源管理；菜单与独立路由分别见[侧栏配置](../../frontend/src/config/menu.ts)和[路由定义](../../frontend/src/router/index.ts)。
 
-4个较完整业务功能页面：
-- CDC节点状态 (ZK客户端监控) — 用户验收通过
-- 故障监控（含故障过程详情、故障历史）— 主要页面与已列调整用户验收通过；统一内部→对外状态映射层（对外 5 种状态）仍存在开放 GAP（GAP-STATUS-001/002/003，见 docs/features/job-failure-monitor/）
-- 日志查询 — 功能基线已批准，实现与开发验收已完成
-- 数据同步统计大屏 — 视觉验收通过（standalone 路由已提交；菜单入口为工作区本地候选）
+### 2.3 产品规则的适用范围
 
-6个占位页面（全部使用PlaceholderPage）：
-- 数据源管理 — 后端CRUD已完成，前端未对接
-- 客户端配置、数据订阅、服务端配置、数据源运行状态、Topic偏移量 — 占位页
-
-6个占位页面的本期正式范围及优先级待用户确认。
-
-来源: router/index.ts、menu.ts、frontend/src/views/、已批准数据库基线（docs/database/）、log-query Feature 基线（docs/features/log-query/）
+- 配置管理将可维护配置保存到 Oracle，由 CDC 进程按自身机制加载。各页允许的写操作按功能需求执行，例如[中心端配置](../features/server-config/README.md)仅允许修改可编辑配置项的值。
+- 运行监控只读展示状态，刷新方式由各功能定义。CDC 节点状态的客户端和采集任务展示及刷新周期见[界面基线](../features/zk-node-monitor/UI.md)。
+- 首版决定仅在可唯一定位目标时提供跨模块跳转，具体入口按功能基线确定。[源库快照状态](../features/data-source-snapshot-status/REQUIREMENTS.md)明确不提供跳转。首版范围不含导出、WebSocket 推送及 CDC 任务启停或进度重置。
+- 菜单使用业务名称；日志查询采用“错误日志”和“正确日志”两个标签。页面字段、数据关系和敏感信息处理以功能级基线为准，例如既有数据源密码遵循[数据源 API](../features/data-source-management/API.md)的编辑不回显契约。
 
 ---
 
@@ -145,7 +138,7 @@
 - `docs/baseline/FEATURE_DEVELOPMENT_AND_ADJUSTMENT_PROCESS.md` — Feature 开发与调整标准流程（四种入口与十二阶段）
 - `docs/database/` — 项目级数据库物理基线（已批准 APPROVED，14 张表、15 条逻辑关系）
 - `docs/features/` — Feature 级基线（含 Feature 总索引）
-- `docs/product/` — 产品功能文档
+- [首版产品规则原件](reports/archive/product-design/business-rules.md) — 追溯 2026-07-03 的决定，现行范围见 §2
 - 各页面现行界面设计见对应功能目录的 `UI.md`，从[功能总索引](../features/README.md)进入
 - `docs/acceptance/` — 历史验收报告
 - [项目基线报告](reports/) — 项目级基线整理报告及历史验证原件

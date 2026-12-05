@@ -124,14 +124,14 @@
 来源: CDC_LOG_ERROR、ARCHITECTURE.md §4.1/§4.5
 
 ### Topic
-**Kafka 消息主题**。日志链路中同步日志经 Kafka 按 Topic 组织投递（sync-server → Kafka → sync-log）。运行监控中的"Topic偏移量"页对应 Kafka Topic 消费偏移量监控。
+**Kafka 消息主题**。日志链路中同步日志经 Kafka 按 Topic 组织投递（sync-server → Kafka → sync-log）。运行监控中的“数据同步进度”页对应 Kafka Topic 消费偏移量监控。
 
-来源: menu.ts、docs/product/modules.md、RELATIONS.md（R05～R08 链路）
+来源: menu.ts、[数据同步进度](../features/topic-offset/README.md)、RELATIONS.md（R05～R08 链路）
 
 ### Offset (偏移量)
 **Kafka 消息消费位置**。Topic 偏移量监控关注消费组在各 Topic 上的消费进度。
 
-来源: menu.ts、docs/product/modules.md
+来源: menu.ts、[数据同步进度](../features/topic-offset/README.md)
 
 ### 源库 / 目标库
 **数据源的两类角色**。源库为变更数据来源，目标库为数据同步去向；由 DATA_SOURCE_CATEGORY 区分（SOURCE/TARGET）。数据订阅（DATA_SUBSCRIBE）通过 DATA_FROM_SOURCE_ID / DATA_TO_SOURCE_ID 表达源库→目标库订阅关系。

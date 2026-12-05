@@ -463,7 +463,7 @@ cdc:
 | ZK 字段映射 | [当时的候选字段映射](https://github.com/acmilan1982/cdc-config-platform/blob/f5e12d89a9a4afe1a7f64347dad8af994e74a177/docs/zookeeper/field-mapping.md) |
 | ZK 分析摘要 | [当时的分析摘要](https://github.com/acmilan1982/cdc-config-platform/blob/f5e12d89a9a4afe1a7f64347dad8af994e74a177/docs/zookeeper/analysis-summary.md) |
 | 候选设计方案 | [候选稿的历史版本](https://github.com/acmilan1982/cdc-config-platform/blob/77db4afc97585523fee0d100c652c2c33d245dea/docs/pages/zk-client-monitor-candidates.md) |
-| 全局业务模块 | docs/product/modules.md |
+| 全局业务模块 | [首版模块说明](https://github.com/acmilan1982/cdc-config-platform/blob/9710ae99711f9fe1606737b4cae70ad2155be538/docs/product/modules.md) |
 | 菜单结构 | [首版菜单结构](https://github.com/acmilan1982/cdc-config-platform/blob/3864ef12585404edbe6e484aff4e20df677624fa/docs/product/menus.md) |
 | 页面清单 | [首版页面清单](https://github.com/acmilan1982/cdc-config-platform/blob/3864ef12585404edbe6e484aff4e20df677624fa/docs/product/page-list.md) |
-| 产品业务规则 | docs/product/business-rules.md |
+| 产品业务规则 | [首版产品规则](../../../../baseline/reports/archive/product-design/business-rules.md) |
