@@ -475,7 +475,7 @@ Route Record 清单:
 | CDC_DATA_SOURCE_EXTEND 无约束 | 当前物理事实为无主键/唯一约束/索引；已批准第一版明确不新增 DDL（原差异 D02 不再作为“一对一未约束”的高严重度缺陷）；旧后端 `ROWNUM=1` 取单条、未映射 `TARGET_DATA_SOURCE_ID` 属待改造代码差距；重复/孤立/缺失为人工构造容错测试场景 |
 | 无认证机制 | 当前无认证，CORS仅dev profile启用 |
 | ZK连接验证 | 10.19.16.111:2181 已验证 TCP 可达、会话建立成功（ZK-ENV-001）；192.168.174.51:2181 为旧配置不可达 |
-| Curator/ZK依赖兼容性 | pom.xml 已提交 Curator 2.13.0 / ZK 3.4.14，与服务端 3.4.14 的 Java/Curator 层兼容性待应用层独立验证（CLI 只读已验证） |
+| Curator/ZK依赖兼容性 | 为适配当时需继续使用的 ZooKeeper 3.4.14 服务端，项目采用 Curator 2.13.0 与 ZooKeeper 客户端 3.4.14。2026-08-11 在开发环境验证了该组合的项目只读调用链，范围截至 Service 层。见[只读兼容性验证记录](reports/archive/ZK-COMPAT-001/02_READ_ONLY_COMPATIBILITY_VERIFICATION.md)。 |
 
 ---
 

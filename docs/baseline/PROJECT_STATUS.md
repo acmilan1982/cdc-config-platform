@@ -125,7 +125,7 @@
 | ZK /bsoft-cdc 读取 | **成功** | 子节点: [clients, servers] |
 | ZK /bsoft-cdc/clients 读取 | **成功** | 子节点: [hosp-012] |
 | ZK 服务端版本 | **3.4.14** | srvr命令确认: 3.4.14-4c25d48, built 03/06/2019, mode=standalone |
-| ZK Java客户端/Curator兼容性 | **待验证** | CLI只读连接成功不等于项目 Curator 2.13.0 / ZK 3.4.14 依赖与服务端 3.4.14 兼容性验证通过 |
+| ZK Java客户端/Curator兼容性 | **开发环境只读调用已验证** | 2026-08-11，Curator 2.13.0 / ZooKeeper 3.4.14 的验证覆盖项目客户端和 Service 层；完整应用启动及 HTTP 调用超出该次验证范围。见[只读兼容性验证记录](reports/archive/ZK-COMPAT-001/02_READ_ONLY_COMPATIBILITY_VERIFICATION.md)。 |
 | 数据库连接 | 可达 | SQL*Plus连接正常（数据库基线核验时只读确认） |
 | 统计调度运行 | 未执行 | 未启动应用，调度未触发 |
 | 大屏端到端 | 未执行 | 开发库有源数据，增量统计验证待执行 |
@@ -169,7 +169,6 @@
 |---|---|---|
 | 重跑并确认当前后端/前端测试基线 | 高 | 最近记录 575 / 3失败 / 1错误（monitor.jobfailure 既有无关失败），本恢复任务未重跑 |
 | JobFailureServiceTest 失败诊断 | 高 | 3 failures + 1 error，依赖开发库实时数据，根因待诊断 |
-| ZK Java客户端/Curator兼容性验证 | 高 | CLI 只读连接成功（ZK-ENV-001）；pom.xml Curator 2.13.0 / ZK 3.4.14 与服务端 3.4.14 的 Java/Curator 层兼容性待应用层独立验证 |
 | 大屏增量统计端到端验证 | 中 | 开发库有源数据，调度运行验证待执行 |
 | 日志查询物理设计与生产启用 | 中 | LQ-AC-164/165/171/172/173 保持延期 |
 | 故障监控状态映射层收口（GAP-STATUS-001/002/003） | 中 | 统一内部→对外状态映射层（对外5种状态）仍开放，作为独立接续任务处理，见 docs/features/job-failure-monitor/ |

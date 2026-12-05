@@ -103,8 +103,8 @@ ZOOKEEPER_HOME=/opt/zookeeper/zookeeper-3.4.14
 |---|---|---|
 | **A. 服务端目标版本** | 生产环境: 3.4.14; 开发环境: 3.4.14 | 用户于2026-08-10确认 |
 | **B. Maven ZK客户端依赖** | pom.xml: 3.4.14（已提交，与目标版本一致） | 与服务端 3.4.14 版本匹配；运行时兼容性见 D |
-| **C. Curator版本** | pom.xml: 2.13.0（已提交，与 ZK 3.4.14 关联） | 与ZK版本关联，运行时兼容性待验证（见 D） |
-| **D. 运行时兼容性** | CLI层已验证；Java/Curator层未验证 | CLI 3.4.14→server 3.4.14: TCP可达，会话建立成功，/bsoft-cdc/clients 读取成功 (ZK-ENV-001)。Java客户端/Curator 2.13.0 依赖与 ZK 3.4.14 服务端的兼容性仍待应用层独立验证 |
+| **C. Curator版本** | pom.xml: 2.13.0（已提交，与 ZK 3.4.14 关联） | 与 ZooKeeper 3.4.14 的只读验证范围见 D |
+| **D. 运行时兼容性** | 开发环境 CLI 与项目 Java 只读调用链已验证（2026-08-11） | CLI 3.4.14 成功读取 `/bsoft-cdc/clients`。随后验证程序解析开发配置，调用项目的 `ZooKeeperConfig.curatorFramework()`，通过只读客户端和 `ZooKeeperMonitorServiceImpl.getClients()` 查询成功，`partialFailure=false`。验证程序手工组装项目组件，范围截至 Service 层，未启动完整 Spring Boot 应用或经 HTTP 验证。见[只读兼容性验证记录](reports/archive/ZK-COMPAT-001/02_READ_ONLY_COMPATIBILITY_VERIFICATION.md)。 |
 
 ### 3.4 连接信息
 
@@ -183,8 +183,6 @@ ZOOKEEPER_HOME=/opt/zookeeper/zookeeper-3.4.14
 
 ---
 
-## 6. 未完成的环境事项
+## 6. 环境事项跟踪
 
-| 事项 | 说明 | 优先级 |
-|---|---|---|
-| Curator/ZK依赖兼容性验证 | pom.xml 当前为 Curator 2.13.0 / ZK 3.4.14（已提交），与 ZK 3.4.14 服务端的 Java/Curator 层兼容性仍待应用层独立验证；CLI只读连接成功不等于项目Curator依赖兼容 | **高** |
+原列为高优先级的 Curator/ZooKeeper 只读兼容性验证已完成，具体环境和验证范围见 §3.3 D。
