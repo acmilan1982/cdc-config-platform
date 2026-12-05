@@ -104,7 +104,7 @@ ZOOKEEPER_HOME=/opt/zookeeper/zookeeper-3.4.14
 | **A. 服务端目标版本** | 生产环境: 3.4.14; 开发环境: 3.4.14 | 用户于2026-08-10确认 |
 | **B. Maven ZK客户端依赖** | pom.xml: 3.4.14（已提交，与目标版本一致） | 与服务端 3.4.14 版本匹配；运行时兼容性见 D |
 | **C. Curator版本** | pom.xml: 2.13.0（已提交，与 ZK 3.4.14 关联） | 与 ZooKeeper 3.4.14 的只读验证范围见 D |
-| **D. 运行时兼容性** | 开发环境 CLI 与项目 Java 只读调用链已验证（2026-08-11） | CLI 3.4.14 成功读取 `/bsoft-cdc/clients`。随后验证程序解析开发配置，调用项目的 `ZooKeeperConfig.curatorFramework()`，通过只读客户端和 `ZooKeeperMonitorServiceImpl.getClients()` 查询成功，`partialFailure=false`。验证程序手工组装项目组件，范围截至 Service 层，未启动完整 Spring Boot 应用或经 HTTP 验证。见[只读兼容性验证记录](reports/archive/ZK-COMPAT-001/02_READ_ONLY_COMPATIBILITY_VERIFICATION.md)。 |
+| **D. 运行时兼容性** | 开发环境 CLI 与项目 Java 只读调用链已验证（2026-08-11） | [CLI 只读验证记录](reports/archive/ZK-ENV-001/02_READ_ONLY_VERIFICATION.md)显示，CLI 3.4.14 成功读取 `/bsoft-cdc/clients`。随后验证程序解析开发配置，调用项目的 `ZooKeeperConfig.curatorFramework()`，通过只读客户端和 `ZooKeeperMonitorServiceImpl.getClients()` 查询成功，`partialFailure=false`。验证程序手工组装项目组件，范围截至 Service 层，未启动完整 Spring Boot 应用或经 HTTP 验证。见[只读兼容性验证记录](reports/archive/ZK-COMPAT-001/02_READ_ONLY_COMPATIBILITY_VERIFICATION.md)。 |
 
 ### 3.4 连接信息
 

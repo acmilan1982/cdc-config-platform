@@ -197,7 +197,7 @@ src/
 
 已废弃对象 `CDC_CLIENT` 不在上述清单中，不作为当前有效设计对象。
 
-> 详细证据：`docs/baseline-work/DATABASE-CODE-MAPPING-001/01_USED_DATABASE_OBJECTS.md`、`02_DATABASE_CODE_MATRIX.md`
+> 当前表清单与物理结构见[数据库基线](../database/README.md)。
 
 ### 4.2 数据访问层映射
 
@@ -210,7 +210,7 @@ src/
 | JdbcTemplate 直接访问 | 2 张表 | CDC_LOG_CORRECT、CDC_LOG_ERROR（无 Entity/BaseMapper） |
 | Mapper XML 文件 | 1 | `mapper/logquery/LogQueryMapper.xml`（日志查询游标分页），其余 SQL 通过注解或 BaseMapper 实现 |
 
-> 详细证据：`docs/baseline-work/DATABASE-CODE-MAPPING-001/02_DATABASE_CODE_MATRIX.md`
+> 数据访问实现见[后端源代码](../../backend/src/main/java/com/bsoft/cdcconfig/)和 [Mapper 资源](../../backend/src/main/resources/mapper/)。
 
 ### 4.3 数据流（端到端）
 
@@ -297,7 +297,7 @@ LargeScreenPage.vue (ECharts大屏, 60s轮询, CSS scale自适应)
 - **统计水位关系**（R12）：1 个 TASK_CODE 对应 2 条水位记录（CORRECT + ERROR），多对一。
 - **源库到目标库命名策略**（R01/R15）：`CDC_DATA_SOURCE_EXTEND` 为源库到目标库的命名策略；`DATA_SOURCE_ID` 表示源库（一个源库 0..N 条策略），`TARGET_DATA_SOURCE_ID` 表示业务必填目标库（一条策略对应一个目标库，一个目标库可被多个源库策略引用）；数据库无物理外键/类别约束。`(DATA_SOURCE_ID, TARGET_DATA_SOURCE_ID)` 为逻辑联合唯一组合，第一版仅由未来后端保存前查询校验，不新增主键、唯一约束、索引或任何 DDL。目标库选择仅来自 `FG_ACTIVE='1' AND DATA_SOURCE_CATEGORY='TARGET'`（Feature 业务规则，不是数据库物理约束）。当前代码 Entity 未映射 `TARGET_DATA_SOURCE_ID`、无代码级 JOIN、`ROWNUM=1` 取单条，均属待改造旧实现。**已批准目标维护边界（尚未实现）**：修改 `CDC_DATA_SOURCE.DATA_SOURCE_ID` 只修改主表当前记录，不同步修改 `CDC_DATA_SOURCE_EXTEND.DATA_SOURCE_ID`、`TARGET_DATA_SOURCE_ID` 或其他表任何引用；删除源库或目标库只物理删除 `CDC_DATA_SOURCE` 当前记录，不检查、不删除、不更新、不级联处理 `CDC_DATA_SOURCE_EXTEND` 或其他表；删除单条命名策略只物理删除对应的 `CDC_DATA_SOURCE_EXTEND` 行。当前代码的 ID 同步、双表联写/级联删除仍是旧候选实现，尚未满足以上目标边界。
 
-> 详细证据：`docs/baseline-work/DATABASE-CODE-MAPPING-001/03_LOGICAL_RELATIONSHIPS.md`
+> 当前跨表关系见[数据库关系基线](../database/RELATIONS.md)。
 
 ### 4.8 关系维护边界
 
@@ -323,7 +323,7 @@ LargeScreenPage.vue (ECharts大屏, 60s轮询, CSS scale自适应)
 - 新增、修改或删除逻辑关系（含维护方变更）；
 - 链路状态变化（如占位页变为完整实现、新 Controller/API 上线）。
 
-> 详细证据：`docs/baseline-work/DATABASE-CODE-MAPPING-001/00_EXECUTION_SUMMARY.md`
+> 历史盘点任务为 DATABASE-CODE-MAPPING-001。其执行摘要在当前版本中未收录。
 
 来源: DATABASE-CODE-MAPPING-001 第一阶段 (01～04)、stats包、LogBatchReader、StatsTaskConfigLoader
 

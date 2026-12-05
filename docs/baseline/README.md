@@ -246,7 +246,7 @@ current_next_entry=NONE_SHARED_IMPLEMENTATION_FINAL_ACCEPTED_AND_CLOSED_NO_PAGE_
 
 ## 文档权威边界
 
-- 项目级基线（本目录）与 Feature 级基线（docs/features/）承载正式结论；`docs/baseline-work/` 等过程材料不冒充正式基线（CLAUDE.md §3.3）。
+- 项目级基线（本目录）与 Feature 级基线（docs/features/）承载正式结论；[项目基线报告](reports/)等过程材料不冒充正式基线（CLAUDE.md §3.3）。
 - 正式下发的功能任务提示词存入该功能的 `prompts/`，纳入 Git，并由功能 README 链接。其他提示词及执行报告按[开发规则](./DEVELOPMENT_RULES.md) §11 分类留存。
 
 ## 新会话必读顺序

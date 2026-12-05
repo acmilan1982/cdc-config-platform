@@ -148,7 +148,7 @@
 - `docs/product/` — 产品功能文档
 - 各页面现行界面设计见对应功能目录的 `UI.md`，从[功能总索引](../features/README.md)进入
 - `docs/acceptance/` — 历史验收报告
-- `docs/baseline-work/` — 基线盘点与修订过程材料（BASELINE-001/002、DATABASE-CODE-MAPPING-001 等）
+- [项目基线报告](reports/) — 项目级基线整理报告及历史验证原件
 
 ---
 
