@@ -2,6 +2,14 @@
 
 [项目基线入口](../../baseline/README.md) → [功能总索引](../README.md) → 数据同步统计大屏
 
+## 当前调整 · Kafka 统计与页面内容
+
+2026-12-07 已确认本轮业务范围。需求与验收草案已编制，待负责人批准。下一步审阅[需求](REQUIREMENTS.md)和[验收标准](ACCEPTANCE.md)，再编制设计、接口、界面及数据库基线。本轮实现及验收待执行。
+
+| 步骤 | 任务 | 状态 |
+| --- | --- | --- |
+| 需求与验收建档 | 登记 Kafka 消费、小时汇总、菜单与三栏内容的目标行为和验收用例 | 草案待审 |
+
 ## 当前功能与验收范围
 
 平台通过独立路由 `/large-screen` 展示数据同步统计，见[路由定义](../../../frontend/src/router/index.ts)和[大屏页面](../../../frontend/src/views/large-screen/LargeScreenPage.vue)。当前仓库的[侧栏菜单配置](../../../frontend/src/config/menu.ts)中没有大屏入口。
