@@ -35,6 +35,19 @@
 - 数据库基线：[docs/database/](../database/README.md) — 已批准（APPROVED，PROJECT-DATABASE-BASELINE-APPROVAL-001）：14 张表、15 条逻辑关系（已确认 12、高度可信 3、待确认 0）、4 项候选物理设计 PENDING_DECISION。
 - Feature 基线：[docs/features/](../features/README.md) — Feature 总索引与各 Feature 基线目录。
 
+## 按页面或区域选择公共模板
+
+新建页面或调整既有 UI 时，按本次涉及的区域选择入口。同一页面可以组合使用多套模板，例如管理页的查询栏、主表格和新增／编辑主弹窗可分别评估。
+
+| 本次涉及的页面或区域 | 先读文档 | 重点核对 |
+|---|---|---|
+| 管理列表页的查询栏、结果计数、新增按钮和行操作 | [公共列表管理页模板](./list-management-page-template/README.md) | §2–§3 说明已有能力如何组合，§5–§6 记录已实现的样式及复用范围，§12 给出行操作菜单的实现参考。逐项评估可查[能力矩阵](./list-management-page-template/INVENTORY-AND-SCOPE.md)。 |
+| 只读查询列表页的布局、查询、刷新和公共交互 | [查询列表页模板](./query-list-page-template/README.md) | 命中 [CLAUDE.md](../../CLAUDE.md) §3.4 时，还须完整读取[公共组件设计](./query-list-page-template/SHARED_COMPONENT_DESIGN.md)和[迁移清单](./query-list-page-template/MIGRATION.md)。 |
+| 页面主表格的表头、行高、间距和长文本 | [列表表格视觉模板](./list-table-visual-template/README.md) | 按表格区域评估视觉规则和可选样式，适用于管理页或查询页的主表格。 |
+| 新增／编辑业务主弹窗的标签、主提交按钮和字段错误提示 | [新增／编辑弹窗视觉模板](./create-edit-dialog-visual-template/README.md) | 核对主弹窗的适用范围。删除确认框和业务子弹窗另行评估。 |
+
+管理列表模板的整体基线状态为 `NOT_APPROVED`。探针端管理与数据源管理主列表各自接入的指定样式已通过负责人视觉验收。其他页面接入前，须单独评估适用项并取得负责人授权。
+
 ## 查询列表页模板基线入口
 
 查询列表页模板基线（**项目级已批准**）：[docs/baseline/query-list-page-template/](./query-list-page-template/README.md)。
