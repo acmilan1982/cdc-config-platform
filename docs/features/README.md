@@ -54,7 +54,7 @@
 | [topic-offset](./topic-offset/README.md) | 数据同步进度 | 占位（功能未实现，`NOT_STARTED`） | README、REQUIREMENTS、ACCEPTANCE | DRAFT（草案待审批，已入库未批准） | docs/features/topic-offset/（README/REQUIREMENTS/ACCEPTANCE）；既有路由 /monitor/topic-offset 保持既有值不变 | 功能未实现（前端 `views/topic-offset/` 为占位页）；缺 DESIGN/API/UI/DATABASE；`CDC_TOPIC_OFFSET` 物理表结构待后续单独只读复核 | 用户审阅并批准或退回需求与验收草案 |
 | [log-query](./log-query/README.md) | 日志查询 | 前后端已实现，已执行开发阶段验收 | README、REQUIREMENTS、DESIGN、API、UI、ACCEPTANCE、reports、prompts | 基线 APPROVED；整体正式验收待收口 | 负责人已确认五项页面操作；补验后 184 项中 130 PASS、44 NOT_RUN、5 BLOCKED、5 延期 | 物理设计及生产等价性能验收延期 | 复审补验证据，详见功能 README |
 | [job-failure-monitor](./job-failure-monitor/README.md) | 故障监控 | 主要页面与已列调整已实现并验收；仍存在已记录的状态映射差距 | README、REQUIREMENTS、[DESIGN](./job-failure-monitor/DESIGN.md)、[API](./job-failure-monitor/API.md) | 基线：现行业务需求已建立，多个调整链（ZK 状态融合/详情导航/故障历史/无分页等）已 APPROVED/收口（closeout 提交 e03c6df、bcc2320、2b54db3）；实现：主要页面与已列调整已实现验收，GAP-STATUS-001/002/003 仍开放 | [功能概览与已知差距](./job-failure-monitor/README.md)、[需求与分项验收记录](./job-failure-monitor/REQUIREMENTS.md)（§6、§17） | 统一的内部→对外状态映射层（对外 5 种状态）未实现（GAP-STATUS-001/002/003）；缺 UI/ACCEPTANCE/DATABASE 独立基线文档 | 针对开放 GAP 进入已有 Feature 调整/接续，不重新新建 Feature |
-| [large-screen](./large-screen/README.md) | 数据同步统计大屏 | 已实现（视觉验收通过） | 功能导航 README 已建立 | AS-IS-R3 版 README、REQUIREMENTS 为 LOCAL_CANDIDATE，待独立复审 | [功能入口](./large-screen/README.md)、已提交的独立路由 `/large-screen` | 六份专项基线待建立或复核；已提交菜单中无大屏入口 | 分组整理统计任务资料，取得历史候选原件后独立复核 |
+| [large-screen](./large-screen/README.md) | 数据同步统计大屏 | 原大屏已实现并通过视觉验收；本轮 Kafka 统计与页面调整待实施 | 功能 README 及六份专项基线 | 六份专项基线均已批准（2026-12-08 完成逐份审阅） | [功能进度与批准记录](./large-screen/README.md)、[验收基线](./large-screen/ACCEPTANCE.md) | 首个实施任务尚未下发，12 项验收用例均为 `NOT_RUN` | 按[功能 README](./large-screen/README.md)准备并登记第 1 步「开发库核表与建表」的 Agent 提示词 |
 
 ## 应用外壳
 
