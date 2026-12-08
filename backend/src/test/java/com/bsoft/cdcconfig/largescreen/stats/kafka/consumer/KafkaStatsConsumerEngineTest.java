@@ -12,7 +12,9 @@ import org.apache.kafka.common.TopicPartition;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -46,13 +48,27 @@ class KafkaStatsConsumerEngineTest {
 
     private KafkaStatsConsumerEngine engine(RetainingMockConsumer c,
                                             FakeCommitter committer, int batchSize) {
+        return engine(c, committer, batchSize, 0L, millis -> { });
+    }
+
+    private KafkaStatsConsumerEngine engine(RetainingMockConsumer c,
+                                            FakeCommitter committer, int batchSize,
+                                            KafkaStatsConsumerEngine.Sleeper sleeper) {
+        return engine(c, committer, batchSize, 0L, sleeper);
+    }
+
+    private KafkaStatsConsumerEngine engine(RetainingMockConsumer c,
+                                            FakeCommitter committer, int batchSize,
+                                            long retryBackoffMs,
+                                            KafkaStatsConsumerEngine.Sleeper sleeper) {
         KafkaStatsProperties props = new KafkaStatsProperties();
         props.setBootstrapServers("mock:9092");
         props.setPollTimeoutMs(10L);
         props.setAlarmIntervalSeconds(0L);
+        props.setRetryBackoffMs(retryBackoffMs);
         return new KafkaStatsConsumerEngine(TASK, TOPIC, batchSize, props,
                 configs -> c, committer, new KafkaLogMessageParser(new ObjectMapper()),
-                new KafkaBatchAggregator(), Clock.systemDefaultZone());
+                new KafkaBatchAggregator(), Clock.systemDefaultZone(), sleeper);
     }
 
     @Test
@@ -312,6 +328,178 @@ class KafkaStatsConsumerEngineTest {
         assertEquals(0, committer.commits);
     }
 
+    @Test
+    void rechecksBeginningWhenRetentionAdvancesAfterOpen() {
+        RetainingMockConsumer c = consumer(0, 10);
+        addRecord(c, 5, success("5"));
+        FakeCommitter committer = new FakeCommitter(0L);
+        KafkaStatsConsumerEngine engine = engine(c, committer, 100);
+        engine.open();
+        assertEquals(0L, engine.getCurrentOffset());
+
+        // retention advances the earliest readable offset while the consumer is running
+        c.setBeginning(TP, 5L);
+
+        engine.processOnce();
+
+        assertEquals(2, committer.calls.size());
+        assertCommit(committer.calls.get(0), 0L, 5L, false);
+        assertCommit(committer.calls.get(1), 5L, 6L, true);
+        assertEquals(1L, committer.calls.get(1).successIncrement);
+        assertEquals(6L, engine.getCurrentOffset());
+        assertEquals(KafkaStatsConsumerEngine.State.READY, engine.getState());
+    }
+
+    @Test
+    void recoversFromDbPositionAfterAdvanceConflict() {
+        RetainingMockConsumer c = consumer(0, 10);
+        addRecord(c, 7, success("7"));
+        FakeCommitter committer = new FakeCommitter(0L);
+        KafkaStatsConsumerEngine engine = engine(c, committer, 100);
+        engine.open();
+
+        c.setBeginning(TP, 5L);
+        committer.raceAdvanceTo = 7L;
+
+        engine.processOnce();
+
+        assertEquals(7L, engine.getCurrentOffset());
+        assertEquals(0, committer.commits);
+        assertEquals(KafkaStatsConsumerEngine.State.READY, engine.getState());
+
+        engine.processOnce();
+        assertEquals(8L, engine.getCurrentOffset());
+        assertEquals(1, committer.commits);
+        assertEquals(7L, committer.lastOld);
+        assertEquals(8L, committer.lastNew);
+        assertEquals(1L, committer.lastResult.getTotalSuccessIncrement());
+    }
+
+    @Test
+    void recoveryRetriesDbReadWithoutPollingUntilSuccess() {
+        RetainingMockConsumer c = consumer(0, 2);
+        addRecord(c, 0, success("1"));
+        addRecord(c, 1, success("2"));
+        FakeCommitter committer = new FakeCommitter(0L);
+        KafkaStatsConsumerEngine engine = engine(c, committer, 100);
+        engine.open();
+
+        committer.nextFailure = new RuntimeException("commit result unknown");
+        committer.readFailuresRemaining = 1;
+
+        engine.processOnce();
+        assertEquals(KafkaStatsConsumerEngine.State.RECOVERING, engine.getState());
+        int pollsAfterFailure = c.getPollCount();
+        assertEquals(0L, engine.getCurrentOffset());
+        assertEquals(0, committer.commits);
+
+        engine.processOnce();
+        assertEquals(KafkaStatsConsumerEngine.State.READY, engine.getState());
+        assertEquals(pollsAfterFailure, c.getPollCount());
+        assertEquals(0L, engine.getCurrentOffset());
+
+        engine.processOnce();
+        assertEquals(2L, engine.getCurrentOffset());
+        assertEquals(1, committer.commits);
+        assertEquals(2L, committer.lastResult.getTotalSuccessIncrement());
+    }
+
+    @Test
+    void boundedWaitAtEndUsesConfiguredInterval() {
+        RetainingMockConsumer c = consumer(200, 200);
+        FakeCommitter committer = new FakeCommitter(200L);
+        RecordingSleeper sleeper = new RecordingSleeper();
+        KafkaStatsConsumerEngine engine = engine(c, committer, 100, sleeper);
+        engine.open();
+
+        engine.processOnce();
+
+        assertEquals(KafkaStatsConsumerEngine.State.WAITING_END, engine.getState());
+        assertEquals(Collections.singletonList(10L), sleeper.durations);
+        assertEquals(200L, engine.getCurrentOffset());
+        assertEquals(0, committer.commits);
+    }
+
+    @Test
+    void outOfRangeRechecksAtControlledInterval() {
+        RetainingMockConsumer c = consumer(100, 200);
+        FakeCommitter committer = new FakeCommitter(205L);
+        RecordingSleeper sleeper = new RecordingSleeper();
+        KafkaStatsConsumerEngine engine = engine(c, committer, 100, 25L, sleeper);
+        engine.open();
+
+        engine.processOnce();
+
+        assertEquals(KafkaStatsConsumerEngine.State.OUT_OF_RANGE, engine.getState());
+        assertEquals(Collections.singletonList(25L), sleeper.durations);
+        assertEquals(205L, engine.getCurrentOffset());
+        assertEquals(0, committer.commits);
+    }
+
+    @Test
+    void interruptExitsBoundedWait() {
+        RetainingMockConsumer c = consumer(200, 200);
+        FakeCommitter committer = new FakeCommitter(200L);
+        KafkaStatsConsumerEngine engine = engine(c, committer, 100,
+                millis -> { throw new InterruptedException("stop"); });
+        engine.open();
+        try {
+            engine.processOnce();
+
+            assertTrue(Thread.currentThread().isInterrupted());
+            assertEquals(KafkaStatsConsumerEngine.State.WAITING_END, engine.getState());
+            assertEquals(0, committer.commits);
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void skipsOversizedResultCodeAsBadMessage() {
+        RetainingMockConsumer c = consumer(0, 2);
+        addRecord(c, 0, "{\"resultCode\":4294967296,\"targetTime\":\"2026-01-02 03:04:05\"}");
+        addRecord(c, 1, success("1"));
+        FakeCommitter committer = new FakeCommitter(0L);
+        KafkaStatsConsumerEngine engine = engine(c, committer, 100);
+
+        engine.open();
+        engine.processOnce();
+
+        assertEquals(2L, engine.getCurrentOffset());
+        assertEquals(2L, committer.lastNew);
+        assertEquals(1L, committer.lastResult.getTotalSuccessIncrement());
+    }
+
+    private static void assertCommit(CommitCall call, long oldOffset, long newOffset,
+                                     boolean hasIncrements) {
+        assertEquals(oldOffset, call.oldOffset);
+        assertEquals(newOffset, call.newOffset);
+        assertEquals(hasIncrements, call.hasIncrements);
+    }
+
+    static final class RecordingSleeper implements KafkaStatsConsumerEngine.Sleeper {
+        final List<Long> durations = new ArrayList<>();
+
+        @Override
+        public void sleep(long millis) {
+            durations.add(millis);
+        }
+    }
+
+    static final class CommitCall {
+        final long oldOffset;
+        final long newOffset;
+        final boolean hasIncrements;
+        final long successIncrement;
+
+        CommitCall(long oldOffset, long newOffset, boolean hasIncrements, long successIncrement) {
+            this.oldOffset = oldOffset;
+            this.newOffset = newOffset;
+            this.hasIncrements = hasIncrements;
+            this.successIncrement = successIncrement;
+        }
+    }
+
     static final class FakeCommitter implements KafkaStatsBatchCommitter {
 
         Long dbOffset;
@@ -322,6 +510,8 @@ class KafkaStatsConsumerEngineTest {
         RuntimeException nextFailure;
         boolean failAfterApply;
         Long raceAdvanceTo;
+        int readFailuresRemaining;
+        final List<CommitCall> calls = new ArrayList<>();
 
         FakeCommitter(Long initial) {
             this.dbOffset = initial;
@@ -329,6 +519,10 @@ class KafkaStatsConsumerEngineTest {
 
         @Override
         public Long readNextOffset(String taskCode, String topic, int partition) {
+            if (readFailuresRemaining > 0) {
+                readFailuresRemaining--;
+                throw new RuntimeException("simulated read failure");
+            }
             return dbOffset;
         }
 
@@ -364,6 +558,8 @@ class KafkaStatsConsumerEngineTest {
             lastNew = newOffset;
             lastResult = result;
             dbOffset = newOffset;
+            calls.add(new CommitCall(expectedOldOffset, newOffset,
+                    result.hasIncrements(), result.getTotalSuccessIncrement()));
             if (failAfterApply) {
                 throw new RuntimeException("commit result unknown");
             }

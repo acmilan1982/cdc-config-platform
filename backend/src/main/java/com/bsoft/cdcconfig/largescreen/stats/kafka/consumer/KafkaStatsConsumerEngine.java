@@ -11,6 +11,7 @@ import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
+import org.apache.kafka.clients.consumer.OffsetOutOfRangeException;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.slf4j.Logger;
@@ -28,6 +29,10 @@ import java.util.Map;
  * 单实例独占消费者的 poll/seek 主循环。
  * 只消费配置 Topic 的分区 0；关闭自动提交与自动重置；
  * 以库内进度为唯一起点，保存位置取本批最后一条记录 offset + 1。
+ *
+ * 运行中每轮重新核对 Kafka 起止边界；位点越界时先重读 Oracle 已提交进度再决定
+ * 推进/等待/暂停。提交失败或结果未知时丢弃内存批次，重读库内位点成功前不 poll、
+ * 不解析、不重提。追平和越界时以可中断的有界间隔复查，避免紧循环。
  */
 public class KafkaStatsConsumerEngine implements AutoCloseable {
 
@@ -35,7 +40,13 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
 
     public static final int PARTITION = 0;
 
-    public enum State { CLOSED, READY, WAITING_END, OUT_OF_RANGE }
+    public enum State { CLOSED, READY, WAITING_END, OUT_OF_RANGE, RECOVERING }
+
+    /** 可中断的等待抽象，便于测试控制等待时长与中断行为。 */
+    @FunctionalInterface
+    public interface Sleeper {
+        void sleep(long millis) throws InterruptedException;
+    }
 
     private final String taskCode;
     private final String topic;
@@ -44,16 +55,19 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
     private final String clientId;
     private final long pollTimeoutMs;
     private final long alarmIntervalSeconds;
+    private final long retryBackoffMs;
     private final KafkaConsumerFactory consumerFactory;
     private final KafkaStatsBatchCommitter committer;
     private final KafkaLogMessageParser parser;
     private final KafkaBatchAggregator aggregator;
     private final Clock clock;
+    private final Sleeper sleeper;
 
     private final TopicPartition topicPartition;
     private Consumer<String, String> consumer;
     private long currentOffset;
     private Long lastAlarmMillis;
+    private boolean recovering;
     private State state = State.CLOSED;
 
     public KafkaStatsConsumerEngine(String taskCode,
@@ -65,6 +79,20 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
                                     KafkaLogMessageParser parser,
                                     KafkaBatchAggregator aggregator,
                                     Clock clock) {
+        this(taskCode, topic, batchSize, properties, consumerFactory, committer,
+                parser, aggregator, clock, Thread::sleep);
+    }
+
+    public KafkaStatsConsumerEngine(String taskCode,
+                                    String topic,
+                                    int batchSize,
+                                    KafkaStatsProperties properties,
+                                    KafkaConsumerFactory consumerFactory,
+                                    KafkaStatsBatchCommitter committer,
+                                    KafkaLogMessageParser parser,
+                                    KafkaBatchAggregator aggregator,
+                                    Clock clock,
+                                    Sleeper sleeper) {
         this.taskCode = taskCode;
         this.topic = topic;
         this.batchSize = batchSize;
@@ -72,11 +100,13 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
         this.clientId = properties.getClientId();
         this.pollTimeoutMs = properties.getPollTimeoutMs();
         this.alarmIntervalSeconds = properties.getAlarmIntervalSeconds();
+        this.retryBackoffMs = properties.getRetryBackoffMs();
         this.consumerFactory = consumerFactory;
         this.committer = committer;
         this.parser = parser;
         this.aggregator = aggregator;
         this.clock = clock;
+        this.sleeper = sleeper;
         this.topicPartition = new TopicPartition(topic, PARTITION);
     }
 
@@ -130,28 +160,95 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
     }
 
     /**
-     * 执行一轮：刷新末尾位置、按边界决定等待/告警/消费。
+     * 执行一轮：恢复中只重读库内位点；否则刷新起止边界并决定等待/告警/消费。
      * 空 poll 不写任何结果；全部跳过的批次只推进进度。
      */
     public synchronized void processOnce() {
         if (consumer == null) {
             open();
         }
+        if (recovering) {
+            attemptRecovery();
+            return;
+        }
+
+        long beginning = beginningOffset(consumer);
         long end = endOffset(consumer);
 
-        if (currentOffset > end) {
-            enterOutOfRange(currentOffset, end);
+        if (currentOffset < beginning || currentOffset > end) {
+            handleOutOfRange(beginning, end);
             return;
         }
         if (currentOffset == end) {
             state = State.WAITING_END;
             consumer.seek(topicPartition, currentOffset);
+            pause(pollTimeoutMs);
+            return;
+        }
+
+        readBatch();
+    }
+
+    /**
+     * 位点越界：先重读 Oracle 已提交的 NEXT_OFFSET，再按 Kafka 起止边界决定
+     * 推进缺口后读取、等待还是暂停告警。
+     */
+    private void handleOutOfRange(long beginning, long end) {
+        Long stored;
+        try {
+            stored = committer.readNextOffset(taskCode, topic, PARTITION);
+        } catch (RuntimeException e) {
+            enterRecovery(e);
+            return;
+        }
+        long base = stored != null ? stored : currentOffset;
+        currentOffset = base;
+
+        if (base < beginning) {
+            log.warn("Kafka 进度低于最早可读位置，仅推进进度并跳过缺口 task={} topic={} partition={} "
+                            + "旧位点={} 起点={} 跳过区间=[{}, {}) 共{}条",
+                    taskCode, topic, PARTITION, base, beginning, base, beginning, beginning - base);
+            try {
+                committer.commitBatch(taskCode, topic, PARTITION, base, beginning,
+                        new KafkaBatchAggregationResult());
+            } catch (RuntimeException e) {
+                log.warn("越界推进冲突，按库内已提交位置恢复: {}", e.toString());
+                enterRecovery(e);
+                return;
+            }
+            currentOffset = beginning;
+            state = State.READY;
+            consumer.seek(topicPartition, currentOffset);
+            readBatch();
+            return;
+        }
+        if (base > end) {
+            enterOutOfRange(base, end);
+            pause(retryBackoffMs);
+            return;
+        }
+        if (base == end) {
+            state = State.WAITING_END;
+            consumer.seek(topicPartition, base);
+            pause(pollTimeoutMs);
             return;
         }
 
         state = State.READY;
+        consumer.seek(topicPartition, base);
+        readBatch();
+    }
+
+    private void readBatch() {
+        state = State.READY;
         consumer.seek(topicPartition, currentOffset);
-        ConsumerRecords<String, String> fetched = consumer.poll(Duration.ofMillis(pollTimeoutMs));
+        ConsumerRecords<String, String> fetched;
+        try {
+            fetched = consumer.poll(Duration.ofMillis(pollTimeoutMs));
+        } catch (OffsetOutOfRangeException e) {
+            handleOutOfRange(beginningOffset(consumer), endOffset(consumer));
+            return;
+        }
         List<ConsumerRecord<String, String>> records = fetched.records(topicPartition);
         if (records.isEmpty()) {
             return;
@@ -179,26 +276,46 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
             committer.commitBatch(taskCode, topic, PARTITION, currentOffset, newOffset, result);
             currentOffset = newOffset;
         } catch (RuntimeException e) {
-            recoverAfterCommitFailure(e);
+            enterRecovery(e);
         }
     }
 
-    private void recoverAfterCommitFailure(RuntimeException cause) {
-        log.warn("Kafka 批次提交失败，丢弃内存批次并重新读取库内已提交进度: {}", cause.toString());
+    /**
+     * 提交失败或结果未知：丢弃内存批次并进入恢复状态。
+     * 重读库内位点成功前不 poll、不解析、不重提批次。
+     */
+    private void enterRecovery(RuntimeException cause) {
+        log.warn("Kafka 批次提交结果未知或失败，丢弃内存批次并重新读取库内已提交进度: {}",
+                cause.toString());
+        recovering = true;
+        state = State.RECOVERING;
+        attemptRecovery();
+    }
+
+    /**
+     * 重读 Oracle 已提交位点；失败时按回退间隔等待，保持恢复状态待下一轮。
+     */
+    private void attemptRecovery() {
         Long stored;
         try {
             stored = committer.readNextOffset(taskCode, topic, PARTITION);
         } catch (RuntimeException readError) {
-            log.error("重新读取 Kafka 进度失败，保持内存位置 {} 等待下一轮", currentOffset, readError);
+            log.error("重新读取 Kafka 进度失败，保持恢复状态，{}ms 后重试: {}",
+                    retryBackoffMs, readError.toString());
+            pause(retryBackoffMs);
             return;
         }
+
         if (stored == null) {
             long beginning = beginningOffset(consumer);
             currentOffset = committer.initializeOffset(taskCode, topic, PARTITION, beginning);
         } else {
             currentOffset = stored;
         }
+        recovering = false;
+        state = State.READY;
         consumer.seek(topicPartition, currentOffset);
+        log.info("Kafka 进度恢复完成，按库内位置 {} 继续消费", currentOffset);
     }
 
     private void enterOutOfRange(long offset, long end) {
@@ -208,6 +325,22 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
                 || now - lastAlarmMillis >= alarmIntervalSeconds * 1000L) {
             log.warn("Kafka 进度 {} 超出末尾位置 {}，暂停大屏消费并等待人工核对", offset, end);
             lastAlarmMillis = now;
+        }
+    }
+
+    /**
+     * 可中断的有界等待；被中断时恢复中断标记并由调用方退出本轮。
+     */
+    private boolean pause(long millis) {
+        if (millis <= 0) {
+            return true;
+        }
+        try {
+            sleeper.sleep(millis);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 

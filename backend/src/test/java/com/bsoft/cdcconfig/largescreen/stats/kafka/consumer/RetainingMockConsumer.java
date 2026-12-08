@@ -23,6 +23,7 @@ class RetainingMockConsumer extends MockConsumer<String, String> {
     private final Map<TopicPartition, Long> ends = new HashMap<>();
     private final Map<TopicPartition, Long> positions = new HashMap<>();
     private final Map<TopicPartition, List<ConsumerRecord<String, String>>> records = new HashMap<>();
+    private int pollCount;
 
     RetainingMockConsumer() {
         super(OffsetResetStrategy.NONE);
@@ -44,6 +45,10 @@ class RetainingMockConsumer extends MockConsumer<String, String> {
 
     synchronized void setBeginning(TopicPartition partition, long offset) {
         beginnings.put(partition, offset);
+    }
+
+    synchronized int getPollCount() {
+        return pollCount;
     }
 
     synchronized void setEnd(TopicPartition partition, long offset) {
@@ -79,6 +84,7 @@ class RetainingMockConsumer extends MockConsumer<String, String> {
 
     @Override
     public synchronized ConsumerRecords<String, String> poll(Duration timeout) {
+        pollCount++;
         Map<TopicPartition, List<ConsumerRecord<String, String>>> fetched = new HashMap<>();
         for (Map.Entry<TopicPartition, List<ConsumerRecord<String, String>>> entry : records.entrySet()) {
             long position = positions.getOrDefault(entry.getKey(), 0L);

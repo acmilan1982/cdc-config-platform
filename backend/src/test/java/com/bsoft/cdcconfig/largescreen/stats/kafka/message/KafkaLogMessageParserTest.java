@@ -110,6 +110,19 @@ class KafkaLogMessageParserTest {
     }
 
     @Test
+    void rejectsIntegralResultCodeWhoseTruncationWouldBeZeroOrOne() {
+        // 2^32 截断为 0、2^32+1 截断为 1、-2^32 截断为 0；必须按原始整数拒绝。
+        assertThrows(BadKafkaMessageException.class,
+                () -> parser.parse("{\"resultCode\":4294967296}"));
+        assertThrows(BadKafkaMessageException.class,
+                () -> parser.parse("{\"resultCode\":4294967297}"));
+        assertThrows(BadKafkaMessageException.class,
+                () -> parser.parse("{\"resultCode\":-4294967296}"));
+        assertThrows(BadKafkaMessageException.class,
+                () -> parser.parse("{\"resultCode\":9999999999999}"));
+    }
+
+    @Test
     void rejectsInvalidTime() {
         assertThrows(BadKafkaMessageException.class,
                 () -> parser.parse("{\"resultCode\":0,\"targetTime\":\"2026/01/02\"}"));

@@ -75,9 +75,13 @@ public class KafkaLogMessageParser {
             throw new BadKafkaMessageException("缺少 resultCode");
         }
         if (node.isIntegralNumber()) {
-            int code = node.intValue();
-            if (code == 0 || code == 1) {
-                return code;
+            // 必须按原始整数判定：超出 int 范围时 intValue() 会截断，
+            // 例如 2^32 截断为 0、2^32+1 截断为 1，不能误判为成功/失败。
+            if (node.canConvertToInt()) {
+                int code = node.intValue();
+                if (code == 0 || code == 1) {
+                    return code;
+                }
             }
         } else if (node.isTextual()) {
             String text = node.asText().trim();
