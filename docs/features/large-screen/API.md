@@ -1,6 +1,6 @@
 # 镜像数据采集统计 · 接口设计
 
-状态：`DRAFT_PENDING_APPROVAL`。2026-12-07，依据 [R01～R12](REQUIREMENTS.md) 和 [A01～A12](ACCEPTANCE.md) 编制。本文描述目标实现，现场核验和验收待执行。
+状态：`APPROVED`。2026-12-07，依据 [R01～R12](REQUIREMENTS.md) 和 [A01～A12](ACCEPTANCE.md) 编制。2026-12-08 负责人确认接口设计无误，审阅版本 `e1bd3785eb09ce6f7ead2f618f4e879a557beef7`。本文描述目标实现，现场核验和验收待执行。
 
 ## 请求与兼容范围
 
