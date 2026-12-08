@@ -17,12 +17,12 @@
 
 ### 本轮后续步骤
 
-第 1 步开发库核验及建表已完成，R1 远端复审通过（`bb7488a`）。第 2 步初版已推送，远端复审（`55a0506`）结论为 `CHANGES_REQUIRED`；R1 四项修订的实现与自动化测试已在本地完成，见 [R1 报告](reports/LARGE-SCREEN-KAFKA-STATS-001/R1-REPORT.md)，待本次发布授权推送远端复审。`LARGE_SCREEN_KAFKA_STATS` 配置缺项在启动真实消费前另行处理。第 3～6 步待后续确认。
+第 1 步开发库核验及建表已完成，R1 远端复审通过（`bb7488a`）。第 2 步初版（`55a0506`）和 R1（`36b1e61`）的远端复审结论均为 `CHANGES_REQUIRED`。R2 已登记，修订连续位点越界的重试路径。`LARGE_SCREEN_KAFKA_STATS` 配置缺项在启动真实消费前另行处理。第 3～6 步待后续确认。
 
 | 顺序 | 步骤 | 完成条件 | 状态 |
 | --- | --- | --- | --- |
 | 1 | 开发库核表与建表 | 对照 [DATABASE](DATABASE.md) 核对相关表、约束与任务配置，创建并复核缺表，交付核验结果及供生产人工执行的建表 SQL。 | 开发库核验及建表已完成，R1 远端复审通过；`LARGE_SCREEN_KAFKA_STATS` 配置缺项需在启动真实消费前另行处理 |
-| 2 | Kafka 消费与汇总写入 | 按 [DESIGN](DESIGN.md) 实现配置取值、单分区消费、五表增量与进度同事务提交、异常恢复；移除 Oracle 日志大屏统计，验证日志查询仍可用。 | 初版远端复审需修订；R1 四项修订实现与自动化测试已完成，待发布复审；`LARGE_SCREEN_KAFKA_STATS` 配置缺项待真实消费前处理 |
+| 2 | Kafka 消费与汇总写入 | 按 [DESIGN](DESIGN.md) 实现配置取值、单分区消费、五表增量与进度同事务提交、异常恢复；移除 Oracle 日志大屏统计，验证日志查询仍可用。 | R1 远端复审需修订，R2 已登记；`LARGE_SCREEN_KAFKA_STATS` 配置缺项待真实消费前处理 |
 | 3 | 大屏查询接口 | 按 [API](API.md) 完成单接口一致快照查询，核对全量清单、零值、小时序列及字段调整。 | 待执行 |
 | 4 | 页面与菜单入口 | 按 [UI](UI.md) 完成新标签页入口、三栏展示、悬停滚动、刷新与异常状态，并完成前后端联调和自测。 | 待执行 |
 | 5 | 实现复审与验收 | 复核实际代码差异及测试证据，按 [ACCEPTANCE](ACCEPTANCE.md) 执行 A01～A12，记录各项结果，提交 1920 × 1080 实际页面供负责人目测。 | 待执行，12 项 NOT_RUN |
@@ -35,7 +35,8 @@
 | 1 · 开发库核表与建表 | [LARGE-SCREEN-DEV-DB-001](./prompts/LARGE-SCREEN-DEV-DB-001.md) | 核实开发库结构、Topic 物理列与新任务配置，经明确批准后创建缺表，交付实测记录及生产人工建表 SQL。 | 开发库核验及建表已完成，R1 远端复审通过 |
 | 1 · 开发库核表与建表（R1 修订） | [LARGE-SCREEN-DEV-DB-001-R1](./prompts/LARGE-SCREEN-DEV-DB-001-R1.md) | 修正生产建表脚本小时表 TASK_CODE 为 BYTE 语义，同步 README/DATABASE 状态说明，交付 [R1 报告](reports/LARGE-SCREEN-DEV-DB-001/R1-REPORT.md)。 | 远端复审通过（`bb7488a`） |
 | 2 · Kafka 消费与汇总写入 | [LARGE-SCREEN-KAFKA-STATS-001](./prompts/LARGE-SCREEN-KAFKA-STATS-001.md) | 实现后端消费、进度与汇总原子提交及恢复，并交付自动化测试证据。 | 实现与自动化测试已完成，见 [REPORT](reports/LARGE-SCREEN-KAFKA-STATS-001/REPORT.md)；远端复审 `CHANGES_REQUIRED`（`55a0506`） |
-| 2 · Kafka 消费与汇总写入（R1 修订） | [LARGE-SCREEN-KAFKA-STATS-001-R1](./prompts/LARGE-SCREEN-KAFKA-STATS-001-R1.md) | 修正运行中位点越界、提交后恢复、等待间隔及结果码校验。 | 实现与自动化测试已完成，见 [R1 报告](reports/LARGE-SCREEN-KAFKA-STATS-001/R1-REPORT.md)；待发布复审 |
+| 2 · Kafka 消费与汇总写入（R1 修订） | [LARGE-SCREEN-KAFKA-STATS-001-R1](./prompts/LARGE-SCREEN-KAFKA-STATS-001-R1.md) | 修正运行中位点越界、提交后恢复、等待间隔及结果码校验。 | 实现与自动化测试已完成，见 [R1 报告](reports/LARGE-SCREEN-KAFKA-STATS-001/R1-REPORT.md)；远端复审 `CHANGES_REQUIRED`（`36b1e61`） |
+| 2 · Kafka 消费与汇总写入（R2 修订） | [LARGE-SCREEN-KAFKA-STATS-001-R2](./prompts/LARGE-SCREEN-KAFKA-STATS-001-R2.md) | 解除连续位点越界时的递归重试，补充恢复回归测试。 | 已登记，待执行 |
 
 后续修正任务单独登记。交付后在原任务行回写结果。
 
