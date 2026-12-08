@@ -8,17 +8,17 @@
 -- 注意：Oracle DDL 隐式提交，普通 ROLLBACK 无法撤销建表。
 --       回退须单独批准，建议为 DROP TABLE <表名> PURGE（仅在确认新建且无业务数据时）。
 -- 本文件按对象分段。仅包含第 1 步核验确认的“重点两张表”：
---   A. CDC_STATS_HOURLY_OVERVIEW —— 开发库缺失，按已批准 DATABASE.md 定义。
+--   A. CDC_STATS_HOURLY_OVERVIEW —— 核验时缺失，现已获批建表；按已批准 DATABASE.md 定义。
 --   B. CDC_STATS_KAFKA_OFFSET   —— 开发库已存在，按开发库实测兼容映射给出完整定义；
 --                                  生产若缺失可使用本段，若已存在请先比对，不得覆盖。
 
 --------------------------------------------------------------------------------
 -- A. CDC_STATS_HOURLY_OVERVIEW（小时汇总表）
 --    来源：docs/features/large-screen/DATABASE.md（APPROVED）拟定物理结构。
---    开发库现状：缺失（ALL_OBJECTS/ALL_TABLES/同义词/视图均未找到）。
+--    开发库现状：核验时缺失，现已获批建表（2026-12-08；建后结构见核验报告 §9）。
 --------------------------------------------------------------------------------
 CREATE TABLE CDC_STATS_HOURLY_OVERVIEW (
-    TASK_CODE    VARCHAR2(64)   NOT NULL,
+    TASK_CODE    VARCHAR2(64 BYTE) NOT NULL,
     STAT_HOUR    DATE           NOT NULL,
     TOTAL_COUNT  NUMBER(20,0)   NOT NULL,
     UPDATE_TIME  DATE           NOT NULL,
