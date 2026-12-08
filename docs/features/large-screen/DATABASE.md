@@ -1,6 +1,6 @@
 # 镜像数据采集统计 · 数据库设计
 
-状态：`DRAFT_PENDING_APPROVAL`。2026-12-07，依据 [R01～R12](REQUIREMENTS.md) 和 [A01～A12](ACCEPTANCE.md) 编制。本文描述目标实现，现场核验和验收待执行。
+状态：`APPROVED`。2026-12-07，依据 [R01～R12](REQUIREMENTS.md) 和 [A01～A12](ACCEPTANCE.md) 编制。2026-12-08 负责人确认数据库设计无误，审阅版本 `4d2d82fafd9b18da4439379c2101dcbfb443d140`。本文描述目标实现，现场核验和验收待执行。
 
 ## 结果表与页面用途
 
