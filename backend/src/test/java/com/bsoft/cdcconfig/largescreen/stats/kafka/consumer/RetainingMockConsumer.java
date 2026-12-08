@@ -1,0 +1,103 @@
+package com.bsoft.cdcconfig.largescreen.stats.kafka.consumer;
+
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.ConsumerRecords;
+import org.apache.kafka.clients.consumer.MockConsumer;
+import org.apache.kafka.clients.consumer.OffsetResetStrategy;
+import org.apache.kafka.common.TopicPartition;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 测试用消费者：保留已投递记录，像真实 broker 一样按位置重新投递。
+ * MockConsumer 的 poll 会丢弃记录，无法覆盖失败重读与批次截断场景。
+ */
+class RetainingMockConsumer extends MockConsumer<String, String> {
+
+    private final Map<TopicPartition, Long> beginnings = new HashMap<>();
+    private final Map<TopicPartition, Long> ends = new HashMap<>();
+    private final Map<TopicPartition, Long> positions = new HashMap<>();
+    private final Map<TopicPartition, List<ConsumerRecord<String, String>>> records = new HashMap<>();
+
+    RetainingMockConsumer() {
+        super(OffsetResetStrategy.NONE);
+    }
+
+    @Override
+    public synchronized void assign(Collection<TopicPartition> partitions) {
+        for (TopicPartition partition : partitions) {
+            positions.putIfAbsent(partition, 0L);
+            records.putIfAbsent(partition, new ArrayList<>());
+        }
+    }
+
+    @Override
+    public synchronized void addRecord(ConsumerRecord<String, String> record) {
+        TopicPartition partition = new TopicPartition(record.topic(), record.partition());
+        records.computeIfAbsent(partition, key -> new ArrayList<>()).add(record);
+    }
+
+    synchronized void setBeginning(TopicPartition partition, long offset) {
+        beginnings.put(partition, offset);
+    }
+
+    synchronized void setEnd(TopicPartition partition, long offset) {
+        ends.put(partition, offset);
+    }
+
+    @Override
+    public synchronized Map<TopicPartition, Long> beginningOffsets(Collection<TopicPartition> partitions) {
+        return subset(beginnings, partitions);
+    }
+
+    @Override
+    public synchronized Map<TopicPartition, Long> endOffsets(Collection<TopicPartition> partitions) {
+        return subset(ends, partitions);
+    }
+
+    private Map<TopicPartition, Long> subset(Map<TopicPartition, Long> source,
+                                             Collection<TopicPartition> partitions) {
+        Map<TopicPartition, Long> out = new HashMap<>();
+        for (TopicPartition partition : partitions) {
+            Long value = source.get(partition);
+            if (value != null) {
+                out.put(partition, value);
+            }
+        }
+        return out;
+    }
+
+    @Override
+    public synchronized void seek(TopicPartition partition, long offset) {
+        positions.put(partition, offset);
+    }
+
+    @Override
+    public synchronized ConsumerRecords<String, String> poll(Duration timeout) {
+        Map<TopicPartition, List<ConsumerRecord<String, String>>> fetched = new HashMap<>();
+        for (Map.Entry<TopicPartition, List<ConsumerRecord<String, String>>> entry : records.entrySet()) {
+            long position = positions.getOrDefault(entry.getKey(), 0L);
+            long end = ends.getOrDefault(entry.getKey(), Long.MAX_VALUE);
+            List<ConsumerRecord<String, String>> picked = new ArrayList<>();
+            for (ConsumerRecord<String, String> record : entry.getValue()) {
+                if (record.offset() < position) {
+                    continue;
+                }
+                if (record.offset() >= end) {
+                    break;
+                }
+                picked.add(record);
+            }
+            if (!picked.isEmpty()) {
+                fetched.put(entry.getKey(), picked);
+                positions.put(entry.getKey(), picked.get(picked.size() - 1).offset() + 1L);
+            }
+        }
+        return new ConsumerRecords<>(fetched);
+    }
+}

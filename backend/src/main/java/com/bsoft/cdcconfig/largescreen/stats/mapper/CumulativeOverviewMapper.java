@@ -6,6 +6,8 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Update;
 
+import java.util.Date;
+
 @Mapper
 public interface CumulativeOverviewMapper extends BaseMapper<CumulativeOverviewEntity> {
 
@@ -16,17 +18,16 @@ public interface CumulativeOverviewMapper extends BaseMapper<CumulativeOverviewE
             + "  SUCCESS_COUNT = SUCCESS_COUNT + #{successInc}, "
             + "  ERROR_COUNT = ERROR_COUNT + #{errorInc}, "
             + "  TOTAL_COUNT = TOTAL_COUNT + #{successInc} + #{errorInc}, "
-            + "  LAST_BATCH_ID = #{batchId}, "
-            + "  UPDATE_TIME = SYSDATE "
+            + "  UPDATE_TIME = #{batchTime} "
             + "WHEN NOT MATCHED THEN INSERT ("
             + "  TASK_CODE, SUCCESS_COUNT, ERROR_COUNT, TOTAL_COUNT, "
-            + "  LAST_BATCH_ID, CREATE_TIME, UPDATE_TIME"
+            + "  CREATE_TIME, UPDATE_TIME"
             + ") VALUES ("
             + "  #{taskCode}, #{successInc}, #{errorInc}, #{successInc} + #{errorInc}, "
-            + "  #{batchId}, SYSDATE, SYSDATE"
+            + "  #{batchTime}, #{batchTime}"
             + ")")
     int mergeIncrement(@Param("taskCode") String taskCode,
                        @Param("successInc") long successInc,
                        @Param("errorInc") long errorInc,
-                       @Param("batchId") String batchId);
+                       @Param("batchTime") Date batchTime);
 }

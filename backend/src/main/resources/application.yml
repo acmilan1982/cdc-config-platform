@@ -27,3 +27,13 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
   packages-to-scan: com.bsoft.cdcconfig
+
+cdc:
+  large-screen:
+    kafka:
+      # 为空时只记录原因并暂停大屏消费，不连接任何默认 broker。
+      bootstrap-servers: ${CDC_KAFKA_BOOTSTRAP_SERVERS:}
+      client-id: ${CDC_KAFKA_CLIENT_ID:cdc-config-large-screen-stats}
+      poll-timeout-ms: ${CDC_KAFKA_POLL_TIMEOUT_MS:1000}
+      alarm-interval-seconds: ${CDC_KAFKA_ALARM_INTERVAL_SECONDS:60}
+      retry-backoff-ms: ${CDC_KAFKA_RETRY_BACKOFF_MS:5000}
