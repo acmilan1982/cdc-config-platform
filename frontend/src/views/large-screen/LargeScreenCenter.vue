@@ -89,7 +89,6 @@ const props = defineProps<{
   coreMetrics: CoreMetricsVO | null
   coverageStats: CoverageStatsVO | null
   targetDatabases: TopItemVO[]
-  tables: TopItemVO[]
 }>()
 
 const metrics = computed(() => props.coreMetrics || {

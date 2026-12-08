@@ -2,7 +2,6 @@ package com.bsoft.cdcconfig.largescreen.stats.mapper;
 
 import com.bsoft.cdcconfig.largescreen.stats.entity.CumulativeOverviewEntity;
 import com.bsoft.cdcconfig.largescreen.stats.entity.DailyOverviewEntity;
-import com.bsoft.cdcconfig.largescreen.stats.entity.StatsWatermarkEntity;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -12,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 大屏查询 Mapper — 只读查询统计结果表、水位表和配置表。
+ * 大屏查询 Mapper — 只读查询统计结果表、小时表和配置表。
  * 禁止引用 CDC_LOG_CORRECT / CDC_LOG_ERROR 两张日志大表。
  */
 @Mapper
@@ -62,7 +61,7 @@ public interface LargeScreenMapper {
                                                     @Param("dimType") String dimType,
                                                     @Param("statDate") Date statDate);
 
-    // ---- 三类 Top 10（数据库侧 ORDER BY TOTAL_COUNT DESC + FETCH FIRST 10） ----
+    // ---- 源库 / 目标库累计 Top 10（数据库侧 ORDER BY TOTAL_COUNT DESC + FETCH FIRST 10） ----
 
     @Select("SELECT DIM_VALUE, SUCCESS_COUNT, ERROR_COUNT, TOTAL_COUNT "
             + "FROM CDC_STATS_DIM_CUMULATIVE "
@@ -78,29 +77,21 @@ public interface LargeScreenMapper {
             + "FETCH FIRST 10 ROWS ONLY")
     List<Map<String, Object>> selectTop10TargetDatabases(@Param("taskCode") String taskCode);
 
-    @Select("SELECT DIM_VALUE, SUCCESS_COUNT, ERROR_COUNT, TOTAL_COUNT "
-            + "FROM CDC_STATS_DIM_CUMULATIVE "
-            + "WHERE TASK_CODE = #{taskCode} AND DIM_TYPE = 'TABLE' "
-            + "ORDER BY TOTAL_COUNT DESC, DIM_VALUE ASC "
-            + "FETCH FIRST 10 ROWS ONLY")
-    List<Map<String, Object>> selectTop10Tables(@Param("taskCode") String taskCode);
+    // ---- 今日分时（按当天半开时间区间取，最多 24 行；HH24 直接取上海本地小时） ----
 
-    // ---- 水位（用于 dataStatus 判定） ----
+    @Select("SELECT TO_CHAR(STAT_HOUR, 'HH24') AS STAT_HOUR_TEXT, TOTAL_COUNT "
+            + "FROM CDC_STATS_HOURLY_OVERVIEW "
+            + "WHERE TASK_CODE = #{taskCode} "
+            + "AND STAT_HOUR >= #{startTime} AND STAT_HOUR < #{endTime}")
+    List<Map<String, Object>> selectHourlyOverviewRange(@Param("taskCode") String taskCode,
+                                                         @Param("startTime") Date startTime,
+                                                         @Param("endTime") Date endTime);
 
-    @Select("SELECT TASK_CODE, LOG_TYPE, LAST_LOG_ID, LAST_BATCH_ID, "
-            + "LAST_BATCH_TIME, TOTAL_PROCESSED, CREATE_TIME, UPDATE_TIME "
-            + "FROM CDC_STATS_WATERMARK WHERE TASK_CODE = #{taskCode}")
-    List<StatsWatermarkEntity> selectWatermarks(@Param("taskCode") String taskCode);
+    // ---- 目标库清单：独立读取全部 target 类数据源（含停用、未订阅、零流量） ----
 
-    // ---- 统计更新时间（各结果表最保守的新鲜度） ----
-
-    @Select("SELECT MIN(UPDATE_TIME) FROM CDC_STATS_DIM_CUMULATIVE "
-            + "WHERE TASK_CODE = #{taskCode}")
-    Date selectMinDimCumulativeUpdateTime(@Param("taskCode") String taskCode);
-
-    @Select("SELECT MIN(UPDATE_TIME) FROM CDC_STATS_DIM_DAILY "
-            + "WHERE TASK_CODE = #{taskCode}")
-    Date selectMinDimDailyUpdateTime(@Param("taskCode") String taskCode);
+    @Select("SELECT DATA_SOURCE_ID, DATA_SOURCE_NAME "
+            + "FROM CDC_DATA_SOURCE WHERE LOWER(DATA_SOURCE_CATEGORY) = 'target'")
+    List<Map<String, Object>> selectTargetDataSources();
 
     // ---- 覆盖规模：启用客户端 ----
 

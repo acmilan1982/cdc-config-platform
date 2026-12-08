@@ -5,18 +5,21 @@ import com.bsoft.cdcconfig.datasource.mapper.DataSourceMapper;
 import com.bsoft.cdcconfig.largescreen.stats.entity.CumulativeOverviewEntity;
 import com.bsoft.cdcconfig.largescreen.stats.entity.DailyOverviewEntity;
 import com.bsoft.cdcconfig.largescreen.stats.entity.DataSubscribeEntity;
-import com.bsoft.cdcconfig.largescreen.stats.entity.StatsWatermarkEntity;
 import com.bsoft.cdcconfig.largescreen.stats.mapper.DataSubscribeMapper;
 import com.bsoft.cdcconfig.largescreen.stats.mapper.LargeScreenMapper;
 import com.bsoft.cdcconfig.largescreen.stats.service.impl.LargeScreenServiceImpl;
 import com.bsoft.cdcconfig.largescreen.stats.vo.DailyTrendVO;
 import com.bsoft.cdcconfig.largescreen.stats.vo.DashboardVO;
+import com.bsoft.cdcconfig.largescreen.stats.vo.HourlyTrendVO;
+import com.bsoft.cdcconfig.largescreen.stats.vo.TopItemVO;
+import com.bsoft.cdcconfig.largescreen.stats.vo.Top10VO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.LocalDate;
@@ -25,8 +28,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -43,645 +49,470 @@ class LargeScreenServiceTest {
     private DataSourceMapper dataSourceMapper;
 
     private LargeScreenService service;
-    private static final String TC = "LARGE_SCREEN_STATS";
+    private static final String TC = "LARGE_SCREEN_KAFKA_STATS";
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
+
+    private static final DashboardReadOnlySnapshot PASSTHROUGH = new DashboardReadOnlySnapshot() {
+        @Override
+        public <T> T execute(java.util.function.Supplier<T> work) {
+            return work.get();
+        }
+    };
 
     @BeforeEach
     void setUp() {
-        service = new LargeScreenServiceImpl(largeScreenMapper, dataSubscribeMapper, dataSourceMapper);
+        service = new LargeScreenServiceImpl(largeScreenMapper, dataSubscribeMapper, dataSourceMapper,
+                PASSTHROUGH);
     }
 
-    // All stubs are lenient so individual tests can override specific ones.
     private void mockBase() {
         lenient().when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(null);
         lenient().when(largeScreenMapper.selectDailyOverview(eq(TC), any(Date.class))).thenReturn(null);
         lenient().when(largeScreenMapper.selectDailyRange(eq(TC), any(Date.class), any(Date.class)))
                 .thenReturn(Collections.emptyList());
-        lenient().when(largeScreenMapper.selectWatermarks(TC)).thenReturn(Collections.emptyList());
+        lenient().when(largeScreenMapper.selectHourlyOverviewRange(eq(TC), any(java.util.Date.class),
+                any(java.util.Date.class))).thenReturn(Collections.emptyList());
         lenient().when(largeScreenMapper.selectActiveClientDataSources()).thenReturn(Collections.emptyList());
+        lenient().when(largeScreenMapper.selectTargetDataSources()).thenReturn(Collections.emptyList());
         lenient().when(largeScreenMapper.selectDimCumulativeByType(anyString(), anyString()))
                 .thenReturn(Collections.emptyList());
         lenient().when(largeScreenMapper.selectDimDailyByType(anyString(), anyString(), any(Date.class)))
                 .thenReturn(Collections.emptyList());
         lenient().when(largeScreenMapper.selectTop10SourceDatabases(TC)).thenReturn(Collections.emptyList());
         lenient().when(largeScreenMapper.selectTop10TargetDatabases(TC)).thenReturn(Collections.emptyList());
-        lenient().when(largeScreenMapper.selectTop10Tables(TC)).thenReturn(Collections.emptyList());
         lenient().when(dataSubscribeMapper.selectList(any())).thenReturn(Collections.emptyList());
-        lenient().when(largeScreenMapper.selectMinDimCumulativeUpdateTime(TC)).thenReturn(null);
-        lenient().when(largeScreenMapper.selectMinDimDailyUpdateTime(TC)).thenReturn(null);
     }
 
     // ============================================================
-    // dataStatus — 第二次补正：保守三态（EMPTY / PARTIAL，READY 暂不返回）
+    // 任务编码与空快照
     // ============================================================
 
     @Test
-    void dataStatusEmptyWhenCumulativeIsNull() {
+    void usesKafkaTaskCodeAndTitle() {
         mockBase();
-        assertEquals("EMPTY", service.getDashboard().getDataStatus());
+        service.getDashboard();
+        // 所有统计查询以 LARGE_SCREEN_KAFKA_STATS 读取，不读旧任务
+        verify(largeScreenMapper).selectCumulativeOverview(TC);
+        assertEquals("镜像数据采集统计", service.getDashboard().getTitle());
     }
 
     @Test
-    void dataStatusEmptyWhenTotalCountIsZero() {
+    void emptySnapshotReturnsZerosAndEmptyLists() {
         mockBase();
-        CumulativeOverviewEntity cum = new CumulativeOverviewEntity();
-        cum.setTotalCount(0L);
-        cum.setSuccessCount(0L);
-        cum.setErrorCount(0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
+        DashboardVO vo = service.getDashboard();
 
-        assertEquals("EMPTY", service.getDashboard().getDataStatus());
+        assertEquals("EMPTY", vo.getDataStatus());
+        assertNull(vo.getDataUpdateTime());
+        assertEquals(0L, vo.getCoreMetrics().getTodaySync());
+        assertEquals(0L, vo.getCoreMetrics().getCumulativeSync());
+        assertEquals(BigDecimal.ZERO.setScale(2), vo.getCoreMetrics().getTodaySuccessRate());
+        assertEquals(0, vo.getTodayErrorInstitutionCount().intValue());
+        assertNotNull(vo.getTodaySourceDatabases());
+        assertTrue(vo.getTodaySourceDatabases().isEmpty());
+        assertNotNull(vo.getTodayTargetDatabases());
+        assertTrue(vo.getTodayTargetDatabases().isEmpty());
+        assertEquals(7, vo.getSevenDayTrend().size());
+        assertEquals(24, vo.getTodayHourlyTrend().size());
+        assertNotNull(vo.getTop());
+        assertTrue(vo.getTop().getSourceDatabases().isEmpty());
+        assertTrue(vo.getTop().getTargetDatabases().isEmpty());
+        assertNotNull(vo.getOrgDetails());
+        assertNotNull(vo.getDataFlows());
     }
 
     @Test
-    void dataStatusPartialWhenCumulativeHasData() {
-        mockBase();
-        CumulativeOverviewEntity cum = entity(1000L, 990L, 10L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-
-        assertEquals("PARTIAL", service.getDashboard().getDataStatus());
-    }
-
-    @Test
-    void dataStatusPartialNotReadyWhenBothWatermarksHaveData() {
-        // 两条水位的 totalProcessed > 0 不能单独证明 READY
-        mockBase();
-        CumulativeOverviewEntity cum = entity(1000L, 990L, 10L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        StatsWatermarkEntity wm1 = wm("CORRECT", 500L);
-        StatsWatermarkEntity wm2 = wm("ERROR", 50L);
-        when(largeScreenMapper.selectWatermarks(TC)).thenReturn(Arrays.asList(wm1, wm2));
-
-        assertEquals("PARTIAL", service.getDashboard().getDataStatus());
-    }
-
-    @Test
-    void dataStatusNotReadyWhenWatermarkProcessedIsZero() {
-        mockBase();
-        CumulativeOverviewEntity cum = entity(1000L, 990L, 10L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        StatsWatermarkEntity wm1 = wm("CORRECT", 0L);
-        StatsWatermarkEntity wm2 = wm("ERROR", 0L);
-        when(largeScreenMapper.selectWatermarks(TC)).thenReturn(Arrays.asList(wm1, wm2));
-
-        assertEquals("PARTIAL", service.getDashboard().getDataStatus());
-    }
-
-    @Test
-    void dataStatusPartialWhenWatermarksNull() {
-        mockBase();
-        CumulativeOverviewEntity cum = entity(500L, 499L, 1L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        when(largeScreenMapper.selectWatermarks(TC)).thenReturn(null);
-
-        assertEquals("PARTIAL", service.getDashboard().getDataStatus());
-    }
-
-    @Test
-    void dataStatusPartialWhenTodayIsZeroButHistoryExists() {
-        // 今日为 0、历史累计存在时，不返回 EMPTY
-        mockBase();
-        CumulativeOverviewEntity cum = entity(5000L, 4990L, 10L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        DailyOverviewEntity today = daily(0L, 0L, 0L);
-        when(largeScreenMapper.selectDailyOverview(eq(TC), any(Date.class))).thenReturn(today);
-
-        assertEquals("PARTIAL", service.getDashboard().getDataStatus());
-    }
-
-    @Test
-    void dataStatusNeverReturnsReady() {
-        // READY 暂不返回，即使水位齐全且有数据
-        mockBase();
-        CumulativeOverviewEntity cum = entity(10000L, 9990L, 10L);
-        cum.setUpdateTime(new java.util.Date());
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        StatsWatermarkEntity wm1 = wm("CORRECT", 50000L);
-        StatsWatermarkEntity wm2 = wm("ERROR", 500L);
-        wm1.setUpdateTime(new java.util.Date());
-        wm2.setUpdateTime(new java.util.Date());
-        when(largeScreenMapper.selectWatermarks(TC)).thenReturn(Arrays.asList(wm1, wm2));
-
-        assertNotEquals("READY", service.getDashboard().getDataStatus());
+    void reservesNoTablesRanking() {
+        // 响应契约不再包含 top.tables：Top10VO 无 tables 字段/访问器
+        Set<String> methodNames = new HashSet<>();
+        for (Method m : Top10VO.class.getDeclaredMethods()) {
+            methodNames.add(m.getName());
+        }
+        assertFalse(methodNames.contains("getTables"));
+        assertFalse(methodNames.contains("setTables"));
+        assertFalse(Arrays.stream(Top10VO.class.getDeclaredFields())
+                .anyMatch(f -> f.getName().equals("tables")));
     }
 
     // ============================================================
-    // 统计更新时间 — 第二次补正：取全部依赖结果表 UPDATE_TIME 的最小值
+    // 统计更新时间 = 最近一批成功写入汇总结果的时间（累计概览 UPDATE_TIME）
     // ============================================================
 
     @Test
-    void updateTimeNullWhenEmpty() {
-        mockBase();
-        assertNull(service.getDashboard().getDataUpdateTime());
-    }
-
-    @Test
-    void updateTimeFromCumulativeWhenOnlySource() {
+    void dataUpdateTimeFromCumulativeOnly() {
         mockBase();
         java.util.Date t = new java.util.Date(1700000000000L);
         CumulativeOverviewEntity cum = entity(100L, 99L, 1L);
         cum.setUpdateTime(t);
         when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
 
-        assertNotNull(service.getDashboard().getDataUpdateTime());
+        String expected = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(t);
+        assertEquals(expected, service.getDashboard().getDataUpdateTime());
     }
 
     @Test
-    void updateTimeReturnsMinAcrossAllSources() {
+    void dataUpdateTimeNullWhenCumulativeMissingEvenIfDailyHasTime() {
         mockBase();
-        // cumulative: time=3000ms, daily: 1000ms, dimCum: 2000ms → min = 1000
-        java.util.Date tCum = new java.util.Date(3000L);
-        java.util.Date tDaily = new java.util.Date(1000L);
-        java.util.Date tDimCum = new java.util.Date(2000L);
-
-        CumulativeOverviewEntity cum = entity(100L, 99L, 1L);
-        cum.setUpdateTime(tCum);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-
         DailyOverviewEntity today = daily(10L, 9L, 1L);
-        today.setUpdateTime(tDaily);
+        today.setUpdateTime(new java.util.Date(1700000000000L));
         when(largeScreenMapper.selectDailyOverview(eq(TC), any(Date.class))).thenReturn(today);
-
-        when(largeScreenMapper.selectMinDimCumulativeUpdateTime(TC)).thenReturn(new Date(2000L));
-        when(largeScreenMapper.selectMinDimDailyUpdateTime(TC)).thenReturn(null);
-
-        String result = service.getDashboard().getDataUpdateTime();
-        assertNotNull(result);
-        // 最保守时间应来自 tDaily (1000ms)
-    }
-
-    @Test
-    void updateTimeWhenAllTimesAreNullReturnsNull() {
-        mockBase();
-        CumulativeOverviewEntity cum = entity(100L, 99L, 1L);
-        cum.setUpdateTime(null);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
 
         assertNull(service.getDashboard().getDataUpdateTime());
     }
 
-    @Test
-    void updateTimeIgnoresNullValues() {
-        mockBase();
-        java.util.Date t = new java.util.Date(5000L);
-        CumulativeOverviewEntity cum = entity(100L, 99L, 1L);
-        cum.setUpdateTime(t);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        // today is null (default mockBase)
-        // dim cumulative/daily times are null (default mockBase)
-
-        assertNotNull(service.getDashboard().getDataUpdateTime());
-    }
-
-    @Test
-    void updateTimeNotUsingCurrentTime() {
-        mockBase();
-        java.util.Date fixedTime = new java.util.Date(1600000000000L); // 2020-09-13
-        CumulativeOverviewEntity cum = entity(100L, 99L, 1L);
-        cum.setUpdateTime(fixedTime);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-
-        String result = service.getDashboard().getDataUpdateTime();
-        assertNotNull(result);
-        assertTrue(result.startsWith("2020"));
-    }
-
-    @Test
-    void updateTimeNoNpeWhenAllMappersNull() {
-        lenient().when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(null);
-        lenient().when(largeScreenMapper.selectDailyOverview(eq(TC), any(Date.class))).thenReturn(null);
-        lenient().when(largeScreenMapper.selectDailyRange(eq(TC), any(Date.class), any(Date.class))).thenReturn(null);
-        lenient().when(largeScreenMapper.selectWatermarks(TC)).thenReturn(null);
-        lenient().when(largeScreenMapper.selectActiveClientDataSources()).thenReturn(null);
-        lenient().when(largeScreenMapper.selectDimCumulativeByType(anyString(), anyString())).thenReturn(null);
-        lenient().when(largeScreenMapper.selectDimDailyByType(anyString(), anyString(), any(Date.class))).thenReturn(null);
-        lenient().when(largeScreenMapper.selectTop10SourceDatabases(TC)).thenReturn(null);
-        lenient().when(largeScreenMapper.selectTop10TargetDatabases(TC)).thenReturn(null);
-        lenient().when(largeScreenMapper.selectTop10Tables(TC)).thenReturn(null);
-        lenient().when(dataSubscribeMapper.selectList(any())).thenReturn(null);
-        lenient().when(largeScreenMapper.selectMinDimCumulativeUpdateTime(TC)).thenReturn(null);
-        lenient().when(largeScreenMapper.selectMinDimDailyUpdateTime(TC)).thenReturn(null);
-
-        DashboardVO vo = service.getDashboard();
-        assertNotNull(vo);
-        assertNull(vo.getDataUpdateTime());
-    }
-
     // ============================================================
-    // 核心指标（无变化，回归验证）
+    // dataStatus（EMPTY / PARTIAL，READY 保留不返回）
     // ============================================================
 
     @Test
-    void coreMetricsTodayOnlySuccess() {
+    void dataStatusPartialWhenCumulativeHasData() {
         mockBase();
-        CumulativeOverviewEntity cum = entity(500L, 500L, 0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        DailyOverviewEntity today = daily(100L, 100L, 0L);
-        when(largeScreenMapper.selectDailyOverview(eq(TC), any(Date.class))).thenReturn(today);
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1000L, 990L, 10L));
+        assertEquals("PARTIAL", service.getDashboard().getDataStatus());
+    }
+
+    @Test
+    void dataStatusEmptyWhenTotalCountZero() {
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(0L, 0L, 0L));
+        assertEquals("EMPTY", service.getDashboard().getDataStatus());
+    }
+
+    @Test
+    void dataStatusNeverReady() {
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(10000L, 9990L, 10L));
+        assertNotEquals("READY", service.getDashboard().getDataStatus());
+    }
+
+    // ============================================================
+    // 核心指标与成功率
+    // ============================================================
+
+    @Test
+    void coreMetricsFromDailyAndCumulative() {
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(500L, 500L, 0L));
+        when(largeScreenMapper.selectDailyOverview(eq(TC), any(Date.class)))
+                .thenReturn(daily(100L, 80L, 20L));
 
         DashboardVO vo = service.getDashboard();
         assertEquals(100L, vo.getCoreMetrics().getTodaySync());
-        assertEquals(100L, vo.getCoreMetrics().getTodaySuccess());
-        assertEquals(0L, vo.getCoreMetrics().getTodayError());
-        assertEquals(new BigDecimal("100.00"), vo.getCoreMetrics().getTodaySuccessRate());
+        assertEquals(80L, vo.getCoreMetrics().getTodaySuccess());
+        assertEquals(20L, vo.getCoreMetrics().getTodayError());
+        assertEquals(new BigDecimal("80.00"), vo.getCoreMetrics().getTodaySuccessRate());
         assertEquals(500L, vo.getCoreMetrics().getCumulativeSync());
+        assertEquals(80L, vo.getTodayRatio().getSuccessCount());
+        assertEquals(20L, vo.getTodayRatio().getErrorCount());
+        assertEquals(500L, vo.getCumulativeRatio().getSuccessCount());
     }
 
     @Test
-    void coreMetricsTodayOnlyError() {
+    void successRateRoundingToTwoDecimals() {
         mockBase();
-        CumulativeOverviewEntity cum = entity(100L, 50L, 50L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        DailyOverviewEntity today = daily(10L, 0L, 10L);
-        when(largeScreenMapper.selectDailyOverview(eq(TC), any(Date.class))).thenReturn(today);
-
-        DashboardVO vo = service.getDashboard();
-        assertEquals(10L, vo.getCoreMetrics().getTodaySync());
-        assertEquals(0L, vo.getCoreMetrics().getTodaySuccess());
-        assertEquals(10L, vo.getCoreMetrics().getTodayError());
-        assertEquals(BigDecimal.ZERO.setScale(2), vo.getCoreMetrics().getTodaySuccessRate());
-    }
-
-    @Test
-    void coreMetricsTodayTotalZero() {
-        mockBase();
-        CumulativeOverviewEntity cum = entity(100L, 100L, 0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        DailyOverviewEntity today = daily(0L, 0L, 0L);
-        when(largeScreenMapper.selectDailyOverview(eq(TC), any(Date.class))).thenReturn(today);
-
-        assertEquals(BigDecimal.ZERO.setScale(2),
-                service.getDashboard().getCoreMetrics().getTodaySuccessRate());
-    }
-
-    @Test
-    void coreMetricsAllNull() {
-        mockBase();
-        DashboardVO vo = service.getDashboard();
-        assertEquals(0L, vo.getCoreMetrics().getTodaySync());
-        assertEquals(0L, vo.getCoreMetrics().getCumulativeSync());
-        assertEquals(BigDecimal.ZERO.setScale(2), vo.getCoreMetrics().getTodaySuccessRate());
-    }
-
-    @Test
-    void successRateRounding() {
-        mockBase();
-        CumulativeOverviewEntity cum = entity(997L, 997L, 0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        DailyOverviewEntity today = daily(199L, 197L, 2L);
-        when(largeScreenMapper.selectDailyOverview(eq(TC), any(Date.class))).thenReturn(today);
-
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(997L, 997L, 0L));
+        when(largeScreenMapper.selectDailyOverview(eq(TC), any(Date.class)))
+                .thenReturn(daily(199L, 197L, 2L));
         assertEquals(new BigDecimal("98.99"),
                 service.getDashboard().getCoreMetrics().getTodaySuccessRate());
     }
 
     // ============================================================
-    // 7 天趋势（无变化，回归验证）
+    // 今日源库全量列表（配置清单 + 当日计数，缺行补 0）
     // ============================================================
 
     @Test
-    void sevenDayTrendAlwaysReturns7Points() {
+    void todaySourceDatabasesBuiltFromConfigWithZeroFillAndRanking() {
         mockBase();
-        CumulativeOverviewEntity cum = entity(1L, 1L, 0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(900L, 880L, 20L));
+        when(largeScreenMapper.selectActiveClientDataSources())
+                .thenReturn(Collections.singletonList(client("C1", "S1,S2,S3")));
+        when(dataSourceMapper.selectBatchIds(anyCollection())).thenReturn(Arrays.asList(
+                source("S1", "Org-A"),
+                source("S2", "Org-B"),
+                source("S3", "Org-C")));
+        when(largeScreenMapper.selectDimDailyByType(eq(TC), eq("SOURCE_DATA_SOURCE"), any(Date.class)))
+                .thenReturn(Arrays.asList(
+                        dimRow("S1", 50L, 5L),
+                        dimRow("S2", 50L, 0L)));
 
-        assertEquals(7, service.getDashboard().getSevenDayTrend().size());
+        DashboardVO vo = service.getDashboard();
+        List<TopItemVO> list = vo.getTodaySourceDatabases();
+        assertEquals(3, list.size());
+        // 总量降序，同量按 ID 升序：S1=55, S2=50, S3=0
+        assertEquals("S1", list.get(0).getKey());
+        assertEquals(1, list.get(0).getRank().intValue());
+        assertEquals("Org-A", list.get(0).getName());
+        assertEquals(55L, list.get(0).getTotalCount());
+        assertEquals("S2", list.get(1).getKey());
+        assertEquals(50L, list.get(1).getTotalCount());
+        // S3 无统计行补齐 0
+        assertEquals("S3", list.get(2).getKey());
+        assertEquals(0L, list.get(2).getSuccessCount());
+        assertEquals(0L, list.get(2).getErrorCount());
+        assertEquals(0L, list.get(2).getTotalCount());
+        // 附带：覆盖规模与目标数量口径（S1/S2/S3 三家源机构）
+        assertEquals(3, vo.getCoverageStats().getInstitutionCount().intValue());
+        assertEquals(0, vo.getCoverageStats().getTargetDbCount().intValue());
+    }
+
+    @Test
+    void todaySourceNameFallsBackToIdWhenOrgMissing() {
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1L, 1L, 0L));
+        when(largeScreenMapper.selectActiveClientDataSources())
+                .thenReturn(Collections.singletonList(client("C1", "S1")));
+        DataSource ds = source("S1", null);
+        when(dataSourceMapper.selectBatchIds(anyCollection()))
+                .thenReturn(Collections.singletonList(ds));
+
+        List<TopItemVO> list = service.getDashboard().getTodaySourceDatabases();
+        assertEquals(1, list.size());
+        assertEquals("S1", list.get(0).getName());
+    }
+
+    @Test
+    void todayErrorInstitutionCountCountsRowsWithError() {
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(900L, 880L, 20L));
+        when(largeScreenMapper.selectActiveClientDataSources())
+                .thenReturn(Collections.singletonList(client("C1", "S1,S2,S3")));
+        when(dataSourceMapper.selectBatchIds(anyCollection())).thenReturn(Arrays.asList(
+                source("S1", "Org-A"),
+                source("S2", "Org-B"),
+                source("S3", "Org-C")));
+        when(largeScreenMapper.selectDimDailyByType(eq(TC), eq("SOURCE_DATA_SOURCE"), any(Date.class)))
+                .thenReturn(Arrays.asList(
+                        dimRow("S1", 10L, 2L),
+                        dimRow("S2", 5L, 0L),
+                        dimRow("S3", 1L, 1L)));
+
+        // S1 与 S3 出错 → 2 家
+        assertEquals(2, service.getDashboard().getTodayErrorInstitutionCount().intValue());
+    }
+
+    @Test
+    void configRemovedSourceStillCountsGlobally() {
+        // 已移出配置的源库日志仍计入全局今日总量，但不进入配置列表
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(500L, 490L, 10L));
+        when(largeScreenMapper.selectDailyOverview(eq(TC), any(Date.class)))
+                .thenReturn(daily(30L, 28L, 2L));
+        when(largeScreenMapper.selectActiveClientDataSources())
+                .thenReturn(Collections.singletonList(client("C1", "S1")));
+        when(dataSourceMapper.selectBatchIds(anyCollection()))
+                .thenReturn(Collections.singletonList(source("S1", "Org-A")));
+        when(largeScreenMapper.selectDimDailyByType(eq(TC), eq("SOURCE_DATA_SOURCE"), any(Date.class)))
+                .thenReturn(Arrays.asList(
+                        dimRow("S1", 20L, 0L),
+                        dimRow("S-REMOVED", 8L, 2L)));
+
+        DashboardVO vo = service.getDashboard();
+        assertEquals(30L, vo.getCoreMetrics().getTodaySync());
+        assertEquals(1, vo.getTodaySourceDatabases().size());
+        assertEquals("S1", vo.getTodaySourceDatabases().get(0).getKey());
+    }
+
+    // ============================================================
+    // 今日目标库全量列表（独立读取 target，含停用/未订阅/零流量）
+    // ============================================================
+
+    @Test
+    void todayTargetDatabasesIndependentEvenWithoutActiveProbes() {
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(0L, 0L, 0L));
+        // 无启用探针
+        when(largeScreenMapper.selectActiveClientDataSources()).thenReturn(Collections.emptyList());
+        List<Map<String, Object>> targets = new ArrayList<>();
+        targets.add(targetRow("T1", "Target-1"));
+        targets.add(targetRow("T2", "Target-2"));
+        targets.add(targetRow("T3", "Target-3"));
+        targets.add(targetRow("T4", "Target-4"));
+        targets.add(targetRow("T5", "Target-5"));
+        when(largeScreenMapper.selectTargetDataSources()).thenReturn(targets);
+        when(largeScreenMapper.selectDimDailyByType(eq(TC), eq("TARGET_DB"), any(Date.class)))
+                .thenReturn(Arrays.asList(dimRow("T1", 9L, 1L)));
+
+        DashboardVO vo = service.getDashboard();
+        assertEquals(5, vo.getTodayTargetDatabases().size());
+        assertEquals(5, vo.getCoverageStats().getTargetDbCount().intValue());
+        assertEquals(0, vo.getCoverageStats().getInstitutionCount().intValue());
+        assertTrue(vo.getTodaySourceDatabases().isEmpty());
+        // 有统计行的 T1 计入，其余补 0
+        TopItemVO t1 = findByKey(vo.getTodayTargetDatabases(), "T1");
+        assertEquals(10L, t1.getTotalCount());
+        TopItemVO t2 = findByKey(vo.getTodayTargetDatabases(), "T2");
+        assertEquals(0L, t2.getSuccessCount());
+        assertEquals(0L, t2.getErrorCount());
+        assertEquals(0L, t2.getTotalCount());
+        assertEquals("Target-1", t1.getName());
+    }
+
+    @Test
+    void todayTargetNameFallsBackToId() {
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1L, 1L, 0L));
+        when(largeScreenMapper.selectTargetDataSources())
+                .thenReturn(Collections.singletonList(targetRow("T1", null)));
+
+        assertEquals("T1", service.getDashboard().getTodayTargetDatabases().get(0).getName());
+    }
+
+    // ============================================================
+    // 累计 Top 10：保留源库/目标库累计排名
+    // ============================================================
+
+    @Test
+    void cumulativeTopKeepsSourceAndTargetOnly() {
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1000L, 990L, 10L));
+        when(largeScreenMapper.selectTop10SourceDatabases(TC))
+                .thenReturn(Collections.singletonList(dimRow("S1", 500L, 5L)));
+        when(largeScreenMapper.selectTop10TargetDatabases(TC))
+                .thenReturn(Collections.singletonList(dimRow("T1", 300L, 3L)));
+        when(dataSourceMapper.selectBatchIds(anyCollection())).thenReturn(Arrays.asList(
+                sourceWithName("S1", "src-db"),
+                sourceWithName("T1", "tgt-db")));
+
+        Top10VO top = service.getDashboard().getTop();
+        assertEquals(1, top.getSourceDatabases().size());
+        assertEquals("src-db", top.getSourceDatabases().get(0).getName());
+        assertEquals(505L, top.getSourceDatabases().get(0).getTotalCount());
+        assertEquals(1, top.getTargetDatabases().size());
+        assertEquals("tgt-db", top.getTargetDatabases().get(0).getName());
+    }
+
+    // ============================================================
+    // 7 日趋势
+    // ============================================================
+
+    @Test
+    void sevenDayTrendSevenPointsAscendingEndingToday() {
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1L, 1L, 0L));
+
+        List<DailyTrendVO> trend = service.getDashboard().getSevenDayTrend();
+        assertEquals(7, trend.size());
+        for (int i = 1; i < 7; i++) {
+            assertTrue(trend.get(i).getDate().compareTo(trend.get(i - 1).getDate()) > 0);
+        }
+        assertEquals(LocalDate.now(ZONE).toString(), trend.get(6).getDate());
     }
 
     @Test
     void sevenDayTrendMissingDaysFillZero() {
         mockBase();
-        CumulativeOverviewEntity cum = entity(100L, 99L, 1L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(100L, 99L, 1L));
         LocalDate today = LocalDate.now(ZONE);
-        DailyOverviewEntity day3 = dailyForDate(Date.valueOf(today.minusDays(3)), 50L, 49L, 1L);
         when(largeScreenMapper.selectDailyRange(eq(TC), any(Date.class), any(Date.class)))
-                .thenReturn(Collections.singletonList(day3));
+                .thenReturn(Collections.singletonList(
+                        dailyForDate(Date.valueOf(today.minusDays(3)), 50L, 50L, 0L)));
 
-        DashboardVO vo = service.getDashboard();
-        assertEquals(7, vo.getSevenDayTrend().size());
-        long nonZero = vo.getSevenDayTrend().stream().filter(d -> d.getCount() > 0).count();
+        long nonZero = service.getDashboard().getSevenDayTrend().stream()
+                .filter(d -> d.getCount() > 0).count();
         assertEquals(1, nonZero);
     }
 
-    @Test
-    void sevenDayTrendAscendingOrder() {
-        mockBase();
-        CumulativeOverviewEntity cum = entity(700L, 690L, 10L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
+    // ============================================================
+    // 今日分时趋势
+    // ============================================================
 
-        List<DailyTrendVO> trend = service.getDashboard().getSevenDayTrend();
-        for (int i = 1; i < 7; i++) {
-            assertTrue(trend.get(i).getDate().compareTo(trend.get(i - 1).getDate()) > 0);
+    @Test
+    void hourlyTrendHas24PointsWithSingleCurrentAndFutureNull() {
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1L, 1L, 0L));
+
+        List<HourlyTrendVO> trend = service.getDashboard().getTodayHourlyTrend();
+        assertEquals(24, trend.size());
+        int currentCount = 0;
+        int currentIdx = -1;
+        for (int i = 0; i < 24; i++) {
+            assertEquals(i, trend.get(i).getHour().intValue());
+            if (Boolean.TRUE.equals(trend.get(i).getCurrent())) {
+                currentCount++;
+                currentIdx = i;
+            }
+        }
+        assertEquals(1, currentCount);
+        for (int i = 0; i < 24; i++) {
+            if (i <= currentIdx) {
+                assertNotNull(trend.get(i).getCount(), "过去/当前小时应补 0，不返回 null");
+                assertEquals(0L, trend.get(i).getCount());
+            } else {
+                assertNull(trend.get(i).getCount(), "未来小时应为 null");
+                assertFalse(trend.get(i).getCurrent());
+            }
         }
     }
 
     @Test
-    void sevenDayTrendLastDayIsTodayInShanghai() {
+    void hourlyTrendMapsCountsByHour() {
         mockBase();
-        CumulativeOverviewEntity cum = entity(1L, 1L, 0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1L, 1L, 0L));
+        Map<String, Object> hourZero = new HashMap<>();
+        hourZero.put("STAT_HOUR_TEXT", "00");
+        hourZero.put("TOTAL_COUNT", 5L);
+        when(largeScreenMapper.selectHourlyOverviewRange(eq(TC),
+                any(java.util.Date.class), any(java.util.Date.class)))
+                .thenReturn(Collections.singletonList(hourZero));
 
-        LocalDate today = LocalDate.now(ZONE);
-        List<DailyTrendVO> trend = service.getDashboard().getSevenDayTrend();
-        assertEquals(today.toString(), trend.get(6).getDate());
+        List<HourlyTrendVO> trend = service.getDashboard().getTodayHourlyTrend();
+        // hour 0 一定不晚于当前小时，应映射为 5
+        assertEquals(5L, trend.get(0).getCount());
     }
 
     // ============================================================
-    // 三类 Top 10（无变化，回归验证）
+    // 快照调用与异常传播
     // ============================================================
 
     @Test
-    void top10AllEmptyWhenNoData() {
+    void snapshotInvokedExactlyOncePerRequest() {
+        AtomicInteger calls = new AtomicInteger();
+        DashboardReadOnlySnapshot counting = new DashboardReadOnlySnapshot() {
+            @Override
+            public <T> T execute(java.util.function.Supplier<T> work) {
+                calls.incrementAndGet();
+                return work.get();
+            }
+        };
+        LargeScreenService countingService = new LargeScreenServiceImpl(largeScreenMapper,
+                dataSubscribeMapper, dataSourceMapper, counting);
         mockBase();
-        CumulativeOverviewEntity cum = entity(1L, 1L, 0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
 
-        DashboardVO vo = service.getDashboard();
-        assertNotNull(vo.getTop());
-        assertTrue(vo.getTop().getSourceDatabases().isEmpty());
-        assertTrue(vo.getTop().getTargetDatabases().isEmpty());
-        assertTrue(vo.getTop().getTables().isEmpty());
+        countingService.getDashboard();
+        assertEquals(1, calls.get());
     }
 
     @Test
-    void top10SourceDatabasesRankAndTotalFormula() {
-        mockBase();
-        CumulativeOverviewEntity cum = entity(1000L, 990L, 10L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
+    void queryExceptionPropagates() {
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenThrow(new RuntimeException("db down"));
 
-        List<Map<String, Object>> rows = new ArrayList<>();
-        rows.add(dimRow("DS001", 500L, 5L));
-        rows.add(dimRow("DS002", 300L, 3L));
-        when(largeScreenMapper.selectTop10SourceDatabases(TC)).thenReturn(rows);
-
-        DataSource ds1 = ds("DS001", "OrgA", "db-one");
-        DataSource ds2 = ds("DS002", "OrgB", "db-two");
-        when(dataSourceMapper.selectBatchIds(anyCollection()))
-                .thenReturn(Arrays.asList(ds1, ds2));
-
-        DashboardVO vo = service.getDashboard();
-        assertEquals(2, vo.getTop().getSourceDatabases().size());
-        assertEquals(1, vo.getTop().getSourceDatabases().get(0).getRank().intValue());
-        assertEquals("db-one", vo.getTop().getSourceDatabases().get(0).getName());
-        assertEquals("DS001", vo.getTop().getSourceDatabases().get(0).getKey());
-        assertEquals(505L, vo.getTop().getSourceDatabases().get(0).getTotalCount());
-        assertEquals(500L, vo.getTop().getSourceDatabases().get(0).getSuccessCount());
-        assertEquals(5L, vo.getTop().getSourceDatabases().get(0).getErrorCount());
-    }
-
-    @Test
-    void top10TablesUsesDimValueAsName() {
-        mockBase();
-        CumulativeOverviewEntity cum = entity(100L, 99L, 1L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-
-        List<Map<String, Object>> tableRows = new ArrayList<>();
-        tableRows.add(dimRow("DS001.HIS.PATIENT", 100L, 1L));
-        when(largeScreenMapper.selectTop10Tables(TC)).thenReturn(tableRows);
-
-        DashboardVO vo = service.getDashboard();
-        assertEquals("DS001.HIS.PATIENT", vo.getTop().getTables().get(0).getName());
-    }
-
-    @Test
-    void top10NameFallbackToId() {
-        mockBase();
-        CumulativeOverviewEntity cum = entity(100L, 99L, 1L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-
-        List<Map<String, Object>> rows = new ArrayList<>();
-        rows.add(dimRow("UNKNOWN", 100L, 1L));
-        when(largeScreenMapper.selectTop10SourceDatabases(TC)).thenReturn(rows);
-        when(dataSourceMapper.selectBatchIds(anyCollection())).thenReturn(Collections.emptyList());
-
-        assertEquals("UNKNOWN",
-                service.getDashboard().getTop().getSourceDatabases().get(0).getName());
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> service.getDashboard());
+        assertEquals("db down", ex.getMessage());
     }
 
     // ============================================================
-    // 覆盖规模 — 第二次补正：机构数按稳定 DATA_SOURCE_ID 去重
+    // 覆盖规模口径（源库按 ID 去重，订阅表在源库范围内去重）
     // ============================================================
 
     @Test
-    void coverageAllZeroWhenNoActiveClients() {
+    void coverageCountsDedupByDataSourceId() {
         mockBase();
-        CumulativeOverviewEntity cum = entity(1L, 1L, 0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-
-        DashboardVO vo = service.getDashboard();
-        assertEquals(0, vo.getCoverageStats().getInstitutionCount().intValue());
-        assertEquals(0, vo.getCoverageStats().getClientCount().intValue());
-        assertEquals(0, vo.getCoverageStats().getSourceDbCount().intValue());
-    }
-
-    @Test
-    void coverageFiltersNonSourceCategory() {
-        mockBase();
-        CumulativeOverviewEntity cum = entity(1L, 1L, 0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        Map<String, Object> client = new HashMap<>();
-        client.put("CLIENT_ID", "C1");
-        client.put("DATA_SOURCE_ID", "DS001,DS002");
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1L, 1L, 0L));
         when(largeScreenMapper.selectActiveClientDataSources())
-                .thenReturn(Collections.singletonList(client));
-        DataSource ds1 = new DataSource();
-        ds1.setDataSourceId("DS001");
-        ds1.setDataSourceCategory("source");
-        ds1.setDataSourceOrg("OrgA");
-        DataSource ds2 = new DataSource();
-        ds2.setDataSourceId("DS002");
-        ds2.setDataSourceCategory("target");
-        ds2.setDataSourceOrg("OrgB");
-        when(dataSourceMapper.selectBatchIds(anyCollection()))
-                .thenReturn(Arrays.asList(ds1, ds2));
+                .thenReturn(Arrays.asList(client("C1", "S1,S2"), client("C2", "S1")));
+        when(dataSourceMapper.selectBatchIds(anyCollection())).thenReturn(Arrays.asList(
+                source("S1", "Org-A"),
+                source("S2", "Org-A")));
+        when(dataSubscribeMapper.selectList(any())).thenReturn(Arrays.asList(
+                sub("S1", "table_a"),
+                sub("S1", "table_a"),
+                sub("S2", "table_b")));
 
         DashboardVO vo = service.getDashboard();
-        // 只有 DS001 是 source，机构数和业务库数均为 1
-        assertEquals(1, vo.getCoverageStats().getInstitutionCount().intValue());
-        assertEquals(1, vo.getCoverageStats().getClientCount().intValue());
-        assertEquals(1, vo.getCoverageStats().getSourceDbCount().intValue());
-    }
-
-    @Test
-    void coverageInstitutionCountByDataSourceIdNotOrg() {
-        // 两个 source 数据源同属一个 ORG → 机构数仍为 2（按稳定 ID 计数，不按 ORG 去重）
-        mockBase();
-        CumulativeOverviewEntity cum = entity(1L, 1L, 0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        Map<String, Object> client = new HashMap<>();
-        client.put("CLIENT_ID", "C1");
-        client.put("DATA_SOURCE_ID", "DS001,DS002");
-        when(largeScreenMapper.selectActiveClientDataSources())
-                .thenReturn(Collections.singletonList(client));
-        DataSource ds1 = new DataSource();
-        ds1.setDataSourceId("DS001");
-        ds1.setDataSourceCategory("source");
-        ds1.setDataSourceOrg("SameOrg");
-        DataSource ds2 = new DataSource();
-        ds2.setDataSourceId("DS002");
-        ds2.setDataSourceCategory("source");
-        ds2.setDataSourceOrg("SameOrg");
-        when(dataSourceMapper.selectBatchIds(anyCollection()))
-                .thenReturn(Arrays.asList(ds1, ds2));
-
-        DashboardVO vo = service.getDashboard();
-        // 不按 ORG 去重：两个不同的 source 数据源 → 机构数=2
-        assertEquals(2, vo.getCoverageStats().getInstitutionCount().intValue());
-        assertEquals(2, vo.getCoverageStats().getSourceDbCount().intValue());
-    }
-
-    @Test
-    void coverageDedupByStableIdWhenDuplicateClientRef() {
-        // 同一稳定 DATA_SOURCE_ID 被重复关联时不重复计数
-        mockBase();
-        CumulativeOverviewEntity cum = entity(1L, 1L, 0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        // 两个客户端引用同一个 DATA_SOURCE_ID
-        Map<String, Object> c1 = new HashMap<>();
-        c1.put("CLIENT_ID", "C1");
-        c1.put("DATA_SOURCE_ID", "DS001");
-        Map<String, Object> c2 = new HashMap<>();
-        c2.put("CLIENT_ID", "C2");
-        c2.put("DATA_SOURCE_ID", "DS001");
-        when(largeScreenMapper.selectActiveClientDataSources())
-                .thenReturn(Arrays.asList(c1, c2));
-        DataSource ds1 = new DataSource();
-        ds1.setDataSourceId("DS001");
-        ds1.setDataSourceCategory("source");
-        ds1.setDataSourceOrg("OrgA");
-        when(dataSourceMapper.selectBatchIds(anyCollection()))
-                .thenReturn(Collections.singletonList(ds1));
-
-        DashboardVO vo = service.getDashboard();
-        assertEquals(1, vo.getCoverageStats().getInstitutionCount().intValue());
         assertEquals(2, vo.getCoverageStats().getClientCount().intValue());
-    }
-
-    @Test
-    void coverageSameNameDifferentIdsStillCountedAsTwo() {
-        // 两个 source 数据源名称相同但 ID 不同，业务库数仍按两条稳定 ID 计数
-        mockBase();
-        CumulativeOverviewEntity cum = entity(1L, 1L, 0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        Map<String, Object> client = new HashMap<>();
-        client.put("CLIENT_ID", "C1");
-        client.put("DATA_SOURCE_ID", "DS001,DS002");
-        when(largeScreenMapper.selectActiveClientDataSources())
-                .thenReturn(Collections.singletonList(client));
-        DataSource ds1 = new DataSource();
-        ds1.setDataSourceId("DS001");
-        ds1.setDataSourceCategory("source");
-        ds1.setDataSourceName("same-name");
-        DataSource ds2 = new DataSource();
-        ds2.setDataSourceId("DS002");
-        ds2.setDataSourceCategory("source");
-        ds2.setDataSourceName("same-name");
-        when(dataSourceMapper.selectBatchIds(anyCollection()))
-                .thenReturn(Arrays.asList(ds1, ds2));
-
-        DashboardVO vo = service.getDashboard();
-        assertEquals(2, vo.getCoverageStats().getSourceDbCount().intValue());
         assertEquals(2, vo.getCoverageStats().getInstitutionCount().intValue());
-    }
-
-    @Test
-    void coverageNoSourceReturnsZero() {
-        // 没有有效 source 数据源时返回 0
-        mockBase();
-        CumulativeOverviewEntity cum = entity(1L, 1L, 0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        Map<String, Object> client = new HashMap<>();
-        client.put("CLIENT_ID", "C1");
-        client.put("DATA_SOURCE_ID", "DS999");
-        when(largeScreenMapper.selectActiveClientDataSources())
-                .thenReturn(Collections.singletonList(client));
-        DataSource ds1 = new DataSource();
-        ds1.setDataSourceId("DS999");
-        ds1.setDataSourceCategory("target");
-        when(dataSourceMapper.selectBatchIds(anyCollection()))
-                .thenReturn(Collections.singletonList(ds1));
-
-        DashboardVO vo = service.getDashboard();
-        assertEquals(0, vo.getCoverageStats().getInstitutionCount().intValue());
-        assertEquals(0, vo.getCoverageStats().getSourceDbCount().intValue());
-    }
-
-    @Test
-    void coverageOnlyActiveClients() {
-        // 只统计启用客户端（FG_ACTIVE = '1'）；mapper 层已过滤，这里验证 service 逻辑
-        mockBase();
-        CumulativeOverviewEntity cum = entity(1L, 1L, 0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        // selectActiveClientDataSources 返回空 → 覆盖规模为 0
-        assertEquals(0, service.getDashboard().getCoverageStats().getClientCount().intValue());
-    }
-
-    @Test
-    void subscribeTableCountDedup() {
-        mockBase();
-        CumulativeOverviewEntity cum = entity(1L, 1L, 0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        Map<String, Object> client = new HashMap<>();
-        client.put("CLIENT_ID", "C1");
-        client.put("DATA_SOURCE_ID", "DS001");
-        when(largeScreenMapper.selectActiveClientDataSources())
-                .thenReturn(Collections.singletonList(client));
-        DataSource ds1 = new DataSource();
-        ds1.setDataSourceId("DS001");
-        ds1.setDataSourceCategory("source");
-        ds1.setDataSourceOrg("OrgA");
-        when(dataSourceMapper.selectBatchIds(anyCollection()))
-                .thenReturn(Collections.singletonList(ds1));
-        // 两个订阅引用同一 (source, table) → 去重为 1
-        DataSubscribeEntity s1 = sub("DS001", "table_a");
-        DataSubscribeEntity s2 = sub("DS001", "table_a");
-        when(dataSubscribeMapper.selectList(any())).thenReturn(Arrays.asList(s1, s2));
-
-        assertEquals(1,
-                service.getDashboard().getCoverageStats().getSubscribeTableCount().intValue());
-    }
-
-    @Test
-    void coverageMapperNullReturnsZero() {
-        mockBase();
-        CumulativeOverviewEntity cum = entity(1L, 1L, 0L);
-        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(cum);
-        when(largeScreenMapper.selectActiveClientDataSources()).thenReturn(null);
-
-        DashboardVO vo = service.getDashboard();
-        assertEquals(0, vo.getCoverageStats().getInstitutionCount().intValue());
-    }
-
-    // ============================================================
-    // 空值安全
-    // ============================================================
-
-    @Test
-    void allMapperReturnsNull_noNpe() {
-        lenient().when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(null);
-        lenient().when(largeScreenMapper.selectDailyOverview(eq(TC), any(Date.class))).thenReturn(null);
-        lenient().when(largeScreenMapper.selectDailyRange(eq(TC), any(Date.class), any(Date.class))).thenReturn(null);
-        lenient().when(largeScreenMapper.selectWatermarks(TC)).thenReturn(null);
-        lenient().when(largeScreenMapper.selectActiveClientDataSources()).thenReturn(null);
-        lenient().when(largeScreenMapper.selectDimCumulativeByType(anyString(), anyString())).thenReturn(null);
-        lenient().when(largeScreenMapper.selectDimDailyByType(anyString(), anyString(), any(Date.class))).thenReturn(null);
-        lenient().when(largeScreenMapper.selectTop10SourceDatabases(TC)).thenReturn(null);
-        lenient().when(largeScreenMapper.selectTop10TargetDatabases(TC)).thenReturn(null);
-        lenient().when(largeScreenMapper.selectTop10Tables(TC)).thenReturn(null);
-        lenient().when(dataSubscribeMapper.selectList(any())).thenReturn(null);
-        lenient().when(largeScreenMapper.selectMinDimCumulativeUpdateTime(TC)).thenReturn(null);
-        lenient().when(largeScreenMapper.selectMinDimDailyUpdateTime(TC)).thenReturn(null);
-
-        DashboardVO vo = service.getDashboard();
-        assertNotNull(vo);
-        assertEquals("EMPTY", vo.getDataStatus());
-        assertNull(vo.getDataUpdateTime());
-        assertNotNull(vo.getSevenDayTrend());
-        assertNotNull(vo.getTop());
-        assertNotNull(vo.getOrgDetails());
-        assertNotNull(vo.getDataFlows());
-        assertNotNull(vo.getTop().getSourceDatabases());
+        assertEquals(2, vo.getCoverageStats().getSourceDbCount().intValue());
+        assertEquals(2, vo.getCoverageStats().getSubscribeTableCount().intValue());
     }
 
     // ============================================================
@@ -693,7 +524,6 @@ class LargeScreenServiceTest {
         e.setTotalCount(total);
         e.setSuccessCount(success);
         e.setErrorCount(error);
-        e.setUpdateTime(new java.util.Date());
         return e;
     }
 
@@ -715,13 +545,6 @@ class LargeScreenServiceTest {
         return e;
     }
 
-    private StatsWatermarkEntity wm(String logType, long processed) {
-        StatsWatermarkEntity w = new StatsWatermarkEntity();
-        w.setLogType(logType);
-        w.setTotalProcessed(processed);
-        return w;
-    }
-
     private Map<String, Object> dimRow(String dv, long success, long error) {
         Map<String, Object> row = new HashMap<>();
         row.put("DIM_VALUE", dv);
@@ -731,10 +554,31 @@ class LargeScreenServiceTest {
         return row;
     }
 
-    private DataSource ds(String id, String org, String name) {
+    private Map<String, Object> client(String clientId, String dataSourceIds) {
+        Map<String, Object> c = new HashMap<>();
+        c.put("CLIENT_ID", clientId);
+        c.put("DATA_SOURCE_ID", dataSourceIds);
+        return c;
+    }
+
+    private Map<String, Object> targetRow(String id, String name) {
+        Map<String, Object> t = new HashMap<>();
+        t.put("DATA_SOURCE_ID", id);
+        t.put("DATA_SOURCE_NAME", name);
+        return t;
+    }
+
+    private DataSource source(String id, String org) {
         DataSource d = new DataSource();
         d.setDataSourceId(id);
+        d.setDataSourceCategory("source");
         d.setDataSourceOrg(org);
+        return d;
+    }
+
+    private DataSource sourceWithName(String id, String name) {
+        DataSource d = new DataSource();
+        d.setDataSourceId(id);
         d.setDataSourceName(name);
         return d;
     }
@@ -745,5 +589,10 @@ class LargeScreenServiceTest {
         s.setDataFromSourceId(fromIds);
         s.setDataSourceTable(tableClob);
         return s;
+    }
+
+    private TopItemVO findByKey(List<TopItemVO> items, String key) {
+        return items.stream().filter(i -> key.equals(i.getKey())).findFirst()
+                .orElseThrow(() -> new AssertionError("missing key " + key));
     }
 }

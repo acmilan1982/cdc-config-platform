@@ -127,8 +127,7 @@ class LargeScreenMapperSqlCheckTest {
     void top10MethodsUseFetchFirst() throws Exception {
         Method[] top10Methods = {
                 LargeScreenMapper.class.getDeclaredMethod("selectTop10SourceDatabases", String.class),
-                LargeScreenMapper.class.getDeclaredMethod("selectTop10TargetDatabases", String.class),
-                LargeScreenMapper.class.getDeclaredMethod("selectTop10Tables", String.class)
+                LargeScreenMapper.class.getDeclaredMethod("selectTop10TargetDatabases", String.class)
         };
         for (Method method : top10Methods) {
             org.apache.ibatis.annotations.Select select =

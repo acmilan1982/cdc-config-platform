@@ -6,9 +6,9 @@ import com.bsoft.cdcconfig.datasource.mapper.DataSourceMapper;
 import com.bsoft.cdcconfig.largescreen.stats.entity.CumulativeOverviewEntity;
 import com.bsoft.cdcconfig.largescreen.stats.entity.DailyOverviewEntity;
 import com.bsoft.cdcconfig.largescreen.stats.entity.DataSubscribeEntity;
-import com.bsoft.cdcconfig.largescreen.stats.entity.StatsWatermarkEntity;
 import com.bsoft.cdcconfig.largescreen.stats.mapper.DataSubscribeMapper;
 import com.bsoft.cdcconfig.largescreen.stats.mapper.LargeScreenMapper;
+import com.bsoft.cdcconfig.largescreen.stats.service.DashboardReadOnlySnapshot;
 import com.bsoft.cdcconfig.largescreen.stats.service.LargeScreenService;
 import com.bsoft.cdcconfig.largescreen.stats.vo.CoreMetricsVO;
 import com.bsoft.cdcconfig.largescreen.stats.vo.CoverageStatsVO;
@@ -16,6 +16,7 @@ import com.bsoft.cdcconfig.largescreen.stats.vo.DailyTrendVO;
 import com.bsoft.cdcconfig.largescreen.stats.vo.DashboardVO;
 import com.bsoft.cdcconfig.largescreen.stats.vo.DataFlowVO;
 import com.bsoft.cdcconfig.largescreen.stats.vo.DataRatioVO;
+import com.bsoft.cdcconfig.largescreen.stats.vo.HourlyTrendVO;
 import com.bsoft.cdcconfig.largescreen.stats.vo.OrgRankVO;
 import com.bsoft.cdcconfig.largescreen.stats.vo.Top10VO;
 import com.bsoft.cdcconfig.largescreen.stats.vo.TopItemVO;
@@ -24,11 +25,12 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Date;
+import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
@@ -41,74 +43,88 @@ import java.util.Set;
 
 /**
  * 大屏仪表盘查询服务实现。
- * "今日"和"最近7天"均按 Asia/Shanghai 时区计算，日期边界作为绑定参数传给 Mapper。
- * 三类 Top 10 在数据库侧完成排序和截断。
+ *
+ * <p>每个请求只确定一次上海业务时间，全部数据库查询在同一个 Oracle 事务级只读快照内执行，
+ * 避免跨查询读到新旧两批。统计读侧统一使用 {@code LARGE_SCREEN_KAFKA_STATS}，不依赖旧任务或消费进度。
+ * 今日源库 / 目标库清单先按配置组装，再关联当日维度计数；缺失统计行补 0。</p>
  */
 @Service
 public class LargeScreenServiceImpl implements LargeScreenService {
 
-    private static final String TASK_CODE = "LARGE_SCREEN_STATS";
+    private static final String TASK_CODE = "LARGE_SCREEN_KAFKA_STATS";
     private static final ZoneId ZONE_SHANGHAI = ZoneId.of("Asia/Shanghai");
+    private static final String DIM_SOURCE = "SOURCE_DATA_SOURCE";
+    private static final String DIM_TARGET = "TARGET_DB";
+    private static final String TITLE = "镜像数据采集统计";
+    private static final String SUBTITLE = "CDC Data Sync Statistics";
     private static final String[] WEEKDAY_CN = {"", "周日", "周一", "周二", "周三", "周四", "周五", "周六"};
 
     private final LargeScreenMapper largeScreenMapper;
     private final DataSubscribeMapper dataSubscribeMapper;
     private final DataSourceMapper dataSourceMapper;
+    private final DashboardReadOnlySnapshot snapshot;
 
     public LargeScreenServiceImpl(LargeScreenMapper largeScreenMapper,
                                   DataSubscribeMapper dataSubscribeMapper,
-                                  DataSourceMapper dataSourceMapper) {
+                                  DataSourceMapper dataSourceMapper,
+                                  DashboardReadOnlySnapshot snapshot) {
         this.largeScreenMapper = largeScreenMapper;
         this.dataSubscribeMapper = dataSubscribeMapper;
         this.dataSourceMapper = dataSourceMapper;
+        this.snapshot = snapshot;
     }
 
     @Override
     public DashboardVO getDashboard() {
-        DashboardVO vo = new DashboardVO();
-        vo.setTitle("CDC 数据同步统计大屏");
-        vo.setSubtitle("CDC Data Sync Statistics");
+        // 每个请求只确定一次上海业务时间
+        LocalDateTime now = LocalDateTime.now(ZONE_SHANGHAI);
+        return snapshot.execute(() -> assemble(now));
+    }
 
-        // 按 Asia/Shanghai 计算今日日期边界
-        LocalDate today = LocalDate.now(ZONE_SHANGHAI);
+    private DashboardVO assemble(LocalDateTime now) {
+        LocalDate today = now.toLocalDate();
         Date todaySqlDate = Date.valueOf(today);
         Date startDate = Date.valueOf(today.minusDays(6));
 
-        // 查询数据库
         CumulativeOverviewEntity cumulative = largeScreenMapper.selectCumulativeOverview(TASK_CODE);
         DailyOverviewEntity todayEntity = largeScreenMapper.selectDailyOverview(TASK_CODE, todaySqlDate);
-        List<DailyOverviewEntity> dailyRange = largeScreenMapper.selectDailyRange(TASK_CODE, startDate, todaySqlDate);
-        List<StatsWatermarkEntity> watermarks = largeScreenMapper.selectWatermarks(TASK_CODE);
+        List<DailyOverviewEntity> dailyRange =
+                largeScreenMapper.selectDailyRange(TASK_CODE, startDate, todaySqlDate);
+        List<Map<String, Object>> hourlyRows = largeScreenMapper.selectHourlyOverviewRange(
+                TASK_CODE,
+                Timestamp.valueOf(today.atStartOfDay()),
+                Timestamp.valueOf(today.plusDays(1).atStartOfDay()));
 
-        // 数据状态
-        vo.setDataStatus(determineDataStatus(cumulative, watermarks));
+        // 先组装配置清单，再关联今日计数
+        SourceScope scope = loadSourceScope();
+        List<Map<String, Object>> targetConfigs = largeScreenMapper.selectTargetDataSources();
+        List<Map<String, Object>> todaySourceRows =
+                largeScreenMapper.selectDimDailyByType(TASK_CODE, DIM_SOURCE, todaySqlDate);
+        List<Map<String, Object>> todayTargetRows =
+                largeScreenMapper.selectDimDailyByType(TASK_CODE, DIM_TARGET, todaySqlDate);
 
-        // 统计更新时间：取本次展示依赖的全部结果表中有效 UPDATE_TIME 的最小值
-        // 各表 UPDATE_TIME 由 TASK 4 同一批次事务内 Oracle SYSDATE 写入，取最小值即最保守的新鲜度
-        vo.setDataUpdateTime(computeDataUpdateTime(cumulative, todayEntity, dailyRange, watermarks));
+        List<TopItemVO> todaySourceDatabases =
+                buildTodaySourceItems(scope.sources, statsMap(todaySourceRows));
+        List<TopItemVO> todayTargetDatabases =
+                buildTodayTargetItems(targetConfigs, statsMap(todayTargetRows));
 
-        // 组装各区块
+        DashboardVO vo = new DashboardVO();
+        vo.setTitle(TITLE);
+        vo.setSubtitle(SUBTITLE);
+        vo.setDataStatus(determineDataStatus(cumulative));
+        vo.setDataUpdateTime(formatDateTime(cumulative != null ? cumulative.getUpdateTime() : null));
         vo.setCoreMetrics(buildCoreMetrics(todayEntity, cumulative));
         vo.setCumulativeRatio(buildCumulativeRatio(cumulative));
         vo.setTodayRatio(buildTodayRatio(todayEntity));
-        vo.setCoverageStats(buildCoverageStats());
+        vo.setCoverageStats(buildCoverageStats(scope, targetConfigs.size()));
         vo.setSevenDayTrend(buildSevenDayTrend(dailyRange, today));
         vo.setTop(buildTop10());
+        vo.setTodaySourceDatabases(todaySourceDatabases);
+        vo.setTodayTargetDatabases(todayTargetDatabases);
+        vo.setTodayErrorInstitutionCount(countErrorInstitutions(todaySourceDatabases));
+        vo.setTodayHourlyTrend(buildHourlyTrend(hourlyRows, now.getHour()));
         vo.setOrgDetails(buildOrgDetails(todaySqlDate));
         vo.setDataFlows(buildDataFlows());
-
-        // 确保集合字段不为 null
-        if (vo.getSevenDayTrend() == null) { vo.setSevenDayTrend(Collections.emptyList()); }
-        if (vo.getOrgDetails() == null) { vo.setOrgDetails(Collections.emptyList()); }
-        if (vo.getDataFlows() == null) { vo.setDataFlows(Collections.emptyList()); }
-        if (vo.getTop() == null) {
-            Top10VO emptyTop = new Top10VO();
-            emptyTop.setSourceDatabases(Collections.<TopItemVO>emptyList());
-            emptyTop.setTargetDatabases(Collections.<TopItemVO>emptyList());
-            emptyTop.setTables(Collections.<TopItemVO>emptyList());
-            vo.setTop(emptyTop);
-        }
-
         return vo;
     }
 
@@ -148,62 +164,50 @@ public class LargeScreenServiceImpl implements LargeScreenService {
         return vo;
     }
 
-    // ---- 覆盖规模（冻结链：启用客户端→source数据源→订阅表） ----
+    // ---- 覆盖规模（冻结链：启用客户端→source 数据源→订阅表） ----
 
-    private CoverageStatsVO buildCoverageStats() {
+    private CoverageStatsVO buildCoverageStats(SourceScope scope, int targetDbCount) {
         CoverageStatsVO vo = new CoverageStatsVO();
-
-        // 步骤1：查询启用客户端及其 DATA_SOURCE_IDS（逗号分隔）
-        List<Map<String, Object>> activeClients = largeScreenMapper.selectActiveClientDataSources();
-        if (activeClients == null || activeClients.isEmpty()) {
-            return zeroCoverage(vo);
-        }
-        vo.setClientCount(activeClients.size());
-
-        // 步骤2：解析所有 DATA_SOURCE_IDS，收集为 Set
-        Set<String> clientSourceIdSet = new HashSet<>();
-        for (Map<String, Object> client : activeClients) {
-            String dsIds = (String) client.get("DATA_SOURCE_ID");
-            addCommaSplitIds(clientSourceIdSet, dsIds);
-        }
-        if (clientSourceIdSet.isEmpty()) {
-            return zeroCoverage(vo);
-        }
-
-        // 步骤3：查询 CDC_DATA_SOURCE，过滤 LOWER(CATEGORY) = 'source'
-        List<DataSource> allDsList = dataSourceMapper.selectBatchIds(clientSourceIdSet);
-        List<DataSource> sourceDsList = new ArrayList<>();
-        for (DataSource ds : allDsList) {
-            if (ds.getDataSourceCategory() != null
-                    && "source".equalsIgnoreCase(ds.getDataSourceCategory())) {
-                sourceDsList.add(ds);
-            }
-        }
-        // 接入机构数：按稳定 DATA_SOURCE_ID 去重计数（每个有效 source 数据源计为一条接入机构记录）
-        // 不得按 DATA_SOURCE_ORG 或机构名称额外去重
-        vo.setInstitutionCount(sourceDsList.size());
-        vo.setSourceDbCount(sourceDsList.size());
-
-        // 步骤4：订阅表去重（在启用 source 数据源范围内）
-        Set<String> sourceIdSet = new HashSet<>();
-        for (DataSource ds : sourceDsList) {
-            sourceIdSet.add(ds.getDataSourceId());
-        }
-        vo.setSubscribeTableCount(countDistinctSubscribeTables(sourceIdSet));
-
-        // targetDbCount 从维度统计去重（TARGET_DB）
-        vo.setTargetDbCount(countDistinctTargetDbs());
-
+        vo.setClientCount(scope.clientCount);
+        vo.setInstitutionCount(scope.sources.size());
+        vo.setSourceDbCount(scope.sources.size());
+        vo.setSubscribeTableCount(countDistinctSubscribeTables(scope.sourceIds));
+        vo.setTargetDbCount(targetDbCount);
         return vo;
     }
 
-    private CoverageStatsVO zeroCoverage(CoverageStatsVO vo) {
-        vo.setInstitutionCount(0);
-        vo.setClientCount(0);
-        vo.setSourceDbCount(0);
-        vo.setTargetDbCount(0);
-        vo.setSubscribeTableCount(0);
-        return vo;
+    private SourceScope loadSourceScope() {
+        SourceScope scope = new SourceScope();
+
+        List<Map<String, Object>> activeClients = largeScreenMapper.selectActiveClientDataSources();
+        if (activeClients == null || activeClients.isEmpty()) {
+            return scope;
+        }
+        scope.clientCount = activeClients.size();
+
+        Set<String> clientSourceIds = new HashSet<>();
+        for (Map<String, Object> client : activeClients) {
+            addCommaSplitIds(clientSourceIds, (String) client.get("DATA_SOURCE_ID"));
+        }
+        if (clientSourceIds.isEmpty()) {
+            return scope;
+        }
+
+        List<DataSource> dsList = dataSourceMapper.selectBatchIds(clientSourceIds);
+        if (dsList == null || dsList.isEmpty()) {
+            return scope;
+        }
+        // 源库按 DATA_SOURCE_ID 去重，只保留 source 类
+        Map<String, DataSource> sourceById = new LinkedHashMap<>();
+        for (DataSource ds : dsList) {
+            if (ds.getDataSourceCategory() != null
+                    && "source".equalsIgnoreCase(ds.getDataSourceCategory())) {
+                sourceById.put(ds.getDataSourceId(), ds);
+            }
+        }
+        scope.sources = new ArrayList<>(sourceById.values());
+        scope.sourceIds = sourceById.keySet();
+        return scope;
     }
 
     /**
@@ -211,10 +215,13 @@ public class LargeScreenServiceImpl implements LargeScreenService {
      * 去重键：source数据源ID + 表名（newline-separated CLOB 中的每一行）。
      */
     private int countDistinctSubscribeTables(Set<String> activeSourceIds) {
+        if (activeSourceIds == null || activeSourceIds.isEmpty()) {
+            return 0;
+        }
         List<DataSubscribeEntity> subscriptions = dataSubscribeMapper.selectList(
                 new LambdaQueryWrapper<DataSubscribeEntity>()
                         .eq(DataSubscribeEntity::getFgActive, "1"));
-        if (subscriptions.isEmpty()) {
+        if (subscriptions == null || subscriptions.isEmpty()) {
             return 0;
         }
         Set<String> dedupSet = new HashSet<>();
@@ -238,26 +245,97 @@ public class LargeScreenServiceImpl implements LargeScreenService {
         return dedupSet.size();
     }
 
-    /** 从维度统计中统计去重目标库数。 */
-    private int countDistinctTargetDbs() {
-        List<Map<String, Object>> rows = largeScreenMapper.selectDimCumulativeByType(TASK_CODE, "TARGET_DB");
-        if (rows == null || rows.isEmpty()) {
-            return 0;
+    // ---- 今日全量列表（配置清单 + 当日维度计数，缺行补 0） ----
+
+    private List<TopItemVO> buildTodaySourceItems(List<DataSource> sources,
+                                                  Map<String, long[]> stats) {
+        List<TopItemVO> items = new ArrayList<>(sources.size());
+        for (DataSource ds : sources) {
+            String id = ds.getDataSourceId();
+            long[] inc = stats.get(id);
+            long success = inc != null ? inc[0] : 0L;
+            long error = inc != null ? inc[1] : 0L;
+            TopItemVO item = new TopItemVO();
+            item.setKey(id);
+            item.setName(nonEmpty(ds.getDataSourceOrg()) ? ds.getDataSourceOrg() : id);
+            item.setSuccessCount(success);
+            item.setErrorCount(error);
+            item.setTotalCount(success + error);
+            items.add(item);
         }
-        Set<String> tgtSet = new HashSet<>();
-        for (Map<String, Object> row : rows) {
-            String dimValue = (String) row.get("DIM_VALUE");
-            if (dimValue != null && !dimValue.isEmpty()) {
-                tgtSet.add(dimValue);
+        return sortAndRank(items);
+    }
+
+    private List<TopItemVO> buildTodayTargetItems(List<Map<String, Object>> targetConfigs,
+                                                  Map<String, long[]> stats) {
+        List<TopItemVO> items = new ArrayList<>(targetConfigs.size());
+        for (Map<String, Object> row : targetConfigs) {
+            String id = str(row.get("DATA_SOURCE_ID"));
+            String name = str(row.get("DATA_SOURCE_NAME"));
+            if (id == null) {
+                continue;
+            }
+            long[] inc = stats.get(id);
+            long success = inc != null ? inc[0] : 0L;
+            long error = inc != null ? inc[1] : 0L;
+            TopItemVO item = new TopItemVO();
+            item.setKey(id);
+            item.setName(nonEmpty(name) ? name : id);
+            item.setSuccessCount(success);
+            item.setErrorCount(error);
+            item.setTotalCount(success + error);
+            items.add(item);
+        }
+        return sortAndRank(items);
+    }
+
+    private List<TopItemVO> sortAndRank(List<TopItemVO> items) {
+        items.sort(Comparator.comparingLong(TopItemVO::getTotalCount).reversed()
+                .thenComparing(TopItemVO::getKey));
+        int rank = 0;
+        for (TopItemVO item : items) {
+            item.setRank(++rank);
+        }
+        return items;
+    }
+
+    private int countErrorInstitutions(List<TopItemVO> items) {
+        int count = 0;
+        for (TopItemVO item : items) {
+            if (item.getErrorCount() != null && item.getErrorCount() > 0) {
+                count++;
             }
         }
-        return tgtSet.size();
+        return count;
+    }
+
+    private Map<String, long[]> statsMap(List<Map<String, Object>> rows) {
+        Map<String, long[]> map = new HashMap<>();
+        if (rows == null) {
+            return map;
+        }
+        for (Map<String, Object> row : rows) {
+            Object dimValue = row.get("DIM_VALUE");
+            if (dimValue == null) {
+                continue;
+            }
+            String key = dimValue.toString();
+            long success = toLong(row.get("SUCCESS_COUNT"));
+            long error = toLong(row.get("ERROR_COUNT"));
+            long[] inc = map.get(key);
+            if (inc == null) {
+                map.put(key, new long[]{success, error});
+            } else {
+                inc[0] += success;
+                inc[1] += error;
+            }
+        }
+        return map;
     }
 
     // ---- 7 日趋势（固定 7 点、补零、升序、Asia/Shanghai） ----
 
     private List<DailyTrendVO> buildSevenDayTrend(List<DailyOverviewEntity> dbRows, LocalDate today) {
-        // 构建 DB 查询结果索引：statDate(yyyy-MM-dd) → entity
         SimpleDateFormat dbDateFmt = new SimpleDateFormat("yyyy-MM-dd");
         Map<String, DailyOverviewEntity> index = new HashMap<>();
         if (dbRows != null) {
@@ -268,7 +346,6 @@ public class LargeScreenServiceImpl implements LargeScreenService {
             }
         }
 
-        // 生成最近 7 天骨架（today-6 → today），升序
         SimpleDateFormat outDateFmt = new SimpleDateFormat("yyyy-MM-dd");
         List<DailyTrendVO> result = new ArrayList<>(7);
         for (int i = 6; i >= 0; i--) {
@@ -280,43 +357,67 @@ public class LargeScreenServiceImpl implements LargeScreenService {
             vo.setDate(key);
             vo.setWeekday(getWeekdayCn(dayDate));
             DailyOverviewEntity entity = index.get(key);
-            if (entity != null) {
-                vo.setCount(entity.getTotalCount() != null ? entity.getTotalCount() : 0L);
-            } else {
-                vo.setCount(0L);
-            }
+            vo.setCount(entity != null && entity.getTotalCount() != null ? entity.getTotalCount() : 0L);
             result.add(vo);
         }
         return result;
     }
 
-    // ---- 三类 Top 10 ----
+    // ---- 今日分时趋势（固定 24 点，当前小时唯一标记，过去/当前缺数补 0，未来为 null） ----
+
+    private List<HourlyTrendVO> buildHourlyTrend(List<Map<String, Object>> rows, int currentHour) {
+        Map<Integer, Long> counts = new HashMap<>();
+        if (rows != null) {
+            for (Map<String, Object> row : rows) {
+                Integer hour = parseHour(row.get("STAT_HOUR_TEXT"));
+                if (hour == null) {
+                    continue;
+                }
+                counts.merge(hour, toLong(row.get("TOTAL_COUNT")), Long::sum);
+            }
+        }
+
+        List<HourlyTrendVO> result = new ArrayList<>(24);
+        for (int hour = 0; hour < 24; hour++) {
+            HourlyTrendVO vo = new HourlyTrendVO();
+            vo.setHour(hour);
+            vo.setCurrent(hour == currentHour);
+            vo.setCount(hour > currentHour ? null : counts.getOrDefault(hour, 0L));
+            result.add(vo);
+        }
+        return result;
+    }
+
+    private Integer parseHour(Object value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(value.toString().trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    // ---- 源库 / 目标库累计 Top 10 ----
 
     private Top10VO buildTop10() {
         Top10VO top = new Top10VO();
-
-        List<TopItemVO> sourceItems = buildTopItems(
-                largeScreenMapper.selectTop10SourceDatabases(TASK_CODE), "SOURCE_DATA_SOURCE");
-        List<TopItemVO> targetItems = buildTopItems(
-                largeScreenMapper.selectTop10TargetDatabases(TASK_CODE), "TARGET_DB");
-        List<TopItemVO> tableItems = buildTopItems(
-                largeScreenMapper.selectTop10Tables(TASK_CODE), "TABLE");
-
-        top.setSourceDatabases(sourceItems);
-        top.setTargetDatabases(targetItems);
-        top.setTables(tableItems);
+        top.setSourceDatabases(buildRankedItems(largeScreenMapper.selectTop10SourceDatabases(TASK_CODE)));
+        top.setTargetDatabases(buildRankedItems(largeScreenMapper.selectTop10TargetDatabases(TASK_CODE)));
         return top;
     }
 
-    private List<TopItemVO> buildTopItems(List<Map<String, Object>> rows, String dimType) {
+    private List<TopItemVO> buildRankedItems(List<Map<String, Object>> rows) {
         if (rows == null || rows.isEmpty()) {
             return Collections.emptyList();
         }
-        // 预加载名称映射
         Set<String> dimValues = new HashSet<>();
         for (Map<String, Object> row : rows) {
-            String dv = (String) row.get("DIM_VALUE");
-            if (dv != null) { dimValues.add(dv); }
+            String dv = str(row.get("DIM_VALUE"));
+            if (dv != null) {
+                dimValues.add(dv);
+            }
         }
         Map<String, DataSource> dsMap = loadDataSourceMap(dimValues);
 
@@ -324,14 +425,14 @@ public class LargeScreenServiceImpl implements LargeScreenService {
         int rank = 0;
         for (Map<String, Object> row : rows) {
             rank++;
-            String dimValue = (String) row.get("DIM_VALUE");
+            String dimValue = str(row.get("DIM_VALUE"));
             long success = toLong(row.get("SUCCESS_COUNT"));
             long error = toLong(row.get("ERROR_COUNT"));
 
             TopItemVO item = new TopItemVO();
             item.setRank(rank);
             item.setKey(dimValue);
-            item.setName(resolveDisplayName(dimValue, dimType, dsMap));
+            item.setName(resolveDataSourceName(dimValue, dsMap));
             item.setSuccessCount(success);
             item.setErrorCount(error);
             item.setTotalCount(success + error);
@@ -340,84 +441,76 @@ public class LargeScreenServiceImpl implements LargeScreenService {
         return result;
     }
 
-    /** 根据维度类型和值解析展示名称，优先映射 CDC_DATA_SOURCE，其次使用 DIM_VALUE 本身。 */
-    private String resolveDisplayName(String dimValue, String dimType,
-                                      Map<String, DataSource> dsMap) {
-        if ("TABLE".equals(dimType)) {
-            // DIM_VALUE 格式: "sourceId.schema.tableName" — 直接用作展示名
-            return dimValue;
-        }
-        // SOURCE_DATA_SOURCE 或 TARGET_DB：通过 CDC_DATA_SOURCE 映射名称
+    /** 目标名 / 源库展示名优先 DATA_SOURCE_NAME，缺失回退 DATA_SOURCE_ID。 */
+    private String resolveDataSourceName(String dimValue, Map<String, DataSource> dsMap) {
         DataSource ds = dsMap.get(dimValue);
-        if (ds != null && ds.getDataSourceName() != null && !ds.getDataSourceName().isEmpty()) {
+        if (ds != null && nonEmpty(ds.getDataSourceName())) {
             return ds.getDataSourceName();
         }
-        return dimValue; // 回退：使用 DATA_SOURCE_ID
+        return dimValue;
     }
 
     // ---- 机构排名（按 ORG 聚合 SOURCE_DATA_SOURCE 维度） ----
 
     private List<OrgRankVO> buildOrgDetails(Date todaySqlDate) {
         List<Map<String, Object>> cumulativeRows =
-                largeScreenMapper.selectDimCumulativeByType(TASK_CODE, "SOURCE_DATA_SOURCE");
+                largeScreenMapper.selectDimCumulativeByType(TASK_CODE, DIM_SOURCE);
         List<Map<String, Object>> dailyRows =
-                largeScreenMapper.selectDimDailyByType(TASK_CODE, "SOURCE_DATA_SOURCE", todaySqlDate);
+                largeScreenMapper.selectDimDailyByType(TASK_CODE, DIM_SOURCE, todaySqlDate);
 
-        // 收集所有 source 数据源 ID
         Set<String> sourceIds = new HashSet<>();
         if (cumulativeRows != null) {
             for (Map<String, Object> row : cumulativeRows) {
-                String dv = (String) row.get("DIM_VALUE");
-                if (dv != null) { sourceIds.add(dv); }
+                String dv = str(row.get("DIM_VALUE"));
+                if (dv != null) {
+                    sourceIds.add(dv);
+                }
             }
         }
         if (dailyRows != null) {
             for (Map<String, Object> row : dailyRows) {
-                String dv = (String) row.get("DIM_VALUE");
-                if (dv != null) { sourceIds.add(dv); }
+                String dv = str(row.get("DIM_VALUE"));
+                if (dv != null) {
+                    sourceIds.add(dv);
+                }
             }
         }
         Map<String, DataSource> dsMap = loadDataSourceMap(sourceIds);
 
-        // 按 ORG 聚合累计数据
         Map<String, OrgAgg> orgAggMap = new LinkedHashMap<>();
         if (cumulativeRows != null) {
             for (Map<String, Object> row : cumulativeRows) {
-            String dimValue = (String) row.get("DIM_VALUE");
-            String orgName = resolveOrgName(dimValue, dsMap);
-            long success = toLong(row.get("SUCCESS_COUNT"));
-            long error = toLong(row.get("ERROR_COUNT"));
-            long total = success + error;
+                String dimValue = str(row.get("DIM_VALUE"));
+                String orgName = resolveOrgName(dimValue, dsMap);
+                long success = toLong(row.get("SUCCESS_COUNT"));
+                long error = toLong(row.get("ERROR_COUNT"));
 
-            OrgAgg agg = orgAggMap.computeIfAbsent(orgName, k -> new OrgAgg());
-            agg.orgName = orgName;
-            agg.cumulativeSuccess += success;
-            agg.cumulativeError += error;
-            agg.cumulativeTotal += total;
-            java.util.Date updateTime = (java.util.Date) row.get("UPDATE_TIME");
-            if (updateTime != null && (agg.lastDataTime == null || updateTime.after(agg.lastDataTime))) {
-                agg.lastDataTime = updateTime;
+                OrgAgg agg = orgAggMap.computeIfAbsent(orgName, k -> new OrgAgg(orgName));
+                agg.cumulativeSuccess += success;
+                agg.cumulativeError += error;
+                agg.cumulativeTotal += success + error;
+                java.util.Date updateTime = (java.util.Date) row.get("UPDATE_TIME");
+                if (updateTime != null && (agg.lastDataTime == null || updateTime.after(agg.lastDataTime))) {
+                    agg.lastDataTime = updateTime;
+                }
             }
         }
-        }
 
-        // 按 ORG 聚合今日数据
         if (dailyRows != null) {
             for (Map<String, Object> row : dailyRows) {
-            String dimValue = (String) row.get("DIM_VALUE");
-            String orgName = resolveOrgName(dimValue, dsMap);
-            long success = toLong(row.get("SUCCESS_COUNT"));
-            long error = toLong(row.get("ERROR_COUNT"));
-            OrgAgg agg = orgAggMap.get(orgName);
-            if (agg != null) {
-                agg.todaySuccess += success;
-                agg.todayError += error;
-                agg.todayTotal += success + error;
+                String dimValue = str(row.get("DIM_VALUE"));
+                String orgName = resolveOrgName(dimValue, dsMap);
+                long success = toLong(row.get("SUCCESS_COUNT"));
+                long error = toLong(row.get("ERROR_COUNT"));
+                OrgAgg agg = orgAggMap.get(orgName);
+                if (agg != null) {
+                    agg.todaySuccess += success;
+                    agg.todayError += error;
+                    agg.todayTotal += success + error;
+                }
             }
         }
-        }
 
-        // 按累计总量降序排序
         List<OrgAgg> sorted = new ArrayList<>(orgAggMap.values());
         sorted.sort(Comparator.comparingLong((OrgAgg a) -> a.cumulativeTotal).reversed());
 
@@ -442,10 +535,10 @@ public class LargeScreenServiceImpl implements LargeScreenService {
 
     private String resolveOrgName(String dimValue, Map<String, DataSource> dsMap) {
         DataSource ds = dsMap.get(dimValue);
-        if (ds != null && ds.getDataSourceOrg() != null && !ds.getDataSourceOrg().isEmpty()) {
+        if (ds != null && nonEmpty(ds.getDataSourceOrg())) {
             return ds.getDataSourceOrg();
         }
-        return dimValue; // 回退：使用 DATA_SOURCE_ID
+        return dimValue;
     }
 
     // ---- 数据流向（订阅配置驱动，映射名称后输出） ----
@@ -505,91 +598,24 @@ public class LargeScreenServiceImpl implements LargeScreenService {
     // ---- 数据状态 ----
 
     /**
-     * 判定数据就绪状态（保守规则）。
-     * EMPTY:   统计结果表无任何可展示结果（累计概览为 null 或总量为 0）。
-     * PARTIAL: 已有可展示统计结果，但缺少可靠证据证明统计已达到正常可用状态。
-     *          仅凭水位表 totalProcessed &gt; 0 不能证明已追平，
-     *          因第一批处理完成后两条流即均有处理量，而系统可能仍处于历史追赶阶段。
-     * READY:   当前表结构无可靠的追平依据（无日志表访问权限），暂不返回。
-     *          枚举保留 READY 值供未来具备可靠依据后使用。
+     * 成功快照依据累计结果判断：无累计结果或总量为 0 为 EMPTY，否则 PARTIAL。
+     * READY 为保留值，当前无可靠追平判据，不返回。
      */
-    String determineDataStatus(CumulativeOverviewEntity cumulative,
-                               List<StatsWatermarkEntity> watermarks) {
+    String determineDataStatus(CumulativeOverviewEntity cumulative) {
         if (cumulative == null || cumulative.getTotalCount() == null || cumulative.getTotalCount() == 0) {
             return "EMPTY";
         }
-        // 有可展示结果但无可靠追平证据 → PARTIAL
-        // READY 保留不返回，待未来具备可靠依据（如独立追平标志位）后启用
         return "PARTIAL";
     }
 
-    /**
-     * 计算整套大屏展示数据的保守新鲜度时间。
-     * 取本次展示依赖的全部统计结果表中有效 UPDATE_TIME 的最小值。
-     * 各表 UPDATE_TIME 由 TASK 4 在同一批次事务内以 Oracle SYSDATE 写入，
-     * 取最小值即最保守口径 —— 证明至少到该时间点，所有依赖表均已更新。
-     *
-     * 规则：
-     * - EMPTY 时返回 null
-     * - 已有统计结果但缺少可靠更新时间时返回 null（不伪造）
-     * - 有可靠时间时返回最小值，格式 yyyy-MM-dd HH:mm:ss
-     */
-    private String computeDataUpdateTime(CumulativeOverviewEntity cumulative,
-                                         DailyOverviewEntity todayEntity,
-                                         List<DailyOverviewEntity> dailyRange,
-                                         List<StatsWatermarkEntity> watermarks) {
-        // EMPTY：无统计数据，不返回更新时间
-        if (cumulative == null || cumulative.getTotalCount() == null || cumulative.getTotalCount() == 0) {
-            return null;
-        }
-
-        List<java.util.Date> times = new ArrayList<>();
-
-        // 累计概览
-        addIfNotNull(times, cumulative.getUpdateTime());
-
-        // 今日每日概览
-        if (todayEntity != null) {
-            addIfNotNull(times, todayEntity.getUpdateTime());
-        }
-
-        // 7 日趋势范围内的每日概览
-        if (dailyRange != null) {
-            for (DailyOverviewEntity d : dailyRange) {
-                addIfNotNull(times, d.getUpdateTime());
-            }
-        }
-
-        // 水位表
-        if (watermarks != null) {
-            for (StatsWatermarkEntity w : watermarks) {
-                addIfNotNull(times, w.getUpdateTime());
-            }
-        }
-
-        // 累计维度
-        java.util.Date dimCumMin = largeScreenMapper.selectMinDimCumulativeUpdateTime(TASK_CODE);
-        addIfNotNull(times, dimCumMin);
-
-        // 每日维度
-        java.util.Date dimDailyMin = largeScreenMapper.selectMinDimDailyUpdateTime(TASK_CODE);
-        addIfNotNull(times, dimDailyMin);
-
-        if (times.isEmpty()) {
-            return null;
-        }
-
-        java.util.Date minTime = Collections.min(times);
-        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(minTime);
-    }
-
-    private static void addIfNotNull(List<java.util.Date> list, java.util.Date val) {
-        if (val != null) {
-            list.add(val);
-        }
-    }
-
     // ---- 通用工具 ----
+
+    private String formatDateTime(java.util.Date date) {
+        if (date == null) {
+            return null;
+        }
+        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(date);
+    }
 
     private BigDecimal calcRate(long success, long total) {
         if (total == 0) {
@@ -607,6 +633,14 @@ public class LargeScreenServiceImpl implements LargeScreenService {
         return 0L;
     }
 
+    private String str(Object val) {
+        return val == null ? null : val.toString();
+    }
+
+    private boolean nonEmpty(String val) {
+        return val != null && !val.trim().isEmpty();
+    }
+
     private String getWeekdayCn(java.util.Date date) {
         Calendar cal = Calendar.getInstance();
         cal.setTime(date);
@@ -614,13 +648,15 @@ public class LargeScreenServiceImpl implements LargeScreenService {
     }
 
     private Map<String, DataSource> loadDataSourceMap(Set<String> ids) {
-        if (ids.isEmpty()) {
+        if (ids == null || ids.isEmpty()) {
             return Collections.emptyMap();
         }
         List<DataSource> dsList = dataSourceMapper.selectBatchIds(ids);
         Map<String, DataSource> map = new HashMap<>();
-        for (DataSource ds : dsList) {
-            map.put(ds.getDataSourceId(), ds);
+        if (dsList != null) {
+            for (DataSource ds : dsList) {
+                map.put(ds.getDataSourceId(), ds);
+            }
         }
         return map;
     }
@@ -658,8 +694,14 @@ public class LargeScreenServiceImpl implements LargeScreenService {
     }
 
     // 内部聚合辅助类
+    private static class SourceScope {
+        int clientCount;
+        List<DataSource> sources = Collections.emptyList();
+        Set<String> sourceIds = Collections.emptySet();
+    }
+
     private static class OrgAgg {
-        String orgName;
+        final String orgName;
         long cumulativeSuccess;
         long cumulativeError;
         long cumulativeTotal;
@@ -667,5 +709,9 @@ public class LargeScreenServiceImpl implements LargeScreenService {
         long todayError;
         long todayTotal;
         java.util.Date lastDataTime;
+
+        OrgAgg(String orgName) {
+            this.orgName = orgName;
+        }
     }
 }

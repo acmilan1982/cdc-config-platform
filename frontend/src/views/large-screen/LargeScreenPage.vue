@@ -46,13 +46,11 @@
             :core-metrics="dashboardData?.coreMetrics ?? null"
             :coverage-stats="dashboardData?.coverageStats ?? null"
             :target-databases="dashboardData?.top?.targetDatabases ?? []"
-            :tables="dashboardData?.top?.tables ?? []"
           />
         </div>
         <div class="ls-right">
           <LargeScreenRight
             :seven-day-trend="dashboardData?.sevenDayTrend ?? []"
-            :tables="dashboardData?.top?.tables ?? []"
           />
         </div>
       </div>

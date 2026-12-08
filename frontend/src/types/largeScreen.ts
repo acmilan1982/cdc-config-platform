@@ -37,7 +37,12 @@ export interface TopItemVO {
 export interface Top10VO {
   sourceDatabases: TopItemVO[]
   targetDatabases: TopItemVO[]
-  tables: TopItemVO[]
+}
+
+export interface HourlyTrendVO {
+  hour: number
+  count: number | null
+  isCurrent: boolean
 }
 
 export interface OrgRankVO {
@@ -61,13 +66,17 @@ export interface DataFlowVO {
 export interface DashboardVO {
   title: string
   subtitle: string
-  dataUpdateTime: string
+  dataUpdateTime: string | null
   dataStatus: string
   coreMetrics: CoreMetricsVO
   coverageStats: CoverageStatsVO
   cumulativeRatio: DataRatioVO
   todayRatio: DataRatioVO
+  todayErrorInstitutionCount: number
   sevenDayTrend: DailyTrendVO[]
+  todayHourlyTrend: HourlyTrendVO[]
+  todaySourceDatabases: TopItemVO[]
+  todayTargetDatabases: TopItemVO[]
   top: Top10VO
   orgDetails: OrgRankVO[]
   dataFlows: DataFlowVO[]
