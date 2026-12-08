@@ -10,8 +10,8 @@
 | --- | --- |
 | CDC_STATS_CUMULATIVE_OVERVIEW | 每任务一行；每个有有效增量的批次更新计数及 UPDATE_TIME。查询累计同步量和最近更新时间。首次有效结果前时间为空。 |
 | CDC_STATS_DAILY_OVERVIEW | 保留复合主键 `(TASK_CODE, STAT_DATE)`。每任务每自然日一行；每日成功、错误、总量。按日期范围取今日及近七天。 |
-| CDC_STATS_DIM_CUMULATIVE | 保留源库、目标库、同步表累计维度，供旧接口字段兼容；实表无 STAT_DATE。 |
-| CDC_STATS_DIM_DAILY | 每任务、日期、维度类型及键一行；读当天 SOURCE_DATA_SOURCE、TARGET_DB，与配置清单关联，缺行补 0。沿用既有 TABLE 维度写入。 |
+| CDC_STATS_DIM_CUMULATIVE | 按源库、目标库写入累计维度；实表无 STAT_DATE。 |
+| CDC_STATS_DIM_DAILY | 每任务、日期、维度类型及键一行；读当天 SOURCE_DATA_SOURCE、TARGET_DB，与配置清单关联，缺行补 0。仅写源库和目标库维度。 |
 | CDC_STATS_HOURLY_OVERVIEW | 每任务每上海自然小时一行；同小时增量更新，支持迟到消息。仅统计有归属时间的有效日志；按任务和当天半开时间区间查询，最多 24 行。 |
 | CDC_STATS_KAFKA_OFFSET | 每任务、Topic、分区一行；保存下一待读位置。首次取 beginning offset，重试依据该行恢复。 |
 
@@ -37,6 +37,6 @@
 
 机构取启用探针所关联的 source 类数据源，按 DATA_SOURCE_ID 去重；订阅表按现有启用订阅范围，以源库 ID 和订阅表名组合去重。探针数量沿用启用探针统计。目标清单在 CDC_DATA_SOURCE 中按 LOWER(DATA_SOURCE_CATEGORY) = 'target' 独立读取，保留停用、未订阅及零流量项。机构和目标同名时保留不同 ID 的行。
 
-进度条件更新和结果 MERGE 使用同一数据源连接、同一事务。带日期的有效记录同时进入日表与小时表；所有按维度的增量仍归同一事务。仅跳过消息不更新累计行。2026-12-08 已确认沿用 `LARGE_SCREEN_STATS` 及其现有任务配置行，继续从 CDC_STATS_TASK_CONFIG 读取启停及批大小。首次切换时按[前置检查](DESIGN.md)核实该编码下旧统计结果已清零、消费进度处于首次起算状态；日常重启沿用已提交进度。
+进度条件更新和结果 MERGE 使用同一数据源连接、同一事务。带日期的有效记录同时进入日表与小时表；所有按维度的增量仍归同一事务。仅跳过消息不更新累计行。统一使用 `LARGE_SCREEN_KAFKA_STATS`，在 CDC_STATS_TASK_CONFIG 中读取对应任务行的启停和批大小。配置来源：先从 `CDC_SERVER` 取得唯一登记的 `SERVER_ID`，再按该 ID 和 `CONFIG_KEY='server-log-topic-name'` 读取 `CDC_SERVER_CONFIG.CONFIG_VALUE`。登记为 0 条或多条、当前中心端配置缺失、重复或值为空白时，记录具体原因并暂停大屏消费。其他 SERVER_ID 的孤立配置不参与选择。 进度表的 PARTITION_ID 固定为 0。
 
-本稿记录拟建结构。目标库只读核验、物理变更授权、DDL 执行和执行后核验分别留到相应实施步骤。实际建表后更新项目级单表文档和变更记录。关联 R01～R04、R06～R11；核对 A01～A04、A06～A10、A12。
+首次 Agent 任务只读核对大屏相关表、字段、主键、约束和任务配置，列出缺失项及供负责人手工执行的 SQL。正式程序只执行正常业务读写，启动时不检查建表、不执行 DDL。 实际建表后核对物理结构并更新项目级单表文档。关联 R01～R04、R06～R11。

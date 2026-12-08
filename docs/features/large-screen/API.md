@@ -6,7 +6,7 @@
 
 GET /api/large-screen/dashboard，无请求参数、无请求体。沿用平台访问和异常处理方式。成功返回 HTTP 200，响应封装为 {code: 200, message: "success", data: DashboardVO, timestamp: string}。timestamp 为响应生成时间。网络失败、超时、HTTP 非成功、业务 code 非 200 或缺失 data 均进入页面失败处理；服务端查询异常通过既有异常处理返回，不返回伪造的全零成功快照。合法空结果返回正常快照。
 
-在现有 [DashboardVO](../../../frontend/src/types/largeScreen.ts) 上增量扩展。历史字段 subtitle、todayRatio、cumulativeRatio、dataStatus、top、orgDetails、dataFlows 保留原类型和语义；top 仍代表累计 Top10。旧客户端可忽略新增字段。dataStatus 继续兼容原 EMPTY/PARTIAL 语义，成功快照依据累计结果判断，页面不展示该值或 Kafka 追平状态。title、dataUpdateTime、coverageStats.targetDbCount 按本轮批准的新口径返回。先部署支持新契约的后端，再启用新版页面。
+修订现有 [DashboardVO](../../../frontend/src/types/largeScreen.ts)：删除响应字段 `top.tables`、后端同步表排名查询、前端对应类型和读取逻辑。`top` 保留源库与目标库累计排名。subtitle、todayRatio、cumulativeRatio、orgDetails、dataFlows 保留。dataStatus 继续兼容原 EMPTY/PARTIAL 语义，成功快照依据累计结果判断，页面不展示该值或 Kafka 追平状态。title、dataUpdateTime、coverageStats.targetDbCount 按本轮批准的新口径返回。前后端按删除字段后的契约配套发布。
 
 | data 字段 | 类型及格式 | 语义 |
 | --- | --- | --- |
