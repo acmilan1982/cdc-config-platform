@@ -190,8 +190,9 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
     }
 
     /**
-     * 位点越界：先重读 Oracle 已提交的 NEXT_OFFSET，再按 Kafka 起止边界决定
-     * 推进缺口后读取、等待还是暂停告警。
+     * 位点越界：先重读 Oracle 已提交的 NEXT_OFFSET，再按 Kafka 起止边界决定推进缺口、
+     * 等待还是暂停告警。处理完即结束本轮，由外层循环调度下一轮，本方法不再 poll；
+     * 保证每轮最多一次 poll，避免越界异常在轮内递归重试绕过退避。
      */
     private void handleOutOfRange(long beginning, long end) {
         Long stored;
@@ -219,7 +220,7 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
             currentOffset = beginning;
             state = State.READY;
             consumer.seek(topicPartition, currentOffset);
-            readBatch();
+            pause(retryBackoffMs);
             return;
         }
         if (base > end) {
@@ -234,9 +235,10 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
             return;
         }
 
+        // 库内位点落在可读区间内：重新定位后结束本轮，下一轮再消费，不在本轮继续 poll。
         state = State.READY;
         consumer.seek(topicPartition, base);
-        readBatch();
+        pause(retryBackoffMs);
     }
 
     private void readBatch() {

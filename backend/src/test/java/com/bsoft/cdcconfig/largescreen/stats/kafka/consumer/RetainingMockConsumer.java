@@ -3,15 +3,19 @@ package com.bsoft.cdcconfig.largescreen.stats.kafka.consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.MockConsumer;
+import org.apache.kafka.clients.consumer.OffsetOutOfRangeException;
 import org.apache.kafka.clients.consumer.OffsetResetStrategy;
 import org.apache.kafka.common.TopicPartition;
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 测试用消费者：保留已投递记录，像真实 broker 一样按位置重新投递。
@@ -23,7 +27,9 @@ class RetainingMockConsumer extends MockConsumer<String, String> {
     private final Map<TopicPartition, Long> ends = new HashMap<>();
     private final Map<TopicPartition, Long> positions = new HashMap<>();
     private final Map<TopicPartition, List<ConsumerRecord<String, String>>> records = new HashMap<>();
+    private final Set<TopicPartition> assigned = new HashSet<>();
     private int pollCount;
+    private int outOfRangePolls;
 
     RetainingMockConsumer() {
         super(OffsetResetStrategy.NONE);
@@ -35,6 +41,7 @@ class RetainingMockConsumer extends MockConsumer<String, String> {
             positions.putIfAbsent(partition, 0L);
             records.putIfAbsent(partition, new ArrayList<>());
         }
+        assigned.addAll(partitions);
     }
 
     @Override
@@ -49,6 +56,11 @@ class RetainingMockConsumer extends MockConsumer<String, String> {
 
     synchronized int getPollCount() {
         return pollCount;
+    }
+
+    /** 让接下来的若干次 poll 抛出 OffsetOutOfRangeException，模拟重定位后仍越界的 broker 竞态。 */
+    synchronized void failNextPollsWithOutOfRange(int count) {
+        outOfRangePolls = count;
     }
 
     synchronized void setEnd(TopicPartition partition, long offset) {
@@ -85,6 +97,14 @@ class RetainingMockConsumer extends MockConsumer<String, String> {
     @Override
     public synchronized ConsumerRecords<String, String> poll(Duration timeout) {
         pollCount++;
+        if (outOfRangePolls > 0) {
+            outOfRangePolls--;
+            if (!assigned.isEmpty()) {
+                TopicPartition partition = assigned.iterator().next();
+                throw new OffsetOutOfRangeException(Collections.singletonMap(
+                        partition, positions.getOrDefault(partition, 0L)));
+            }
+        }
         Map<TopicPartition, List<ConsumerRecord<String, String>>> fetched = new HashMap<>();
         for (Map.Entry<TopicPartition, List<ConsumerRecord<String, String>>> entry : records.entrySet()) {
             long position = positions.getOrDefault(entry.getKey(), 0L);

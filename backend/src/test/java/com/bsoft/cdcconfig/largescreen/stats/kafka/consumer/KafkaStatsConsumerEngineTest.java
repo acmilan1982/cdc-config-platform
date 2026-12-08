@@ -340,14 +340,92 @@ class KafkaStatsConsumerEngineTest {
         // retention advances the earliest readable offset while the consumer is running
         c.setBeginning(TP, 5L);
 
+        // round 1: out-of-range handling only advances the gap, no poll this round
         engine.processOnce();
-
-        assertEquals(2, committer.calls.size());
+        assertEquals(0, c.getPollCount());
+        assertEquals(1, committer.calls.size());
         assertCommit(committer.calls.get(0), 0L, 5L, false);
+        assertEquals(5L, engine.getCurrentOffset());
+
+        // round 2: now in range, consume the first record
+        engine.processOnce();
+        assertEquals(1, c.getPollCount());
+        assertEquals(2, committer.calls.size());
         assertCommit(committer.calls.get(1), 5L, 6L, true);
         assertEquals(1L, committer.calls.get(1).successIncrement);
         assertEquals(6L, engine.getCurrentOffset());
         assertEquals(KafkaStatsConsumerEngine.State.READY, engine.getState());
+    }
+
+    @Test
+    void consecutiveRetentionAdvanceOnlyAdvancesProgressAcrossRounds() {
+        RetainingMockConsumer c = consumer(0, 10);
+        FakeCommitter committer = new FakeCommitter(0L);
+        KafkaStatsConsumerEngine engine = engine(c, committer, 100);
+        engine.open();
+
+        // retention keeps advancing; each round advances only the gap, never polls
+        c.setBeginning(TP, 3L);
+        engine.processOnce();
+        assertEquals(0, c.getPollCount());
+        assertEquals(1, committer.calls.size());
+        assertCommit(committer.calls.get(0), 0L, 3L, false);
+
+        c.setBeginning(TP, 5L);
+        engine.processOnce();
+        assertEquals(0, c.getPollCount());
+        assertEquals(2, committer.calls.size());
+        assertCommit(committer.calls.get(1), 3L, 5L, false);
+
+        // once in range, the next round consumes; the skipped gap is not counted as success
+        addRecord(c, 5, success("5"));
+        engine.processOnce();
+        assertEquals(1, c.getPollCount());
+        assertEquals(3, committer.calls.size());
+        assertCommit(committer.calls.get(2), 5L, 6L, true);
+        assertEquals(1L, committer.calls.get(2).successIncrement);
+        assertEquals(6L, engine.getCurrentOffset());
+    }
+
+    @Test
+    void consecutiveOutOfRangeEndsRoundBeforeRetryAndAppliesOnce() {
+        RetainingMockConsumer c = consumer(0, 3);
+        addRecord(c, 0, success("1"));
+        addRecord(c, 1, success("2"));
+        addRecord(c, 2, success("3"));
+        FakeCommitter committer = new FakeCommitter(0L);
+        RecordingSleeper sleeper = new RecordingSleeper();
+        KafkaStatsConsumerEngine engine = engine(c, committer, 100, 7L, sleeper);
+        engine.open();
+
+        // two polls report offset-out-of-range even after repositioning to the committed 0
+        c.failNextPollsWithOutOfRange(2);
+
+        engine.processOnce();
+        assertEquals(1, c.getPollCount());
+        assertEquals(0, committer.commits);
+        assertEquals(KafkaStatsConsumerEngine.State.READY, engine.getState());
+        assertEquals(1, sleeper.durations.size());
+        assertEquals(7L, sleeper.durations.get(0));
+
+        engine.processOnce();
+        assertEquals(2, c.getPollCount());
+        assertEquals(0, committer.commits);
+        assertEquals(2, sleeper.durations.size());
+        assertEquals(7L, sleeper.durations.get(1));
+
+        // range recovers: the first record is consumed exactly once
+        engine.processOnce();
+        assertEquals(3, c.getPollCount());
+        assertEquals(1, committer.commits);
+        assertEquals(0L, committer.lastOld);
+        assertEquals(3L, committer.lastNew);
+        assertEquals(3L, committer.lastResult.getTotalSuccessIncrement());
+        assertEquals(3L, engine.getCurrentOffset());
+
+        // no duplicate delivery on the following round
+        engine.processOnce();
+        assertEquals(1, committer.commits);
     }
 
     @Test
