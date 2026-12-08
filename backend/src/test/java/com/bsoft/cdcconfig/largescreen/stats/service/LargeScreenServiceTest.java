@@ -381,6 +381,23 @@ class LargeScreenServiceTest {
         assertEquals("tgt-db", top.getTargetDatabases().get(0).getName());
     }
 
+    @Test
+    void cumulativeTopNameFallsBackToDimValueWhenConfigMissing() {
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1000L, 990L, 10L));
+        when(largeScreenMapper.selectTop10SourceDatabases(TC))
+                .thenReturn(Collections.singletonList(dimRow("S1", 500L, 5L)));
+        when(largeScreenMapper.selectTop10TargetDatabases(TC))
+                .thenReturn(Collections.singletonList(dimRow("T1", 300L, 3L)));
+        // S1 配置存在但名称空；T1 配置缺失 → 均回退维度 ID
+        when(dataSourceMapper.selectBatchIds(anyCollection()))
+                .thenReturn(Collections.singletonList(sourceWithName("S1", "")));
+
+        Top10VO top = service.getDashboard().getTop();
+        assertEquals("S1", top.getSourceDatabases().get(0).getName());
+        assertEquals("T1", top.getTargetDatabases().get(0).getName());
+    }
+
     // ============================================================
     // 7 日趋势
     // ============================================================
@@ -498,21 +515,29 @@ class LargeScreenServiceTest {
     void coverageCountsDedupByDataSourceId() {
         mockBase();
         when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1L, 1L, 0L));
+        // 启用探针同时引用 source 与非 source 数据源（T9 为 target）
         when(largeScreenMapper.selectActiveClientDataSources())
-                .thenReturn(Arrays.asList(client("C1", "S1,S2"), client("C2", "S1")));
+                .thenReturn(Arrays.asList(client("C1", "S1,S2,T9"), client("C2", "S1")));
         when(dataSourceMapper.selectBatchIds(anyCollection())).thenReturn(Arrays.asList(
                 source("S1", "Org-A"),
-                source("S2", "Org-A")));
+                source("S2", "Org-A"),
+                nonSource("T9", "target")));
         when(dataSubscribeMapper.selectList(any())).thenReturn(Arrays.asList(
                 sub("S1", "table_a"),
                 sub("S1", "table_a"),
                 sub("S2", "table_b")));
 
         DashboardVO vo = service.getDashboard();
+        // 同名不同 ID（S1/S2 同为 Org-A）仍按 ID 去重为 2 家/2 库；订阅表去重为 2
         assertEquals(2, vo.getCoverageStats().getClientCount().intValue());
         assertEquals(2, vo.getCoverageStats().getInstitutionCount().intValue());
         assertEquals(2, vo.getCoverageStats().getSourceDbCount().intValue());
         assertEquals(2, vo.getCoverageStats().getSubscribeTableCount().intValue());
+        // 非 source 类 T9 不得进入今日源库清单
+        assertFalse(vo.getTodaySourceDatabases().stream()
+                        .anyMatch(i -> "T9".equals(i.getKey())),
+                "非 source 类数据源不得进入今日源库清单");
+        assertEquals(2, vo.getTodaySourceDatabases().size());
     }
 
     // ============================================================
@@ -573,6 +598,13 @@ class LargeScreenServiceTest {
         d.setDataSourceId(id);
         d.setDataSourceCategory("source");
         d.setDataSourceOrg(org);
+        return d;
+    }
+
+    private DataSource nonSource(String id, String category) {
+        DataSource d = new DataSource();
+        d.setDataSourceId(id);
+        d.setDataSourceCategory(category);
         return d;
     }
 

@@ -195,13 +195,23 @@
 | `top10AllEmptyWhenNoData` | 合并 | `emptySnapshotReturnsZerosAndEmptyLists`（空 top 列表） |
 | `top10SourceDatabasesRankAndTotalFormula` | 改写 | `cumulativeTopKeepsSourceAndTargetOnly`（累计源/目标排名）+ `todaySourceDatabasesBuiltFromConfigWithZeroFillAndRanking`（今日清单排名与总量） |
 | `top10TablesUsesDimValueAsName` | 移除 | TABLE 维度删除；契约层由 `reservesNoTablesRanking`（`Top10VO` 不再有 `tables`）接续 |
-| `top10NameFallbackToId` | 改写 | `todaySourceNameFallsBackToIdWhenOrgMissing` + `todayTargetNameFallsBackToId` |
+| `top10NameFallbackToId` | 改写 | 今日清单：`todaySourceNameFallsBackToIdWhenOrgMissing` + `todayTargetNameFallsBackToId`；累计 top 路径见 R1 接续（§10.3） |
 | `coverageAllZeroWhenNoActiveClients` / `coverageNoSourceReturnsZero` / `coverageMapperNullReturnsZero` / `allMapperReturnsNull_noNpe` | 合并 | `emptySnapshotReturnsZerosAndEmptyLists`；无探针零值另由 `todayTargetDatabasesIndependentEvenWithoutActiveProbes`（`institutionCount=0`）接续 |
 | `coverageInstitutionCountByDataSourceIdNotOrg` / `coverageDedupByStableIdWhenDuplicateClientRef` / `coverageSameNameDifferentIdsStillCountedAsTwo` / `subscribeTableCountDedup` / `coverageOnlyActiveClients` | 合并 | `coverageCountsDedupByDataSourceId`（客户端数、源库/机构按 ID 去重、订阅表去重，基于 `FG_ACTIVE='1'`） |
-| `coverageFiltersNonSourceCategory` | 合并 | 源范围仍以 `LOWER(DATA_SOURCE_CATEGORY)='source'` 过滤（见 `loadSourceScope`）；本轮未单列“非 source 被过滤”的独立断言，由 `coverageCountsDedupByDataSourceId` 的源范围支撑 |
+| `coverageFiltersNonSourceCategory` | 改写（R1 接续，§10.3） | 初版仅由源范围间接触及、未单列断言；R1 在 `coverageCountsDedupByDataSourceId` 纳入非 source 数据源 T9，断言其不进入今日源库清单或机构/源库计数 |
 
 本轮新增、无旧用例对应的断言来源：`usesKafkaTaskCodeAndTitle`、`reservesNoTablesRanking`、`todaySourceDatabasesBuiltFromConfigWithZeroFillAndRanking`、`todayErrorInstitutionCountCountsRowsWithError`、`configRemovedSourceStillCountsGlobally`、`todayTargetDatabasesIndependentEvenWithoutActiveProbes`、`todayTargetNameFallsBackToId`、`hourlyTrendHas24PointsWithSingleCurrentAndFutureNull`、`hourlyTrendMapsCountsByHour`、`snapshotInvokedExactlyOncePerRequest`、`queryExceptionPropagates`，均对应提示词新增要求。
 
 ### 10.2 未新增失败
 
 全量失败仍为既有 7 项（见 §6），本步新增/改写用例全部通过；用例数下降不涉及覆盖缺口，均为需求变更后的合并或删除。
+
+### 10.3 初版覆盖缺口与 R1 接续
+
+初版推送 `f67a4d2` 的远端复审结论为 `CHANGES_REQUIRED`，指出三处覆盖缺口。以下仅记录缺口与 R1 接续用例；初版 983 用例统计与原始验证结果（§4、§6）保持不变，R1 本轮实测另见 [R1-REPORT](./R1-REPORT.md)。
+
+| 初版覆盖缺口 | 缺口说明 | R1 接续用例 |
+| --- | --- | --- |
+| 非 source 过滤未单列断言 | 初版 `coverageFiltersNonSourceCategory` 被合并，`coverageCountsDedupByDataSourceId` 未纳入非 source 数据源，无法直接证明过滤生效 | `LargeScreenServiceTest.coverageCountsDedupByDataSourceId` 纳入 `T9`（target），断言其不进入今日源库清单，机构/源库计数仍为 2 |
+| 累计 Top 名称回退未走实际路径 | 初版 `top10NameFallbackToId` 仅由今日清单路径覆盖，累计 `top.sourceDatabases`/`top.targetDatabases` 的缺名回退未验证 | 新增 `LargeScreenServiceTest.cumulativeTopNameFallsBackToDimValueWhenConfigMissing`，配置名称空/缺失时回退 `DIM_VALUE` |
+| Oracle 快照仅用原生 JdbcTemplate | 初版集成测试用 `jdbcTemplate` 执行 `SELECT DUAL`，未覆盖真实大屏 Mapper 的实际 SQL 路径 | `OracleReadOnlySnapshotIntegrationTest` 扩充为真实 Mapper 查询、事务绑定连接观测与 `getDashboard()` 端到端（见 R1-REPORT） |
