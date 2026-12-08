@@ -32,7 +32,7 @@
 
 | 步骤 | 任务编号与提示词 | 目的 | 状态 |
 | --- | --- | --- | --- |
-| 1 · 开发库核表与建表 | [LARGE-SCREEN-DEV-DB-001](./prompts/LARGE-SCREEN-DEV-DB-001.md) | 核实开发库结构、Topic 物理列与新任务配置，经明确批准后创建缺表，交付实测记录及生产人工建表 SQL。 | 已登记，待 Agent 执行 |
+| 1 · 开发库核表与建表 | [LARGE-SCREEN-DEV-DB-001](./prompts/LARGE-SCREEN-DEV-DB-001.md) | 核实开发库结构、Topic 物理列与新任务配置，经明确批准后创建缺表，交付实测记录及生产人工建表 SQL。 | 核验与建表执行完成，[报告](reports/LARGE-SCREEN-DEV-DB-001/REPORT.md)待复审；任务配置缺项待定 |
 
 后续修正任务单独登记。交付后在原任务行回写结果。
 

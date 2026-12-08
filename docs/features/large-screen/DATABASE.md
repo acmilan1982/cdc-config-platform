@@ -33,6 +33,34 @@
 
 进度表历史上可能已经创建。实施前将上述列名（特别是 TOPIC_NAME 与可能已有的 KAFKA_TOPIC）、类型、主键顺序、约束、必填审计字段和现有行与实际元数据逐项核对。若兼容，采用现存表并将物理映射回写本文；如有差异，复核迁移影响后再定稿 DDL。同步进度页使用的 CDC_TOPIC_OFFSET 由中心端维护。旧 CDC_STATS_WATERMARK 属于按 Oracle 日志 ID 统计的任务，两者均不承担本功能 Kafka 位点写入。
 
+### 进度表开发库实测物理映射（2026-12-08）
+
+来源：[LARGE-SCREEN-DEV-DB-001 核验报告](reports/LARGE-SCREEN-DEV-DB-001/REPORT.md)（只读数据字典实测）。开发库 `CDC.CDC_STATS_KAFKA_OFFSET` 已存在、0 行，结构可复用；以上“进度”各行为拟定结构，下表为实测物理结构：
+
+| 列 | 实测类型 | 可空 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| TASK_CODE | VARCHAR2(64 CHAR) | N | — | 主键第 1 列 |
+| TOPIC_NAME | VARCHAR2(249 CHAR) | N | — | 主键第 2 列；实际列名即 TOPIC_NAME |
+| PARTITION_ID | NUMBER(10,0) | N | — | 主键第 3 列 |
+| NEXT_OFFSET | NUMBER(19,0) | N | — | 下一待读 Kafka offset |
+| CREATE_TIME | DATE | N | SYSDATE | 实测额外必填审计列（拟定结构未列） |
+| UPDATE_TIME | DATE | N | SYSDATE | 进度最近写入时间 |
+
+主键 `PK_CDC_STATS_KAFKA_OFFSET (TASK_CODE, TOPIC_NAME, PARTITION_ID)` 列序一致；CHECK `CK_CDC_STATS_KAFKA_PARTITION (PARTITION_ID >= 0)`、`CK_CDC_STATS_KAFKA_NEXT (NEXT_OFFSET >= 0)` 均 ENABLED。与拟定的差异为 VARCHAR2 采用 CHAR 语义及多出 CREATE_TIME 必填审计列；ASCII 任务编码与 Topic 名下两者为兼容超集，直接复用现存表，不重建、不改名、不 ALTER。CDC_STATS_HOURLY_OVERVIEW 核验时缺失，经负责人批准于 2026-12-08 在开发库建表，实测映射见下。
+
+### 小时表开发库实测物理映射（2026-12-08，已按批准建表）
+
+来源：同目录[核验报告](reports/LARGE-SCREEN-DEV-DB-001/REPORT.md)及[执行记录](reports/LARGE-SCREEN-DEV-DB-001/EXECUTED_DEV_DDL.sql)。建后 0 行。
+
+| 列 | 实测类型 | 可空 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| TASK_CODE | VARCHAR2(64 BYTE) | N | — | 主键第 1 列 |
+| STAT_HOUR | DATE | N | — | 主键第 2 列；上海本地整点 |
+| TOTAL_COUNT | NUMBER(20,0) | N | — | 大于等于 0 |
+| UPDATE_TIME | DATE | N | — | 由写入方显式提供，无数据库默认值 |
+
+主键 `PK_CDC_STATS_HOURLY_OVERVIEW (TASK_CODE, STAT_HOUR)` 列序一致，唯一索引 VALID；CHECK `CK_CDC_STATS_HO_TOTAL (TOTAL_COUNT >= 0)`、`CK_CDC_STATS_HO_HOUR (STAT_HOUR = TRUNC(STAT_HOUR,'HH24'))` 均 ENABLED。项目级单表物理文档见 [CDC_STATS_HOURLY_OVERVIEW.md](../../database/tables/CDC_STATS_HOURLY_OVERVIEW.md)（候选，待批准）。
+
 ## 接入规模与事务
 
 机构取启用探针所关联的 source 类数据源，按 DATA_SOURCE_ID 去重；订阅表按现有启用订阅范围，以源库 ID 和订阅表名组合去重。探针数量沿用启用探针统计。目标清单在 CDC_DATA_SOURCE 中按 LOWER(DATA_SOURCE_CATEGORY) = 'target' 独立读取，保留停用、未订阅及零流量项。机构和目标同名时保留不同 ID 的行。
