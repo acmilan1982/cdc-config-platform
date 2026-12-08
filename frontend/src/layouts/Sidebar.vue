@@ -6,7 +6,7 @@
 
     <el-menu
       :default-active="currentPath"
-      :router="true"
+      :router="false"
       background-color="#232C38"
       text-color="#D5DDE7"
       active-text-color="#B5D7FF"
@@ -31,21 +31,35 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { menuGroups } from '@/config/menu'
 import { triggerLogQueryReinit } from '@/views/log-query/reinitBus'
 
 const route = useRoute()
+const router = useRouter()
 
 const currentPath = computed(() => route.path)
 
+const menuItems = menuGroups.flatMap((group) => group.items)
+
 /**
- * 再次点击当前"日志查询"菜单项时触发页面完整重新初始化（LQ-UI-142~146 / LQ-AC-181）。
- * `:router="true"` 下同路由点击不会重挂载组件，通过事件总线通知页面。
+ * 菜单统一在此处理导航（`:router="false"`）：
+ * - 标记 newTab 的项（独立大屏）用路由解析出的实际地址在新标签打开，并启用 noopener；
+ * - 再次点击当前"日志查询"触发页面完整重新初始化（LQ-UI-142~146 / LQ-AC-181）；
+ * - 其余项在当前标签内切换路由。
  */
 function onMenuSelect(index: string) {
+  const item = menuItems.find((i) => i.path === index)
+  if (item?.newTab) {
+    window.open(router.resolve(index).href, '_blank', 'noopener')
+    return
+  }
   if (index === '/monitor/log-query' && route.path === '/monitor/log-query') {
     triggerLogQueryReinit()
+    return
+  }
+  if (index !== route.path) {
+    router.push(index)
   }
 }
 </script>

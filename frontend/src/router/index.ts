@@ -103,7 +103,7 @@ const routes: RouteRecordRaw[] = [
     path: '/large-screen',
     name: 'LargeScreen',
     component: () => import('@/views/large-screen/LargeScreenPage.vue'),
-    meta: { title: 'CDC 数据同步统计大屏', standalone: true }
+    meta: { title: '数据同步统计大屏', standalone: true }
   }
 ]
 

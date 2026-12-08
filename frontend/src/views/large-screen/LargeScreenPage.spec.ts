@@ -1,0 +1,223 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import LargeScreenPage from './LargeScreenPage.vue'
+import type { DashboardVO } from '@/types/largeScreen'
+
+vi.mock('@/api/largeScreen', () => ({ fetchDashboard: vi.fn() }))
+vi.mock('echarts', () => ({
+  init: vi.fn(() => ({ setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn() })),
+  graphic: { LinearGradient: class { constructor() {} } },
+}))
+
+import { fetchDashboard } from '@/api/largeScreen'
+const mockedFetch = vi.mocked(fetchDashboard)
+
+function trend7(lastDate = '2026-12-08', lastWeekday = '星期一') {
+  return Array.from({ length: 7 }, (_, i) => ({
+    date: i === 6 ? lastDate : `2026-12-0${i + 2}`,
+    weekday: i === 6 ? lastWeekday : '星期一',
+    count: i,
+  }))
+}
+
+function snapshot(over: Partial<DashboardVO> = {}): DashboardVO {
+  return {
+    title: '镜像数据采集统计',
+    subtitle: '',
+    dataUpdateTime: '2026-12-08 10:20:30',
+    dataStatus: 'PARTIAL',
+    coreMetrics: { todaySync: 10, cumulativeSync: 100, todaySuccess: 8, todayError: 2, todaySuccessRate: 80 },
+    coverageStats: { institutionCount: 2, clientCount: 3, sourceDbCount: 2, targetDbCount: 1, subscribeTableCount: 4 },
+    cumulativeRatio: { successCount: 100, errorCount: 0 },
+    todayRatio: { successCount: 8, errorCount: 2 },
+    todayErrorInstitutionCount: 1,
+    sevenDayTrend: trend7(),
+    todayHourlyTrend: Array.from({ length: 24 }, (_, h) => ({
+      hour: h, count: h < 10 ? 0 : h === 10 ? 5 : null, isCurrent: h === 10,
+    })),
+    todaySourceDatabases: [
+      { rank: 1, key: 'S1', name: '机构甲', successCount: 8, errorCount: 2, totalCount: 10 },
+    ],
+    todayTargetDatabases: [
+      { rank: 1, key: 'T1', name: '目标库甲', successCount: 8, errorCount: 2, totalCount: 10 },
+    ],
+    top: { sourceDatabases: [], targetDatabases: [] },
+    orgDetails: [],
+    dataFlows: [],
+    ...over,
+  }
+}
+
+function ok(data: DashboardVO) {
+  return Promise.resolve({ code: 200, message: 'success', data, timestamp: '' })
+}
+
+function zeroSnapshot(): DashboardVO {
+  return snapshot({
+    dataUpdateTime: null,
+    coreMetrics: { todaySync: 0, cumulativeSync: 0, todaySuccess: 0, todayError: 0, todaySuccessRate: 0 },
+    todayRatio: { successCount: 0, errorCount: 0 },
+    todayErrorInstitutionCount: 0,
+    todaySourceDatabases: [
+      { rank: 1, key: 'S1', name: '机构甲', successCount: 0, errorCount: 0, totalCount: 0 },
+    ],
+    todayTargetDatabases: [],
+  })
+}
+
+function setHidden(value: boolean) {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => value })
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
+const originalHidden = Object.getOwnPropertyDescriptor(document, 'hidden')
+
+beforeEach(() => {
+  mockedFetch.mockReset()
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.clearAllMocks()
+  if (originalHidden) Object.defineProperty(document, 'hidden', originalHidden)
+})
+
+describe('LargeScreenPage 标题、更新时间与零值（R05/R06/R09/R12）', () => {
+  it('首次加载展示「数据加载中…」，成功后标题为镜像数据采集统计；更新时间空显示占位符', async () => {
+    mockedFetch.mockReturnValue(ok(zeroSnapshot()))
+    const wrapper = mount(LargeScreenPage)
+    expect(wrapper.text()).toContain('数据加载中…')
+
+    await flushPromises()
+    expect(wrapper.text()).toContain('镜像数据采集统计')
+    expect(wrapper.text()).not.toContain('部分数据')
+    expect(wrapper.find('[data-testid="update-time"]').text()).toContain('—')
+    wrapper.unmount()
+  })
+
+  it('有更新时间时在页头展示', async () => {
+    mockedFetch.mockReturnValue(ok(snapshot()))
+    const wrapper = mount(LargeScreenPage)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="update-time"]').text()).toContain('2026-12-08 10:20:30')
+    wrapper.unmount()
+  })
+
+  it('零同步显示中性环、暂无目标库，源库条宽为零', async () => {
+    mockedFetch.mockReturnValue(ok(zeroSnapshot()))
+    const wrapper = mount(LargeScreenPage)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="donut-empty"]').text()).toBe('暂无今日数据')
+    expect(wrapper.find('[data-testid="target-empty"]').text()).toBe('暂无目标库')
+    const bar = wrapper.find('.lsl-bar')
+    expect(bar.attributes('style')).toContain('0%')
+    wrapper.unmount()
+  })
+})
+
+describe('LargeScreenPage 失败与恢复（R12）', () => {
+  it('首次请求失败显示错误提示', async () => {
+    mockedFetch.mockRejectedValue(new Error('boom'))
+    const wrapper = mount(LargeScreenPage)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="load-error"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('已有快照时刷新失败保留整份快照与更新时间并提示过期，恢复后撤除提示', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const first = snapshot({ dataUpdateTime: '2026-12-08 10:20:30' })
+    mockedFetch.mockReturnValueOnce(ok(first))
+    const wrapper = mount(LargeScreenPage)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="update-time"]').text()).toContain('2026-12-08 10:20:30')
+
+    // 下一次刷新失败
+    mockedFetch.mockRejectedValueOnce(new Error('timeout'))
+    await vi.advanceTimersByTimeAsync(60_000)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="stale-banner"]').exists()).toBe(true)
+    // 快照仍在，更新时间保留
+    expect(wrapper.find('[data-testid="update-time"]').text()).toContain('2026-12-08 10:20:30')
+    expect(wrapper.text()).toContain('机构甲')
+
+    // 再次成功，整体替换并撤除过期提示
+    mockedFetch.mockReturnValueOnce(ok(snapshot({ dataUpdateTime: '2026-12-08 10:21:00' })))
+    await vi.advanceTimersByTimeAsync(60_000)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="stale-banner"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="update-time"]').text()).toContain('2026-12-08 10:21:00')
+    wrapper.unmount()
+  })
+})
+
+describe('LargeScreenPage 可见性与刷新节奏（R05/R12）', () => {
+  it('页面隐藏时暂停定时刷新，恢复可见立即刷新', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    mockedFetch.mockReturnValue(ok(snapshot()))
+    const wrapper = mount(LargeScreenPage)
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+
+    setHidden(true)
+    await vi.advanceTimersByTimeAsync(120_000)
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+
+    setHidden(false)
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('可见时每 60 秒刷新一次', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    mockedFetch.mockReturnValue(ok(snapshot()))
+    const wrapper = mount(LargeScreenPage)
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(3)
+    wrapper.unmount()
+  })
+
+  it('同一时刻最多一个在途请求', async () => {
+    let resolveIt: (v: any) => void = () => {}
+    const pending = new Promise((resolve) => { resolveIt = resolve })
+    mockedFetch.mockReturnValue(pending as any)
+    const wrapper = mount(LargeScreenPage)
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+
+    // 在途期间再次触发可见刷新不再发起请求
+    setHidden(false)
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+
+    resolveIt({ code: 200, message: 'success', data: snapshot(), timestamp: '' })
+    await flushPromises()
+    wrapper.unmount()
+  })
+})
+
+describe('LargeScreenPage 跨午夜快照切换（R10/R12）', () => {
+  it('新快照整体替换后页头日期随 last 自然日切换', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    mockedFetch.mockReturnValueOnce(ok(snapshot({ sevenDayTrend: trend7('2026-12-09', '星期二') })))
+    const wrapper = mount(LargeScreenPage)
+    await flushPromises()
+    expect(wrapper.find('.ls-date').text()).toBe('2026-12-09')
+
+    mockedFetch.mockReturnValueOnce(ok(snapshot({ sevenDayTrend: trend7('2026-12-10', '星期三') })))
+    await vi.advanceTimersByTimeAsync(60_000)
+    await flushPromises()
+    expect(wrapper.find('.ls-date').text()).toBe('2026-12-10')
+    expect(wrapper.find('.ls-weekday').text()).toBe('星期三')
+    wrapper.unmount()
+  })
+})

@@ -14,8 +14,9 @@
         </div>
         <div class="ls-header-right">
           <div class="ls-header-meta">
-            <span v-if="dataStatusText" class="ls-data-status">{{ dataStatusText }}</span>
-            <span v-if="dataUpdateTime" class="ls-update-time">更新 {{ dataUpdateTime }}</span>
+            <span class="ls-update-time" data-testid="update-time">
+              最近更新时间 {{ dataUpdateTime || '—' }}
+            </span>
             <span class="ls-time">{{ currentTime }}</span>
           </div>
         </div>
@@ -23,34 +24,38 @@
     </header>
 
     <div v-if="pageState === 'loading'" class="ls-state-overlay">
-      <div class="ls-state-text">数据加载中...</div>
+      <div class="ls-state-text">数据加载中…</div>
     </div>
 
     <div v-else-if="pageState === 'error'" class="ls-state-overlay">
-      <div class="ls-state-text ls-state-error">数据加载失败，请稍后刷新页面</div>
+      <div class="ls-state-text ls-state-error" data-testid="load-error">数据加载失败，请稍后刷新页面</div>
     </div>
 
     <template v-else>
-      <div v-if="dataStale" class="ls-stale-banner">数据刷新失败，当前数据可能已过期</div>
+      <div v-if="dataStale" class="ls-stale-banner" data-testid="stale-banner">
+        数据刷新失败，当前数据可能已过期
+      </div>
 
       <div class="ls-body">
         <div class="ls-left">
           <LargeScreenLeft
             :core-metrics="dashboardData?.coreMetrics ?? null"
             :today-ratio="dashboardData?.todayRatio ?? null"
-            :source-databases="dashboardData?.top?.sourceDatabases ?? []"
+            :today-error-institution-count="dashboardData?.todayErrorInstitutionCount ?? 0"
+            :source-databases="dashboardData?.todaySourceDatabases ?? []"
           />
         </div>
         <div class="ls-center">
           <LargeScreenCenter
             :core-metrics="dashboardData?.coreMetrics ?? null"
             :coverage-stats="dashboardData?.coverageStats ?? null"
-            :target-databases="dashboardData?.top?.targetDatabases ?? []"
+            :target-databases="dashboardData?.todayTargetDatabases ?? []"
           />
         </div>
         <div class="ls-right">
           <LargeScreenRight
             :seven-day-trend="dashboardData?.sevenDayTrend ?? []"
+            :hourly-trend="dashboardData?.todayHourlyTrend ?? []"
           />
         </div>
       </div>
@@ -70,9 +75,10 @@ import type { DashboardVO } from '@/types/largeScreen'
 
 type PageState = 'loading' | 'ready' | 'error'
 
-const dashboardTitle = ref('CDC 数据同步统计大屏')
-const dataStatusText = ref('')
-const dataUpdateTime = ref('')
+const DEFAULT_TITLE = '镜像数据采集统计'
+
+const dashboardTitle = ref(DEFAULT_TITLE)
+const dataUpdateTime = ref<string | null>(null)
 const dataStale = ref(false)
 const pageState = ref<PageState>('loading')
 const dashboardData = ref<DashboardVO | null>(null)
@@ -86,20 +92,22 @@ let timeTimer: ReturnType<typeof setInterval> | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let pollActive = true
 let fetchInFlight = false
+let disposed = false
 
-const DATA_STATUS_MAP: Record<string, string> = {
-  NORMAL: '数据正常',
-  NO_DATA: '暂无数据',
-  PARTIAL: '部分数据',
-  CATCHING_UP: '追赶中'
-}
-
-function updateDateTime() {
+function updateClock() {
   const now = new Date()
-  currentWeekday.value = weekDays[now.getDay()]
-  currentDate.value = now.getFullYear() + '-' +
-    String(now.getMonth() + 1).padStart(2, '0') + '-' +
-    String(now.getDate()).padStart(2, '0')
+  // 日期与星期优先取接口快照的最后一个自然日，保证跨午夜时与新快照同步切换。
+  const trend = dashboardData.value?.sevenDayTrend
+  const last = trend && trend.length > 0 ? trend[trend.length - 1] : null
+  if (last && last.date) {
+    currentDate.value = last.date
+    currentWeekday.value = last.weekday || weekDays[now.getDay()]
+  } else {
+    currentDate.value = now.getFullYear() + '-' +
+      String(now.getMonth() + 1).padStart(2, '0') + '-' +
+      String(now.getDate()).padStart(2, '0')
+    currentWeekday.value = weekDays[now.getDay()]
+  }
   currentTime.value = String(now.getHours()).padStart(2, '0') + ':' +
     String(now.getMinutes()).padStart(2, '0') + ':' +
     String(now.getSeconds()).padStart(2, '0')
@@ -112,26 +120,34 @@ function handleResize() {
   const scale = Math.min(window.innerWidth / DESIGN_W, window.innerHeight / DESIGN_H)
   const offsetX = (window.innerWidth - DESIGN_W * scale) / 2
   const offsetY = (window.innerHeight - DESIGN_H * scale) / 2
-  const el = document.querySelector('.ls-container') as HTMLElement
+  const el = document.querySelector('.ls-container') as HTMLElement | null
   if (el) {
     el.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${scale})`
   }
 }
 
+function applySnapshot(data: DashboardVO) {
+  dashboardData.value = data
+  dashboardTitle.value = data.title || DEFAULT_TITLE
+  dataUpdateTime.value = data.dataUpdateTime ?? null
+  dataStale.value = false
+  pageState.value = 'ready'
+  updateClock()
+}
+
 async function loadData() {
-  if (fetchInFlight) return
+  if (fetchInFlight || disposed) return
   fetchInFlight = true
   try {
     const res = await fetchDashboard()
-    if (res.code === 200 && res.data) {
-      dashboardData.value = res.data
-      dashboardTitle.value = res.data.title || 'CDC 数据同步统计大屏'
-      dataStatusText.value = DATA_STATUS_MAP[res.data.dataStatus] || res.data.dataStatus || ''
-      dataUpdateTime.value = res.data.dataUpdateTime || ''
-      dataStale.value = false
-      pageState.value = 'ready'
+    if (disposed) return
+    // 业务 code 非 200 或缺失 data 与网络失败同等对待，不保留伪全零成功快照。
+    if (!res || res.code !== 200 || !res.data) {
+      throw new Error('invalid response')
     }
+    applySnapshot(res.data)
   } catch {
+    if (disposed) return
     if (!dashboardData.value) {
       pageState.value = 'error'
     } else {
@@ -158,8 +174,8 @@ onMounted(() => {
   htmlEl.style.cssText = 'margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#060e1c'
   bodyEl.style.cssText = 'margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#060e1c'
 
-  updateDateTime()
-  timeTimer = setInterval(updateDateTime, 2000)
+  updateClock()
+  timeTimer = setInterval(updateClock, 1000)
   window.addEventListener('resize', handleResize)
   handleResize()
   document.addEventListener('visibilitychange', handleVisibilityChange)
@@ -171,6 +187,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   // Restore body/html styles
   document.documentElement.style.cssText = ''
   document.body.style.cssText = ''
@@ -220,7 +237,7 @@ onBeforeUnmount(() => {
   height: 100%;
   padding: 0 96px;
 }
-.ls-header-left { display: flex; align-items: flex-end; gap: 12px; min-width: 200px; }
+.ls-header-left { display: flex; align-items: flex-end; gap: 12px; min-width: 220px; }
 .ls-date-group { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; color: #c8d8e8; font-size: 14px; }
 .ls-weekday { font-size: 14px; }
 .ls-date { font-size: 14px; }
@@ -230,10 +247,9 @@ onBeforeUnmount(() => {
   text-shadow: 0 0 24px rgba(0, 240, 255, 0.6), 0 0 48px rgba(0, 200, 255, 0.4);
   letter-spacing: 6px; margin: 0;
 }
-.ls-header-right { min-width: 200px; text-align: right; }
+.ls-header-right { min-width: 220px; text-align: right; }
 .ls-header-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.ls-data-status { font-size: 12px; color: #00e5ff; background: rgba(0, 229, 255, 0.12); padding: 2px 8px; border-radius: 2px; }
-.ls-update-time { font-size: 11px; color: #8899aa; }
+.ls-update-time { font-size: 12px; color: #8899aa; }
 .ls-time { font-size: 26px; color: #00f0ff; font-weight: 700; font-variant-numeric: tabular-nums; text-shadow: 0 0 16px rgba(0, 240, 255, 0.6); }
 
 .ls-state-overlay { flex: 1; display: flex; align-items: center; justify-content: center; z-index: 5; }
@@ -243,8 +259,8 @@ onBeforeUnmount(() => {
 .ls-stale-banner { width: 100%; text-align: center; padding: 4px 0; font-size: 12px; color: #ffa726; background: rgba(255, 167, 38, 0.08); border-bottom: 1px solid rgba(255, 167, 38, 0.2); z-index: 5; }
 
 .ls-body { flex: 1; display: flex; gap: 0; padding: 0 29px; min-height: 0; position: relative; z-index: 5; }
-.ls-left, .ls-right { width: 442px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; padding-top: 11px; }
-.ls-center { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 11px 19px 0; }
+.ls-left, .ls-right { width: 442px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; padding-top: 11px; min-height: 0; }
+.ls-center { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 11px 19px 0; min-height: 0; }
 
 .ls-footer {
   width: 100%; height: 54px; flex-shrink: 0;

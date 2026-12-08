@@ -1,0 +1,49 @@
+{
+  "realEmpty": {
+    "title": "镜像数据采集统计",
+    "updateTime": "最近更新时间 —",
+    "donutEmpty": "暂无今日数据",
+    "targetRows": 16,
+    "targetEmpty": null,
+    "sourceRows": 1
+  },
+  "rich": {
+    "sourceRows": 40,
+    "scrolling": "true",
+    "paused": "false",
+    "errorDots": 5,
+    "errorInstitution": "5",
+    "targetRows": 5,
+    "targetDbCount": "5",
+    "updateTime": "最近更新时间 2026-12-08 20:30:00",
+    "title": "镜像数据采集统计"
+  },
+  "hover": {
+    "paused": "true",
+    "tipVisible": true,
+    "tipText": "接入机构名称8医院同步量：1,025成功量：1,004错误量：21"
+  },
+  "zero": {
+    "donutEmpty": "暂无今日数据",
+    "targetEmpty": "暂无目标库",
+    "barWidth": "width: 0%;",
+    "updateTime": "最近更新时间 —"
+  },
+  "firstFail": {
+    "errorVisible": true
+  },
+  "recovered": {
+    "errorGone": true,
+    "bodyVisible": true,
+    "sourceRows": 40
+  },
+  "stale": {
+    "staleVisible": true,
+    "updateRetained": true,
+    "updateText": "最近更新时间 2026-12-08 20:30:00"
+  },
+  "menuNewTab": {
+    "popupUrl": "http://127.0.0.1:5173/large-screen",
+    "originalUrl": "http://127.0.0.1:5173/config/data-source"
+  }
+}

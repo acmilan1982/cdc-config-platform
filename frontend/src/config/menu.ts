@@ -2,6 +2,8 @@ export interface MenuItem {
   path: string
   title: string
   icon: string
+  /** 为 true 时点击菜单以新标签页打开（如独立大屏），不在当前管理页内导航。 */
+  newTab?: boolean
 }
 
 export interface MenuGroup {
@@ -27,7 +29,8 @@ export const menuGroups: MenuGroup[] = [
       { path: '/monitor/topic-offset', title: '数据同步进度', icon: 'TrendCharts' },
       { path: '/monitor/log-query', title: '日志查询', icon: 'Document' },
       { path: '/monitor/job-failure/history', title: '故障历史', icon: 'Document' },
-      { path: '/monitor/job-failure', title: '故障监控', icon: 'WarningFilled' }
+      { path: '/monitor/job-failure', title: '故障监控', icon: 'WarningFilled' },
+      { path: '/large-screen', title: '数据同步统计大屏', icon: 'DataBoard', newTab: true }
     ]
   }
 ]
