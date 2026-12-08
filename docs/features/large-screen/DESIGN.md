@@ -1,6 +1,6 @@
 # 镜像数据采集统计 · 功能设计
 
-状态：`DRAFT_PENDING_APPROVAL`。2026-12-07，依据 [R01～R12](REQUIREMENTS.md) 和 [A01～A12](ACCEPTANCE.md) 编制。本文描述目标实现，现场核验和验收待执行。
+状态：`APPROVED`。2026-12-07，依据 [R01～R12](REQUIREMENTS.md) 和 [A01～A12](ACCEPTANCE.md) 编制。2026-12-08 负责人确认功能设计无误，审阅版本 `551465e2a0bca97b5bc114ecad32ddd92b887f5f`。本文描述目标实现，现场核验和验收待执行。
 
 ## 一条日志如何进入大屏
 
