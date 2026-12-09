@@ -92,6 +92,8 @@ let timeTimer: ReturnType<typeof setInterval> | null = null
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let pollActive = true
 let fetchInFlight = false
+// 在途期间再次要求刷新时合并为最多一次待刷新，待当前请求结束且页面仍可见时发出。
+let pendingRefresh = false
 let disposed = false
 
 function updateClock() {
@@ -136,7 +138,12 @@ function applySnapshot(data: DashboardVO) {
 }
 
 async function loadData() {
-  if (fetchInFlight || disposed) return
+  if (disposed) return
+  if (fetchInFlight) {
+    // 同一时刻最多一个在途请求；合并为最多一次待刷新。
+    pendingRefresh = true
+    return
+  }
   fetchInFlight = true
   try {
     const res = await fetchDashboard()
@@ -155,6 +162,11 @@ async function loadData() {
     }
   } finally {
     fetchInFlight = false
+    if (pendingRefresh) {
+      pendingRefresh = false
+      // 页面仍在可见、未卸载时才补发；再次隐藏或卸载后不补发。
+      if (!disposed && !document.hidden) loadData()
+    }
   }
 }
 
@@ -180,7 +192,9 @@ onMounted(() => {
   handleResize()
   document.addEventListener('visibilitychange', handleVisibilityChange)
 
-  loadData()
+  // 挂载时已隐藏则先不请求，恢复可见时再刷新；隐藏期不轮询。
+  pollActive = !document.hidden
+  if (pollActive) loadData()
   pollTimer = setInterval(() => {
     if (pollActive) loadData()
   }, 60_000)

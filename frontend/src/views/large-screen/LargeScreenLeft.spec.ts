@@ -43,11 +43,36 @@ function mountLeft(props: {
   })
 }
 
+// 可控的动画帧调度：测试中手动驱动，避免依赖 jsdom 真实 rAF。
+let rafCb: FrameRequestCallback | null = null
+let rafSeq = 0
+function driveFrame(ts: number) {
+  const cb = rafCb
+  rafCb = null
+  if (cb) cb(ts)
+}
+
+function defineSizes(wrapper: ReturnType<typeof mountLeft>, clientH: number, scrollH: number) {
+  const vp = wrapper.find('[data-testid="source-list"]').element as HTMLElement
+  const track = vp.querySelector('.lsl-source-track') as HTMLElement
+  Object.defineProperty(vp, 'clientHeight', { configurable: true, value: clientH })
+  Object.defineProperty(track, 'scrollHeight', { configurable: true, value: scrollH })
+  return { vp, track }
+}
+
 beforeEach(() => {
+  rafCb = null
+  rafSeq = 0
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    rafCb = cb
+    return ++rafSeq
+  })
+  vi.stubGlobal('cancelAnimationFrame', () => { rafCb = null })
   echartsMock.setOption.mockClear()
   echartsMock.init.mockClear()
 })
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 
@@ -174,6 +199,138 @@ describe('LargeScreenLeft 今日源库同步量（R08）', () => {
     await wrapper.setProps({ sourceDatabases: [item('S2', '机构乙', 5, 0)] })
     await nextTick()
     expect(wrapper.find('[data-testid="source-tip"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('悬停项被移除后清除浮层、解除暂停，仍溢出时恢复滚动', async () => {
+    const forty = Array.from({ length: 40 }, (_, i) =>
+      item('S' + (i + 1), '机构' + (i + 1), 100 - i, 0),
+    )
+    const wrapper = mountLeft({ sourceDatabases: forty })
+    await flushPromises()
+    defineSizes(wrapper, 300, 1200)
+    await wrapper.setProps({ sourceDatabases: forty.map((x) => ({ ...x })) })
+    await nextTick()
+    await flushPromises()
+
+    const viewport = () => wrapper.find('[data-testid="source-list"]')
+    expect(viewport().attributes('data-scrolling')).toBe('true')
+
+    await wrapper.findAll('[data-source-id]')[0].trigger('mouseenter')
+    expect(viewport().attributes('data-paused')).toBe('true')
+    expect(wrapper.find('[data-testid="source-tip"]').exists()).toBe(true)
+
+    // 移除悬停行，列表仍溢出：浮层消失、暂停解除、滚动恢复
+    await wrapper.setProps({ sourceDatabases: forty.slice(1).map((x) => ({ ...x })) })
+    await nextTick()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="source-tip"]').exists()).toBe(false)
+    expect(viewport().attributes('data-paused')).toBe('false')
+    expect(viewport().attributes('data-scrolling')).toBe('true')
+
+    const track = viewport().element.querySelector('.lsl-source-track') as HTMLElement
+    const before = track.style.transform
+    driveFrame(100)
+    driveFrame(200)
+    expect(track.style.transform).not.toBe(before)
+    wrapper.unmount()
+  })
+
+  it('清空列表取消动画并重置滚动态，重新有数据后按实际高度恢复滚动', async () => {
+    const forty = Array.from({ length: 40 }, (_, i) =>
+      item('S' + (i + 1), '机构' + (i + 1), 100 - i, 0),
+    )
+    const wrapper = mountLeft({ sourceDatabases: forty })
+    await flushPromises()
+    defineSizes(wrapper, 300, 1200)
+    await wrapper.setProps({ sourceDatabases: forty.map((x) => ({ ...x })) })
+    await nextTick()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="source-list"]').attributes('data-scrolling')).toBe('true')
+
+    // 清空：动画取消，列表显示空态
+    await wrapper.setProps({ sourceDatabases: [] })
+    await nextTick()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="source-list"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('暂无源库数据')
+    expect(rafCb).toBeNull()
+
+    // 重新填充：按实际高度重新测量，溢出则恢复滚动
+    const refilled = [item('S1', '甲', 5, 0), item('S2', '乙', 3, 0)]
+    await wrapper.setProps({ sourceDatabases: refilled })
+    await nextTick()
+    await flushPromises()
+    defineSizes(wrapper, 300, 400)
+    await wrapper.setProps({ sourceDatabases: refilled.map((x) => ({ ...x })) })
+    await nextTick()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="source-list"]').attributes('data-scrolling')).toBe('true')
+    wrapper.unmount()
+  })
+
+  it('40 行完整滚动周期：触底停留使末行完整出现后再回到开头', async () => {
+    const forty = Array.from({ length: 40 }, (_, i) =>
+      item('S' + (i + 1), '机构' + (i + 1), 100 - i, 0),
+    )
+    const wrapper = mountLeft({ sourceDatabases: forty })
+    await flushPromises()
+    const { track } = defineSizes(wrapper, 300, 400) // 最大可滚动 100px
+    await wrapper.setProps({ sourceDatabases: forty.map((x) => ({ ...x })) })
+    await nextTick()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="source-list"]').attributes('data-scrolling')).toBe('true')
+
+    const seq: string[] = []
+    let ts = 0
+    for (let i = 0; i < 120 && rafCb; i++) {
+      ts += 100
+      driveFrame(ts)
+      seq.push(track.style.transform)
+    }
+
+    // 曾到达末行完整位置
+    const bottom = seq.indexOf('translateY(-100px)')
+    expect(bottom).toBeGreaterThanOrEqual(0)
+    // 触底后连续停留若干帧，使末行完整出现后再回到开头
+    let hold = 0
+    for (let i = bottom; i < seq.length && seq[i] === 'translateY(-100px)'; i++) hold++
+    expect(hold).toBeGreaterThanOrEqual(5)
+    expect(seq.slice(bottom)).toContain('translateY(0px)')
+    wrapper.unmount()
+  })
+
+  it('刷新时保留滚动位置，悬停行仍存在则以新数值更新浮层', async () => {
+    const forty = Array.from({ length: 40 }, (_, i) =>
+      item('S' + (i + 1), '机构' + (i + 1), 100 - i, 0),
+    )
+    const wrapper = mountLeft({ sourceDatabases: forty })
+    await flushPromises()
+    const { track } = defineSizes(wrapper, 300, 1200)
+    await wrapper.setProps({ sourceDatabases: forty.map((x) => ({ ...x })) })
+    await nextTick()
+    await flushPromises()
+
+    let ts = 0
+    for (let i = 0; i < 10; i++) { ts += 100; driveFrame(ts) }
+    const before = track.style.transform
+    expect(before).not.toBe('translateY(0px)')
+
+    // 悬停第 8 行
+    await wrapper.findAll('[data-source-id]')[7].trigger('mouseenter')
+    expect(wrapper.find('[data-testid="source-tip"]').exists()).toBe(true)
+
+    // 刷新：S8 仍在且数值变化
+    const updated = forty.map((x, i) => (i === 7 ? item('S8', '机构8', 999, 1) : { ...x }))
+    await wrapper.setProps({ sourceDatabases: updated })
+    await nextTick()
+    await flushPromises()
+
+    expect(track.style.transform).toBe(before) // 滚动位置保留
+    const tip = wrapper.find('[data-testid="source-tip"]')
+    expect(tip.exists()).toBe(true)
+    expect(tip.text()).toContain('同步量：1,000')
+    expect(wrapper.find('[data-testid="source-list"]').attributes('data-paused')).toBe('true')
     wrapper.unmount()
   })
 })

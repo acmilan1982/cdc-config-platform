@@ -72,13 +72,21 @@ function setHidden(value: boolean) {
 
 const originalHidden = Object.getOwnPropertyDescriptor(document, 'hidden')
 
+function restoreHidden() {
+  // document.hidden 定义在原型上，setHidden 添加的是自有属性，需删除以恢复默认。
+  if (originalHidden) Object.defineProperty(document, 'hidden', originalHidden)
+  else delete (document as any).hidden
+}
+
 beforeEach(() => {
+  // 清理上一用例可能残留的自有 hidden 覆盖
+  if (!originalHidden) delete (document as any).hidden
   mockedFetch.mockReset()
 })
 afterEach(() => {
   vi.useRealTimers()
   vi.clearAllMocks()
-  if (originalHidden) Object.defineProperty(document, 'hidden', originalHidden)
+  restoreHidden()
 })
 
 describe('LargeScreenPage 标题、更新时间与零值（R05/R06/R09/R12）', () => {
@@ -186,22 +194,80 @@ describe('LargeScreenPage 可见性与刷新节奏（R05/R12）', () => {
     wrapper.unmount()
   })
 
-  it('同一时刻最多一个在途请求', async () => {
+  it('同一时刻最多一个在途请求，在途期间恢复可见合并为一次待刷新', async () => {
     let resolveIt: (v: any) => void = () => {}
     const pending = new Promise((resolve) => { resolveIt = resolve })
-    mockedFetch.mockReturnValue(pending as any)
+    mockedFetch.mockReturnValueOnce(pending as any)
+    mockedFetch.mockReturnValue(ok(snapshot()) as any)
     const wrapper = mount(LargeScreenPage)
     await flushPromises()
     expect(mockedFetch).toHaveBeenCalledTimes(1)
 
-    // 在途期间再次触发可见刷新不再发起请求
+    // 在途期间恢复可见：合并为待刷新，不并发发起
     setHidden(false)
     await flushPromises()
     expect(mockedFetch).toHaveBeenCalledTimes(1)
 
+    // 首请求结束且页面仍可见：补发恰好一次
     resolveIt({ code: 200, message: 'success', data: snapshot(), timestamp: '' })
     await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(2)
     wrapper.unmount()
+  })
+
+  it('挂载时已隐藏：不请求、隐藏期不轮询，恢复可见立即刷新', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    setHidden(true)
+    mockedFetch.mockReturnValue(ok(snapshot()))
+    const wrapper = mount(LargeScreenPage)
+    await flushPromises()
+    expect(mockedFetch).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(180_000)
+    await flushPromises()
+    expect(mockedFetch).not.toHaveBeenCalled()
+
+    setHidden(false)
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('在途期间恢复可见后再次隐藏，请求结束不补发', async () => {
+    let resolveIt: (v: any) => void = () => {}
+    const pending = new Promise((resolve) => { resolveIt = resolve })
+    mockedFetch.mockReturnValueOnce(pending as any)
+    const wrapper = mount(LargeScreenPage)
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+
+    setHidden(false) // 请求补发
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+
+    setHidden(true) // 请求结束前再次隐藏
+    resolveIt({ code: 200, message: 'success', data: snapshot(), timestamp: '' })
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('在途期间恢复可见后卸载，请求结束不补发', async () => {
+    let resolveIt: (v: any) => void = () => {}
+    const pending = new Promise((resolve) => { resolveIt = resolve })
+    mockedFetch.mockReturnValueOnce(pending as any)
+    const wrapper = mount(LargeScreenPage)
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+
+    setHidden(false) // 请求补发
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+
+    wrapper.unmount()
+    resolveIt({ code: 200, message: 'success', data: snapshot(), timestamp: '' })
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
   })
 })
 

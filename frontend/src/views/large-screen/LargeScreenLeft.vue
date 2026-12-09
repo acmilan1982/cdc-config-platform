@@ -180,8 +180,11 @@ const scrolling = ref(false)
 const hovered = ref<TopItemVO | null>(null)
 
 const SCROLL_SPEED = 28 // px / 秒
+// 到达末行后停留，确保末行完整出现再回到开头，而不是刚触底就跳转。
+const BOTTOM_HOLD_MS = 700
 let rafId = 0
 let lastTs = 0
+let holdUntil = 0
 let resizeObserver: ResizeObserver | null = null
 
 function canAnimate(): boolean {
@@ -194,25 +197,42 @@ function applyOffset() {
   }
 }
 
+function maxScroll(): number {
+  const vp = viewportRef.value
+  const tr = trackRef.value
+  return vp && tr ? Math.max(0, tr.scrollHeight - vp.clientHeight) : 0
+}
+
 function stopAnim() {
   if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId)
   rafId = 0
   lastTs = 0
+  holdUntil = 0
 }
 
 function tick(ts: number) {
   if (!rafId) return
   if (!lastTs) lastTs = ts
-  const dt = Math.min(0.1, (ts - lastTs) / 1000)
+  const dt = Math.min(0.1, Math.max(0, (ts - lastTs) / 1000))
   lastTs = ts
   if (!paused.value && scrolling.value) {
-    const vp = viewportRef.value
-    const tr = trackRef.value
-    const max = vp && tr ? Math.max(0, tr.scrollHeight - vp.clientHeight) : 0
+    const max = maxScroll()
     if (max > 0) {
-      offset.value += SCROLL_SPEED * dt
-      if (offset.value >= max) offset.value = 0
-      applyOffset()
+      if (holdUntil) {
+        // 末行完整停留结束后回到开头。
+        if (ts >= holdUntil) {
+          holdUntil = 0
+          offset.value = 0
+          applyOffset()
+        }
+      } else {
+        offset.value += SCROLL_SPEED * dt
+        if (offset.value >= max) {
+          offset.value = max
+          holdUntil = ts + BOTTOM_HOLD_MS
+        }
+        applyOffset()
+      }
     }
   }
   rafId = requestAnimationFrame(tick)
@@ -228,16 +248,25 @@ function measure() {
   const vp = viewportRef.value
   const tr = trackRef.value
   if (!vp || !tr) return
-  const max = Math.max(0, tr.scrollHeight - vp.clientHeight)
+  const max = maxScroll()
   scrolling.value = max > 0 && sourceList.value.length > 0
-  if (max === 0) {
+  if (max === 0 || offset.value > max) {
     offset.value = 0
-  } else if (offset.value > max) {
-    offset.value = 0
+    holdUntil = 0
   }
   applyOffset()
   if (scrolling.value) startAnim()
   else stopAnim()
+}
+
+function resetScrollState() {
+  hovered.value = null
+  paused.value = false
+  scrolling.value = false
+  offset.value = 0
+  holdUntil = 0
+  stopAnim()
+  applyOffset()
 }
 
 function onRowEnter(item: TopItemVO) {
@@ -251,12 +280,25 @@ function onRowLeave() {
 }
 
 watch(sourceList, (list) => {
-  // 以 ID 识别行：悬停行仍存在时保留，否则清除。
+  // 列表变空：取消动画并重置滚动态，重新有数据后按实际高度重新测量。
+  if (list.length === 0) {
+    resetScrollState()
+    return
+  }
+  // 以 ID 识别行：仍存在的悬停行保留并显示新数值；消失时清除浮层并解除暂停，溢出时恢复滚动。
   if (hovered.value) {
-    hovered.value = list.find((i) => i.key === hovered.value!.key) ?? null
+    const still = list.find((i) => i.key === hovered.value!.key) ?? null
+    hovered.value = still
+    if (!still) paused.value = false
   }
   nextTick(measure)
 }, { deep: true })
+
+// 视口在「空列表 → 有数据」之间重建时重新绑定尺寸观察。
+watch(viewportRef, (el, prev) => {
+  if (prev && resizeObserver) resizeObserver.unobserve(prev)
+  if (el && resizeObserver) resizeObserver.observe(el)
+})
 
 onMounted(() => {
   initChart()

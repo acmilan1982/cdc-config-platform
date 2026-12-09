@@ -139,16 +139,19 @@ function formatLargeNum(num: number | undefined | null): string {
 }
 
 .lsc-stat-hero {
-  position: absolute; width: 19vw; max-width: 300px; height: 7vh; max-height: 70px;
+  position: absolute; box-sizing: border-box;
+  width: 19vw; max-width: 300px; height: 7vh; max-height: 70px;
   background: url('@/assets/large-screen/source/icon_title.png') no-repeat center;
   background-size: 100% 100%;
-  display: flex; flex-direction: column; justify-content: center; padding: 0 15px 0 60px;
+  display: flex; flex-direction: column; justify-content: center; gap: 3px;
+  /* 背景左侧为装饰图标，留出明确间距避免与文字、数字、单位重叠 */
+  padding: 0 14px 0 86px; text-align: left;
 }
 .lsc-pos-tl { top: 3%; left: 2%; }
 .lsc-pos-tr { top: 3%; right: 2%; }
-.lsc-hero-label { font-size: 14px; color: rgba(255,255,255,0.95); line-height: 1.3; }
-.lsc-hero-value { font-size: 22px; font-weight: 700; color: #00f0ff; line-height: 1.3; text-shadow: 0 0 14px rgba(0,240,255,0.55); }
-.lsc-hero-value :deep(.lsc-unit) { font-size: 11px; color: #a0e8ff; margin-left: 4px; }
+.lsc-hero-label { font-size: 13px; color: rgba(255,255,255,0.95); line-height: 1.25; white-space: nowrap; }
+.lsc-hero-value { font-size: 21px; font-weight: 700; color: #00f0ff; line-height: 1.25; white-space: nowrap; text-shadow: 0 0 14px rgba(0,240,255,0.55); }
+.lsc-hero-value :deep(.lsc-unit) { font-size: 11px; color: #a0e8ff; margin-left: 6px; }
 
 .lsc-stat-icon { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
 .lsc-pos-bl  { bottom: 18%; left: 5%; }

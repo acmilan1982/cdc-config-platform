@@ -1,0 +1,55 @@
+{
+  "center": {
+    "today": {
+      "labelText": "今日同步量",
+      "valueText": "12.3万条",
+      "cardWidth": 300,
+      "labelLeftGap": 86,
+      "valueLeftGap": 86,
+      "valueRightGap": 14,
+      "labelValueVerticalGap": 3
+    },
+    "cumulative": {
+      "labelText": "累计同步量",
+      "valueText": "987.7万条",
+      "cardWidth": 300,
+      "labelLeftGap": 86,
+      "valueLeftGap": 86,
+      "valueRightGap": 14,
+      "labelValueVerticalGap": 3
+    }
+  },
+  "hoverPreserved": {
+    "beforeTip": "接入机构名称8医院同步量：1,025成功量：1,004错误量：21",
+    "afterTip": "接入机构名称8医院同步量：2,222成功量：2,222错误量：0",
+    "viewport": {
+      "scrolling": "true",
+      "paused": "true",
+      "rows": 40
+    }
+  },
+  "hoverRemoved": {
+    "scrolling": "true",
+    "paused": "false",
+    "rows": 39
+  },
+  "sourceEmpty": {
+    "bodyText": "暂无源库数据",
+    "hasViewport": false
+  },
+  "sourceRefilled": {
+    "scrolling": "true",
+    "paused": "false",
+    "rows": 40
+  },
+  "visibility": {
+    "mountedHiddenRequests": 0,
+    "afterVisibleRequests": 1
+  },
+  "inflight": {
+    "beforeRelease": 1,
+    "duringInflight": 1,
+    "afterRelease": 2,
+    "maxConcurrent": 1
+  }
+}
