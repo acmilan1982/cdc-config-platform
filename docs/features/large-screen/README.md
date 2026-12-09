@@ -17,7 +17,7 @@
 
 ### 本轮后续步骤
 
-第 1 步开发库核验及建表已完成，R1 远端复审通过（`bb7488a`）。第 2 步 R2 远端代码复审通过（`2aacfa4`），真实 Kafka 与 Oracle 写入联调待执行。第 3 步 R2 远端复审通过（`4a6e5e7`），开发库已实测大屏查询和快照语句复用同一 Oracle 会话。第 4 步 R1 远端复审通过（`d09c36d`）。`LARGE_SCREEN_KAFKA_STATS` 配置缺项在启动真实消费前另行处理。第 5 步已登记 R2 Kafka 补验及非零页面目测任务；第 6 步待验收与负责人确认。
+第 1 步开发库核验及建表已完成，R1 远端复审通过（`bb7488a`）。第 2 步 R2 远端代码复审通过（`2aacfa4`），真实 Kafka 与 Oracle 写入联调待执行。第 3 步 R2 远端复审通过（`4a6e5e7`），开发库已实测大屏查询和快照语句复用同一 Oracle 会话。第 4 步 R1 远端复审通过（`d09c36d`）。`LARGE_SCREEN_KAFKA_STATS` 配置缺项在启动真实消费前另行处理。第 5 步按 R3 先完成测试，再消费真实开发日志并展示；第 6 步待验收与负责人确认。
 
 | 顺序 | 步骤 | 完成条件 | 状态 |
 | --- | --- | --- | --- |
@@ -25,7 +25,7 @@
 | 2 | Kafka 消费与汇总写入 | 按 [DESIGN](DESIGN.md) 实现配置取值、单分区消费、五表增量与进度同事务提交、异常恢复；移除 Oracle 日志大屏统计，验证日志查询仍可用。 | R2 远端代码复审通过（`2aacfa4`），真实消费与写入联调待执行；`LARGE_SCREEN_KAFKA_STATS` 配置缺项待真实消费前处理 |
 | 3 | 大屏查询接口 | 按 [API](API.md) 完成单接口一致快照查询，核对全量清单、零值、小时序列及字段调整。 | R2 远端复审通过（`4a6e5e7`） |
 | 4 | 页面与菜单入口 | 按 [UI](UI.md) 完成新标签页入口、三栏展示、悬停滚动、刷新与异常状态，并完成前后端联调和自测。 | R1 远端复审通过（`d09c36d`） |
-| 5 | 实现复审与验收 | 复核实际代码差异及测试证据，按 [ACCEPTANCE](ACCEPTANCE.md) 执行 A01～A12，记录各项结果，提交 1920 × 1080 实际页面供负责人目测。 | R1 累计回报 7 PASS、5 BLOCKED；R2 待执行，负责人目测待确认 |
+| 5 | 实现复审与验收 | 复核实际代码差异及测试证据，按 [ACCEPTANCE](ACCEPTANCE.md) 执行 A01～A12，记录各项结果，提交 1920 × 1080 实际页面供负责人目测。 | R1 累计回报 7 PASS、5 BLOCKED；R3 待执行，负责人目测待确认 |
 | 6 | 批准与基线收口 | 处理复审与验收发现，按实际复验结果取得负责人确认，更新功能状态及受影响的项目级基线，核对文档与实现一致性。 | 待执行 |
 
 ### 实施任务登记
@@ -44,7 +44,8 @@
 | 4 · 页面与菜单入口（R1 修订） | [LARGE-SCREEN-DASHBOARD-UI-001-R1](./prompts/LARGE-SCREEN-DASHBOARD-UI-001-R1.md) | 修正源库列表刷新后恢复滚动、可见性恢复刷新及全局概况文字遮挡。 | 已实现并通过本地定向测试，见 [R1 报告](reports/LARGE-SCREEN-DASHBOARD-UI-001/R1-REPORT.md)；远端复审通过（`d09c36d`） |
 | 5 · 实现复审与验收 | [LARGE-SCREEN-ACCEPTANCE-001](./prompts/LARGE-SCREEN-ACCEPTANCE-001.md) | 按批准基线逐项执行 A01～A12，交付验收矩阵、证据及 1920 × 1080 页面供负责人目测。 | 首轮回报 4 PASS、8 BLOCKED，报告待发布复审 |
 | 5 · 实现复审与验收（R1 补验） | [LARGE-SCREEN-ACCEPTANCE-001-R1](./prompts/LARGE-SCREEN-ACCEPTANCE-001-R1.md) | 只读抽样现有开发 Kafka 日志，并在开发 Kafka 和 Oracle 中补验首轮 8 个阻断用例。 | A07/A09/A10 已回报通过，报告待发布复审 |
-| 5 · Kafka 补验与页面目测准备 | [LARGE-SCREEN-ACCEPTANCE-001-R2](./prompts/LARGE-SCREEN-ACCEPTANCE-001-R2.md) | 使用[开发 Kafka](../../baseline/ENVIRONMENT.md)验证剩余五项，生成并保留非零大屏供负责人实际浏览。 | 已登记，待执行 |
+| 5 · Kafka 补验与页面目测准备 | [LARGE-SCREEN-ACCEPTANCE-001-R2](./prompts/LARGE-SCREEN-ACCEPTANCE-001-R2.md) | 使用[开发 Kafka](../../baseline/ENVIRONMENT.md)验证剩余五项，生成并保留非零大屏供负责人实际浏览。 | 已准备审批材料；负责人调整顺序，由 R3 接续 |
+| 5 · Kafka 补验及真实数据展示 | [LARGE-SCREEN-ACCEPTANCE-001-R3](./prompts/LARGE-SCREEN-ACCEPTANCE-001-R3.md) | 先验收剩余五项，通过后按真实进度消费开发日志，在现有页面供负责人目测。 | 待执行 |
 
 后续修正任务单独登记。交付后在原任务行回写结果。
 
