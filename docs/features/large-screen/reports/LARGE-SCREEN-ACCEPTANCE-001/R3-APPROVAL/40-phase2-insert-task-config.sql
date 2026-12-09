@@ -1,0 +1,48 @@
+-- =====================================================================
+-- R3 阶段二 · 40 补建 LARGE_SCREEN_KAFKA_STATS 任务配置（写，带校验）
+-- 目标：开发库 192.168.174.65:1521/prod.enmotech.com（用户/口令本地占位符注入）
+-- 前置：该任务配置当前 0 行（阶段一恢复后为缺失）；不符即回滚退出
+-- 影响：CDC_STATS_TASK_CONFIG +1 行（ENABLED=1, BATCH_SIZE=1000）
+-- 回滚：43-phase2-restore.sql
+-- 说明：阶段一 10-insert-task-config.sql 内容一致；此处仅作阶段二独立入口。
+-- =====================================================================
+WHENEVER SQLERROR EXIT FAILURE ROLLBACK
+SET SERVEROUTPUT ON
+DECLARE
+  v_cnt NUMBER;
+BEGIN
+  SELECT COUNT(*) INTO v_cnt
+    FROM CDC_STATS_TASK_CONFIG
+   WHERE TASK_CODE='LARGE_SCREEN_KAFKA_STATS';
+  IF v_cnt <> 0 THEN
+    RAISE_APPLICATION_ERROR(-20020,
+      '任务配置已存在行数=' || v_cnt || '，拒绝重复插入');
+  END IF;
+
+  INSERT INTO CDC_STATS_TASK_CONFIG (
+    TASK_CODE, TASK_NAME, ENABLED,
+    STARTUP_DELAY_MINUTES, SCHEDULE_INTERVAL_MINUTES, SAFETY_DELAY_MINUTES,
+    BATCH_SIZE, MAX_BATCHES_PER_RUN, MAX_RUN_DURATION_SECONDS,
+    CREATE_TIME, UPDATE_TIME, UPDATED_BY
+  ) VALUES (
+    'LARGE_SCREEN_KAFKA_STATS', 'CDC大屏Kafka统计任务', 1,
+    0, 60, 1,
+    1000, 10, 180,
+    SYSDATE, SYSDATE, 'ACCEPTANCE-R3-P2'
+  );
+  IF SQL%ROWCOUNT <> 1 THEN
+    RAISE_APPLICATION_ERROR(-20021, '插入影响行数=' || SQL%ROWCOUNT || '，期望 1');
+  END IF;
+  COMMIT;
+  DBMS_OUTPUT.PUT_LINE('OK: inserted LARGE_SCREEN_KAFKA_STATS (ENABLED=1, BATCH_SIZE=1000)');
+EXCEPTION
+  WHEN OTHERS THEN
+    ROLLBACK;
+    DBMS_OUTPUT.PUT_LINE('ROLLBACK: ' || SQLERRM);
+    RAISE;
+END;
+/
+PROMPT ===== verify =====
+SELECT TASK_CODE, ENABLED, BATCH_SIZE FROM CDC_STATS_TASK_CONFIG
+ WHERE TASK_CODE='LARGE_SCREEN_KAFKA_STATS';
+EXIT

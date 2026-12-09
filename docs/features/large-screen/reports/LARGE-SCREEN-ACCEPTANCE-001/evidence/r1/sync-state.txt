@@ -1,0 +1,17 @@
+LARGE-SCREEN-ACCEPTANCE-001-R1 · 同步与代码一致性状态
+采集时间：2026-12-09
+
+- 分支：develop
+- 本地 HEAD：00bcd2dfa2a9c90f6c3f6615f891b7ee1bfa936d
+- 远端 origin/develop：fbf91157abdade8f11869818d6f89d050d7e3c0e
+- 关系：本地领先 0 / 落后 1（HEAD...origin/develop = 0 1），属可快进的落后，非分叉。
+- 快进结果：`git merge --ff-only origin/develop` 被拒绝——本地 docs/features/large-screen/README.md 存在未提交改动（首轮回写）会被覆盖。按用户与 R1 提示词要求：不强推、不覆盖、不 stash，保留本地文件，HEAD 维持 00bcd2d。
+- 从指定发布提交读取提示词：`git show fbf9115:.../LARGE-SCREEN-ACCEPTANCE-001-R1.md` 成功。
+- fbf9115 相对 00bcd2d 的改动：仅 docs——README.md（9 增删）+ 新增 R1 提示词（39 行）；无 backend/frontend 改动。
+- 产品代码一致性：`git diff d09c36d HEAD -- backend frontend` 为空（退出码 0）——工作副本产品代码与已复审版本 d09c36d 完全一致。
+- 工作区既有未提交项（保持原样）：
+  - M .claude/settings.local.json（任务无关，未触碰）
+  - M docs/features/large-screen/README.md（首轮回写；本轮暂不覆盖）
+  - ?? docs/features/large-screen/reports/LARGE-SCREEN-ACCEPTANCE-001/（首轮报告与证据；本轮新增 R1-REPORT.md 与 evidence/r1/）
+  - ?? docs/prompts/（任务无关，未触碰）
+  - ?? runtime-logs/（任务无关，未触碰）

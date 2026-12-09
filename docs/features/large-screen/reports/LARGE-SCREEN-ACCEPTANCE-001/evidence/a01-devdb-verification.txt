@@ -1,0 +1,222 @@
+=== TABLES ===
+
+TABLE_NAME															    COL_CNT
+-------------------------------------------------------------------------------------------------------------------------------- ----------
+CDC_STATS_CUMULATIVE_OVERVIEW														  7
+CDC_STATS_DAILY_OVERVIEW														  8
+CDC_STATS_DIM_CUMULATIVE														  9
+CDC_STATS_DIM_DAILY															 10
+CDC_STATS_HOURLY_OVERVIEW														  4
+CDC_STATS_KAFKA_OFFSET															  6
+CDC_STATS_TASK_CONFIG															 12
+=== ROWCOUNTS ===
+
+T			N
+-------------- ----------
+CUMULATIVE		0
+DAILY			0
+DIM_CUMULATIVE		0
+DIM_DAILY		0
+HOURLY			0
+OFFSET			0
+=== TASK_CONFIG ===
+
+TASK_CODE							    ENABLED
+---------------------------------------------------------------- ----------
+LARGE_SCREEN_STATS							  1
+=== EXISTS_KAFKA_TASK ===
+
+KAFKA_TASK_ROWS
+---------------
+	      0
+=== OFFSET_ROWS ===
+select TASK_CODE, TOPIC, PARTITION_ID, NEXT_OFFSET from CDC_STATS_KAFKA_OFFSET
+                  *
+ERROR at line 1:
+ORA-00904: "TOPIC": invalid identifier
+
+
+=== HOURLY_COLS ===
+
+COLUMN_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+DATA_TYPE															 DATA_LENGTH DATA_PRECISION DATA_SCALE N
+-------------------------------------------------------------------------------------------------------------------------------- ----------- -------------- ---------- -
+TASK_CODE
+VARCHAR2																  64			       N
+
+STAT_HOUR
+DATE																	   7			       N
+
+TOTAL_COUNT
+NUMBER																	  22		 20	     0 N
+
+UPDATE_TIME
+DATE																	   7			       N
+
+=== OFFSET_COLS ===
+
+COLUMN_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+DATA_TYPE															 DATA_LENGTH N
+-------------------------------------------------------------------------------------------------------------------------------- ----------- -
+TASK_CODE
+VARCHAR2																 256 N
+
+TOPIC_NAME
+VARCHAR2																 996 N
+
+PARTITION_ID
+NUMBER																	  22 N
+
+NEXT_OFFSET
+NUMBER																	  22 N
+
+CREATE_TIME
+DATE																	   7 N
+
+UPDATE_TIME
+DATE																	   7 N
+
+=== CONSTRAINTS ===
+
+TABLE_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+CONSTRAINT_NAME 														 C STATUS
+-------------------------------------------------------------------------------------------------------------------------------- - --------
+CDC_STATS_HOURLY_OVERVIEW
+CK_CDC_STATS_HO_HOUR														 C ENABLED
+
+CDC_STATS_HOURLY_OVERVIEW
+CK_CDC_STATS_HO_TOTAL														 C ENABLED
+
+CDC_STATS_HOURLY_OVERVIEW
+SYS_C007749															 C ENABLED
+
+CDC_STATS_HOURLY_OVERVIEW
+SYS_C007750															 C ENABLED
+
+CDC_STATS_HOURLY_OVERVIEW
+SYS_C007751															 C ENABLED
+
+CDC_STATS_HOURLY_OVERVIEW
+SYS_C007752															 C ENABLED
+
+CDC_STATS_HOURLY_OVERVIEW
+PK_CDC_STATS_HOURLY_OVERVIEW													 P ENABLED
+
+CDC_STATS_KAFKA_OFFSET
+CK_CDC_STATS_KAFKA_NEXT 													 C ENABLED
+
+CDC_STATS_KAFKA_OFFSET
+CK_CDC_STATS_KAFKA_PARTITION													 C ENABLED
+
+CDC_STATS_KAFKA_OFFSET
+SYS_C007591															 C ENABLED
+
+CDC_STATS_KAFKA_OFFSET
+SYS_C007592															 C ENABLED
+
+CDC_STATS_KAFKA_OFFSET
+SYS_C007593															 C ENABLED
+
+CDC_STATS_KAFKA_OFFSET
+SYS_C007594															 C ENABLED
+
+CDC_STATS_KAFKA_OFFSET
+SYS_C007595															 C ENABLED
+
+CDC_STATS_KAFKA_OFFSET
+SYS_C007596															 C ENABLED
+
+CDC_STATS_KAFKA_OFFSET
+PK_CDC_STATS_KAFKA_OFFSET													 P ENABLED
+
+=== SERVER_TOPIC ===
+
+SERVER_ID			 CONFIG_KEY							  CONFIG_VALUE
+-------------------------------- ---------------------------------------------------------------- ----------------------------------------------------------------
+Server001			 server-log-topic-name						  cdc.sync.server.logs.v1
+=== PK_COLUMNS ===
+
+TABLE_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+CONSTRAINT_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+COLUMN_NAME
+------------------------------------------------------------------------------------------------------------------------------------------------------
+  POSITION
+----------
+CDC_STATS_HOURLY_OVERVIEW
+PK_CDC_STATS_HOURLY_OVERVIEW
+TASK_CODE
+	 1
+
+CDC_STATS_HOURLY_OVERVIEW
+PK_CDC_STATS_HOURLY_OVERVIEW
+STAT_HOUR
+	 2
+
+CDC_STATS_KAFKA_OFFSET
+PK_CDC_STATS_KAFKA_OFFSET
+TASK_CODE
+	 1
+
+CDC_STATS_KAFKA_OFFSET
+PK_CDC_STATS_KAFKA_OFFSET
+TOPIC_NAME
+	 2
+
+CDC_STATS_KAFKA_OFFSET
+PK_CDC_STATS_KAFKA_OFFSET
+PARTITION_ID
+	 3
+
+=== CHECK_DEFS ===
+
+CONSTRAINT_NAME
+--------------------------------------------------------------------------------------------------------------------------------
+SEARCH_CONDITION
+--------------------------------------------------------------------------------
+CK_CDC_STATS_HO_HOUR
+STAT_HOUR = TRUNC(STAT_HOUR,'HH24')
+
+CK_CDC_STATS_HO_TOTAL
+TOTAL_COUNT >= 0
+
+CK_CDC_STATS_KAFKA_NEXT
+NEXT_OFFSET >= 0
+
+CK_CDC_STATS_KAFKA_PARTITION
+PARTITION_ID >= 0
+
+SYS_C007591
+"TASK_CODE" IS NOT NULL
+
+SYS_C007592
+"TOPIC_NAME" IS NOT NULL
+
+SYS_C007593
+"PARTITION_ID" IS NOT NULL
+
+SYS_C007594
+"NEXT_OFFSET" IS NOT NULL
+
+SYS_C007595
+"CREATE_TIME" IS NOT NULL
+
+SYS_C007596
+"UPDATE_TIME" IS NOT NULL
+
+SYS_C007749
+"TASK_CODE" IS NOT NULL
+
+SYS_C007750
+"STAT_HOUR" IS NOT NULL
+
+SYS_C007751
+"TOTAL_COUNT" IS NOT NULL
+
+SYS_C007752
+"UPDATE_TIME" IS NOT NULL
+

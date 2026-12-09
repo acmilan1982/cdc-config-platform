@@ -1,0 +1,32 @@
+-- =====================================================================
+-- LARGE-SCREEN-ACCEPTANCE-001-R2  审批包 01 · 建隔离验收 Schema（在 CDC 账号执行）
+-- 目标库：CDC/CDC@//192.168.174.65:1521/prod.enmotech.com（DB_NAME=prod，执行前复核）
+-- 口令：占位符 &LSACC2_PWD，执行时由 Agent 本地随机生成并仅在 SQL*Plus 会话传入，
+--       不写入本文件、不出现在命令行、不回传。
+-- 影响：仅新建隔离 Schema LSACC_R2 与只读授权；不触碰 CDC 现有数据。
+-- 回滚：DROP USER LSACC_R2 CASCADE;
+-- 执行：sqlplus 'CDC/CDC@...' @01-create-user.sql  (先 DEFINE LSACC2_PWD=...)
+-- =====================================================================
+SET FEEDBACK ON
+SET ECHO OFF
+
+CREATE USER LSACC_R2 IDENTIFIED BY "&LSACC2_PWD"
+  DEFAULT TABLESPACE USERS
+  TEMPORARY TABLESPACE TEMP
+  QUOTA 50M ON USERS;
+
+GRANT CREATE SESSION, CREATE TABLE TO LSACC_R2;
+
+-- 供 CTAS 克隆只读读取 CDC 基线结构（不授予任何写权限）
+GRANT SELECT ON CDC.CDC_DATA_SOURCE                TO LSACC_R2;
+GRANT SELECT ON CDC.CDC_CLIENT_MULTIPLE            TO LSACC_R2;
+GRANT SELECT ON CDC.CDC_DATA_SUBSCRIBE             TO LSACC_R2;
+GRANT SELECT ON CDC.CDC_STATS_CUMULATIVE_OVERVIEW  TO LSACC_R2;
+GRANT SELECT ON CDC.CDC_STATS_DAILY_OVERVIEW       TO LSACC_R2;
+GRANT SELECT ON CDC.CDC_STATS_HOURLY_OVERVIEW      TO LSACC_R2;
+GRANT SELECT ON CDC.CDC_STATS_DIM_CUMULATIVE       TO LSACC_R2;
+GRANT SELECT ON CDC.CDC_STATS_DIM_DAILY            TO LSACC_R2;
+
+PROMPT ===== LSACC_R2 created; grants =====
+SELECT COUNT(*) AS LSACC_R2_CNT FROM ALL_USERS WHERE USERNAME='LSACC_R2';
+EXIT

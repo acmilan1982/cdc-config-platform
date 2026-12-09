@@ -1,0 +1,187 @@
+{
+  "rows": 40,
+  "maxScrollPx": 752,
+  "scrollHeight": 1239,
+  "clientHeight": 487,
+  "expectedCycleMs": 27557,
+  "observed": {
+    "reachedBottom": true,
+    "bottomAtMs": 25631,
+    "wrappedAtMs": 26300,
+    "fullCycleObserved": true,
+    "cycleTimeToWrapMs": 26300,
+    "sampledPlateauAtMaxMs": 586,
+    "sampledPlateauNote": "80ms 采样下限，实际停留受采样相位影响；设计常量 BOTTOM_HOLD_MS=700，前端单测断言触底连续停留 ≥5 帧",
+    "arrivalToWrapSpanMs": 669,
+    "codeBottomHoldMs": 700,
+    "offsetAtWrapSample": 0.5
+  },
+  "samplingIntervalMs": 80,
+  "samplesCount": 314,
+  "sampleTimeline": [
+    {
+      "t": 3,
+      "offset": 36.4,
+      "max": 752
+    },
+    {
+      "t": 843,
+      "offset": 59.7,
+      "max": 752
+    },
+    {
+      "t": 1677,
+      "offset": 83.1,
+      "max": 752
+    },
+    {
+      "t": 2506,
+      "offset": 106.4,
+      "max": 752
+    },
+    {
+      "t": 3335,
+      "offset": 129.3,
+      "max": 752
+    },
+    {
+      "t": 4172,
+      "offset": 153.1,
+      "max": 752
+    },
+    {
+      "t": 5015,
+      "offset": 176.4,
+      "max": 752
+    },
+    {
+      "t": 5942,
+      "offset": 202.5,
+      "max": 752
+    },
+    {
+      "t": 6826,
+      "offset": 227.3,
+      "max": 752
+    },
+    {
+      "t": 7657,
+      "offset": 250.6,
+      "max": 752
+    },
+    {
+      "t": 8486,
+      "offset": 273.9,
+      "max": 752
+    },
+    {
+      "t": 9345,
+      "offset": 297.7,
+      "max": 752
+    },
+    {
+      "t": 10196,
+      "offset": 321.5,
+      "max": 752
+    },
+    {
+      "t": 11025,
+      "offset": 344.9,
+      "max": 752
+    },
+    {
+      "t": 11857,
+      "offset": 368.2,
+      "max": 752
+    },
+    {
+      "t": 12688,
+      "offset": 391.5,
+      "max": 752
+    },
+    {
+      "t": 13518,
+      "offset": 414.4,
+      "max": 752
+    },
+    {
+      "t": 14345,
+      "offset": 437.7,
+      "max": 752
+    },
+    {
+      "t": 15192,
+      "offset": 461.5,
+      "max": 752
+    },
+    {
+      "t": 16027,
+      "offset": 484.8,
+      "max": 752
+    },
+    {
+      "t": 16868,
+      "offset": 507.7,
+      "max": 752
+    },
+    {
+      "t": 17696,
+      "offset": 531.5,
+      "max": 752
+    },
+    {
+      "t": 18522,
+      "offset": 554.8,
+      "max": 752
+    },
+    {
+      "t": 19350,
+      "offset": 577.7,
+      "max": 752
+    },
+    {
+      "t": 20180,
+      "offset": 601,
+      "max": 752
+    },
+    {
+      "t": 21011,
+      "offset": 624.4,
+      "max": 752
+    },
+    {
+      "t": 21843,
+      "offset": 647.7,
+      "max": 752
+    },
+    {
+      "t": 22670,
+      "offset": 671,
+      "max": 752
+    },
+    {
+      "t": 23498,
+      "offset": 693.9,
+      "max": 752
+    },
+    {
+      "t": 24332,
+      "offset": 717.2,
+      "max": 752
+    },
+    {
+      "t": 25196,
+      "offset": 741.5,
+      "max": 752
+    },
+    {
+      "t": 26051,
+      "offset": 752,
+      "max": 752
+    }
+  ],
+  "hoverAfterCycle": {
+    "paused": "true",
+    "tip": "接入机构1医院 同步量：1,200 成功量：1,200 错误量：0"
+  }
+}

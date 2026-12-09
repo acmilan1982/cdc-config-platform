@@ -1,0 +1,88 @@
+{
+  "a05_menu": {
+    "originalUrl": "http://127.0.0.1:5173/config/data-source",
+    "newTabUrl": "http://127.0.0.1:5173/large-screen",
+    "newTabIsLargeScreen": true,
+    "newTabTitle": "镜像数据采集统计",
+    "realEmptyDonut": 1,
+    "originalTabUnchangedAndUsable": true,
+    "pageCount": 2
+  },
+  "a05_content": {
+    "title": "镜像数据采集统计",
+    "updateTimeText": "最近更新时间 2026-12-09 13:10:00",
+    "showsNoPartialHint": true,
+    "requestsBeforeFastForward": 1,
+    "requestsAfter60s": 2,
+    "refreshedAt60s": true
+  },
+  "a06": {
+    "successRateText": "80.00%",
+    "errorInstitutionCount": "1",
+    "successValue": "8",
+    "errorValue": "2",
+    "errorDotCount": 1,
+    "hoverTip": "机构甲 同步量：10 成功量：8 错误量：2"
+  },
+  "a08": {
+    "rowCount": 40,
+    "countsHead": [
+      1200,
+      1175,
+      1150
+    ],
+    "countsTail": [
+      275,
+      0,
+      0
+    ],
+    "widthsHead": [
+      100,
+      97.9167,
+      95.8333
+    ],
+    "descending": true,
+    "widthMonotonic": true,
+    "zeroCount": 2,
+    "scrollingInitial": "true",
+    "transformBefore": "translateY(-35.4648px)",
+    "transformAfter": "translateY(-86.3296px)",
+    "transformChanged": true,
+    "pausedOnHover": "true",
+    "hoverTip": "接入机构1医院 同步量：1,200 成功量：1,200 错误量：0"
+  },
+  "a10": {
+    "sevenDayDates": [
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-06",
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09"
+    ],
+    "sevenDayLen": 7,
+    "hourlyLen": 24,
+    "currentHour": 13,
+    "currentHourCount": 2468,
+    "futureHoursAllNull": true,
+    "rightPanelTitleTexts": [
+      "近 7 天同步量趋势",
+      "今日同步量分时趋势"
+    ]
+  },
+  "a11_empty": {
+    "donutEmptyText": "暂无今日数据"
+  },
+  "a11_firstFail": {
+    "errorText": "数据加载失败，请稍后刷新页面"
+  },
+  "a11_stale": {
+    "initialUpdateTime": "最近更新时间 2026-12-09 10:20:30",
+    "staleBannerShownOnFail": 1,
+    "updateTimeKeptOnFail": "最近更新时间 2026-12-09 10:20:30",
+    "successValueKeptOnFail": "8",
+    "staleBannerRemovedOnRecovery": true,
+    "updateTimeAfterRecovery": "最近更新时间 2026-12-09 10:21:00"
+  }
+}

@@ -1,0 +1,10 @@
+C-1 verification (desensitized)
+- LSACC exists: 1 row in ALL_USERS
+- QUOTA: USERS MAX_BYTES=52428800 (50M)
+- SELECT grants on CDC tables: 8
+- System privileges: CREATE SESSION, CREATE TABLE (no UNLIMITED TABLESPACE)
+- Password: generated locally, stored only in /tmp/lsacc-8090.properties (0600), never printed
+
+C-2b-0: 0 rows (clones have no NOT NULL columns inherited by CTAS)
+C-2b: all 45 actual required columns COVERED
+MISSING_CNT: 0

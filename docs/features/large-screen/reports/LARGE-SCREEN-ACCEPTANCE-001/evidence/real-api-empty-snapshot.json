@@ -1,0 +1,50 @@
+{
+  "request": "GET /api/large-screen/dashboard (real dev DB, read-only)",
+  "http_probe": "curl --noproxy '*' http://127.0.0.1:8080/api/large-screen/dashboard -> HTTP 200, 4045 bytes",
+  "code": 200,
+  "message": "success",
+  "data_keys": [
+    "title",
+    "subtitle",
+    "dataUpdateTime",
+    "dataStatus",
+    "coreMetrics",
+    "coverageStats",
+    "cumulativeRatio",
+    "todayRatio",
+    "sevenDayTrend",
+    "todayErrorInstitutionCount",
+    "todaySourceDatabases",
+    "todayTargetDatabases",
+    "todayHourlyTrend",
+    "top",
+    "orgDetails",
+    "dataFlows"
+  ],
+  "has_top": true,
+  "has_top_tables": false,
+  "dataStatus": "EMPTY",
+  "dataUpdateTime": null,
+  "coreMetrics": {
+    "todaySync": 0,
+    "cumulativeSync": 0,
+    "todaySuccess": 0,
+    "todayError": 0,
+    "todaySuccessRate": 0.0
+  },
+  "coverageStats": {
+    "institutionCount": 1,
+    "clientCount": 1,
+    "sourceDbCount": 1,
+    "targetDbCount": 16,
+    "subscribeTableCount": 9
+  },
+  "todaySourceDatabases_count": 1,
+  "todayTargetDatabases_count": 16,
+  "todaySourceDatabases_all_zero": true,
+  "todayTargetDatabases_all_zero": true,
+  "sevenDayTrend_len": 7,
+  "sevenDayTrend_last_date": "2026-12-09",
+  "todayHourlyTrend_len": 24,
+  "future_hours_null": true
+}
