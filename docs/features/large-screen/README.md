@@ -17,14 +17,14 @@
 
 ### 本轮后续步骤
 
-第 1 步开发库核验及建表已完成，R1 远端复审通过（`bb7488a`）。第 2 步 R2 远端代码复审通过（`2aacfa4`），真实 Kafka 与 Oracle 写入联调待执行。第 3 步 R2 远端复审通过（`4a6e5e7`），开发库已实测大屏查询和快照语句复用同一 Oracle 会话。第 4 步页面与菜单入口已实现并通过本地测试，浏览器证据已采集，待发布授权与远端复审。`LARGE_SCREEN_KAFKA_STATS` 配置缺项在启动真实消费前另行处理。第 5～6 步待后续确认。
+第 1 步开发库核验及建表已完成，R1 远端复审通过（`bb7488a`）。第 2 步 R2 远端代码复审通过（`2aacfa4`），真实 Kafka 与 Oracle 写入联调待执行。第 3 步 R2 远端复审通过（`4a6e5e7`），开发库已实测大屏查询和快照语句复用同一 Oracle 会话。第 4 步初版已推送，远端复审（`10b0457`）结论为 `CHANGES_REQUIRED`，R1 已登记。`LARGE_SCREEN_KAFKA_STATS` 配置缺项在启动真实消费前另行处理。第 5～6 步待后续确认。
 
 | 顺序 | 步骤 | 完成条件 | 状态 |
 | --- | --- | --- | --- |
 | 1 | 开发库核表与建表 | 对照 [DATABASE](DATABASE.md) 核对相关表、约束与任务配置，创建并复核缺表，交付核验结果及供生产人工执行的建表 SQL。 | 开发库核验及建表已完成，R1 远端复审通过；`LARGE_SCREEN_KAFKA_STATS` 配置缺项需在启动真实消费前另行处理 |
 | 2 | Kafka 消费与汇总写入 | 按 [DESIGN](DESIGN.md) 实现配置取值、单分区消费、五表增量与进度同事务提交、异常恢复；移除 Oracle 日志大屏统计，验证日志查询仍可用。 | R2 远端代码复审通过（`2aacfa4`），真实消费与写入联调待执行；`LARGE_SCREEN_KAFKA_STATS` 配置缺项待真实消费前处理 |
 | 3 | 大屏查询接口 | 按 [API](API.md) 完成单接口一致快照查询，核对全量清单、零值、小时序列及字段调整。 | R2 远端复审通过（`4a6e5e7`） |
-| 4 | 页面与菜单入口 | 按 [UI](UI.md) 完成新标签页入口、三栏展示、悬停滚动、刷新与异常状态，并完成前后端联调和自测。 | 已实现并通过本地测试，见 [REPORT](reports/LARGE-SCREEN-DASHBOARD-UI-001/REPORT.md)；待发布授权与远端复审 |
+| 4 | 页面与菜单入口 | 按 [UI](UI.md) 完成新标签页入口、三栏展示、悬停滚动、刷新与异常状态，并完成前后端联调和自测。 | 初版远端复审需修订，R1 已登记 |
 | 5 | 实现复审与验收 | 复核实际代码差异及测试证据，按 [ACCEPTANCE](ACCEPTANCE.md) 执行 A01～A12，记录各项结果，提交 1920 × 1080 实际页面供负责人目测。 | 待执行，12 项 NOT_RUN |
 | 6 | 批准与基线收口 | 处理复审与验收发现，按实际复验结果取得负责人确认，更新功能状态及受影响的项目级基线，核对文档与实现一致性。 | 待执行 |
 
@@ -40,7 +40,8 @@
 | 3 · 大屏查询接口 | [LARGE-SCREEN-DASHBOARD-API-001](./prompts/LARGE-SCREEN-DASHBOARD-API-001.md) | 实现单接口一致快照、全量今日列表与趋势数据，交付接口契约和回归测试证据。 | 已实现并通过本地测试，见 [REPORT](reports/LARGE-SCREEN-DASHBOARD-API-001/REPORT.md)；远端复审 `CHANGES_REQUIRED`（`f67a4d2`） |
 | 3 · 大屏查询接口（R1 补验） | [LARGE-SCREEN-DASHBOARD-API-001-R1](./prompts/LARGE-SCREEN-DASHBOARD-API-001-R1.md) | 验证 MyBatis 大屏查询复用 Oracle 快照，补回非源库过滤与累计排行名称回退断言。 | 已实现并通过本地测试，见 [R1-REPORT](reports/LARGE-SCREEN-DASHBOARD-API-001/R1-REPORT.md)；远端复审 `CHANGES_REQUIRED`（`69b9d9a`） |
 | 3 · 大屏查询接口（R2 补验） | [LARGE-SCREEN-DASHBOARD-API-001-R2](./prompts/LARGE-SCREEN-DASHBOARD-API-001-R2.md) | 观测建立 Oracle 快照与实际 MyBatis 查询所用连接及执行顺序。 | 已实现并通过本地测试，见 [R2 报告](reports/LARGE-SCREEN-DASHBOARD-API-001/R2-REPORT.md)；远端复审通过（`4a6e5e7`） |
-| 4 · 页面与菜单入口 | [LARGE-SCREEN-DASHBOARD-UI-001](./prompts/LARGE-SCREEN-DASHBOARD-UI-001.md) | 接入运行监控菜单，按批准界面设计完成大屏与刷新交互，交付浏览器验证证据。 | 已实现并通过本地测试，见 [REPORT](reports/LARGE-SCREEN-DASHBOARD-UI-001/REPORT.md)；待发布授权与远端复审 |
+| 4 · 页面与菜单入口 | [LARGE-SCREEN-DASHBOARD-UI-001](./prompts/LARGE-SCREEN-DASHBOARD-UI-001.md) | 接入运行监控菜单，按批准界面设计完成大屏与刷新交互，交付浏览器验证证据。 | 已实现并通过本地测试，见 [REPORT](reports/LARGE-SCREEN-DASHBOARD-UI-001/REPORT.md)；远端复审 `CHANGES_REQUIRED`（`10b0457`） |
+| 4 · 页面与菜单入口（R1 修订） | [LARGE-SCREEN-DASHBOARD-UI-001-R1](./prompts/LARGE-SCREEN-DASHBOARD-UI-001-R1.md) | 修正源库列表刷新后恢复滚动、可见性恢复刷新及全局概况文字遮挡。 | 已登记，待执行 |
 
 后续修正任务单独登记。交付后在原任务行回写结果。
 
