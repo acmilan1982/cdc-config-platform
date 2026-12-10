@@ -45,7 +45,7 @@
 | 5 · 实现复审与验收 | [LARGE-SCREEN-ACCEPTANCE-001](./prompts/LARGE-SCREEN-ACCEPTANCE-001.md) | 按批准基线逐项执行 A01～A12，交付验收矩阵、证据及 1920 × 1080 页面供负责人目测。 | 首轮页面层 4 PASS、8 BLOCKED；结论已并入最终报告 |
 | 5 · 实现复审与验收（R1 补验） | [LARGE-SCREEN-ACCEPTANCE-001-R1](./prompts/LARGE-SCREEN-ACCEPTANCE-001-R1.md) | 只读抽样现有开发 Kafka 日志，并在开发 Kafka 和 Oracle 中补验首轮 8 个阻断用例。 | A07/A09/A10 已回报通过；结论已并入最终报告 |
 | 5 · Kafka 补验与页面目测准备 | [LARGE-SCREEN-ACCEPTANCE-001-R2](./prompts/LARGE-SCREEN-ACCEPTANCE-001-R2.md) | 使用[开发 Kafka](../../baseline/ENVIRONMENT.md)验证剩余五项，生成并保留非零大屏供负责人实际浏览。 | 审批材料已准备；由 R3 接续执行（方案 A，无需播种） |
-| 5 · Kafka 补验及真实数据展示 | [LARGE-SCREEN-ACCEPTANCE-001-R3](./prompts/LARGE-SCREEN-ACCEPTANCE-001-R3.md) | 先验收剩余五项，通过后按真实进度消费开发日志，在现有页面供负责人目测。 | 已执行并通过：`PASS` 12（A03「提交失败/结果未知」子项 `BLOCKED`），阶段二真实日志页面三面对账通过，见 [REPORT](reports/LARGE-SCREEN-ACCEPTANCE-001/REPORT.md) |
+| 5 · Kafka 补验及真实数据展示 | [LARGE-SCREEN-ACCEPTANCE-001-R3](./prompts/LARGE-SCREEN-ACCEPTANCE-001-R3.md) | 先验收剩余五项，通过后按真实进度消费开发日志，在现有页面供负责人目测。 | 已执行并通过：`PASS` 12（A03「提交失败/结果未知」子项 `BLOCKED`），阶段二真实日志页面三面对账通过，停机后续跑与跨日验证通过（2026-12-10），见 [REPORT](reports/LARGE-SCREEN-ACCEPTANCE-001/REPORT.md) |
 
 后续修正任务单独登记。交付后在原任务行回写结果。
 
