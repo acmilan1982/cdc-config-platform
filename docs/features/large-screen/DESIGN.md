@@ -35,3 +35,20 @@
 ## 验证边界
 
 A01～A04、A12 重点验证起点、跨日、跳过、提交前后重启及并发回滚；A05～A11 联合验证接口、时间边界、全量列表和页面状态。位点过期、越过末尾及跨批查询一致性另作设计级测试。上线前核对消费吞吐与生产积压；浏览器刷新频率与后台消费频率独立。
+
+## 全息箭头版 B 前端设计
+
+状态：APPROVED。2026-12-10，负责人按 LARGE-SCREEN-B-DESIGN-APPROVAL-001 批准。视觉与交互见 [UI](UI.md#全息箭头版-b-界面设计)。
+
+| 区域 | 数据来源 |
+| --- | --- |
+| 标题、当前时间、最近更新时间 | title、前端北京时间日期及时钟、dataUpdateTime。更新时间为接口值，空值使用占位符。 |
+| 今日同步概况 | coreMetrics.todaySuccess、todayError、todaySuccessRate 和 todayErrorInstitutionCount。今日为零走中性环。 |
+| 全局采集链路 | coreMetrics.todaySync、cumulativeSync，coverageStats.institutionCount、subscribeTableCount、clientCount、targetDbCount。链路节点和流光是视觉素材。 |
+| 源库与目标库 | todaySourceDatabases、todayTargetDatabases。key 识别行，name 显示名称，totalCount/successCount/errorCount 用于准确条数及详情。 |
+| 趋势 | sevenDayTrend.date/count，todayHourlyTrend.hour/count/isCurrent。当前与未来以同一份快照确定。 |
+
+- 页面继续负责请求、完整快照替换、可见性和 60 秒轮询，复用在途防重及退出清理。主题及全屏切换只更新视图与图表尺寸。
+- 复用项目内 ECharts、打包素材与 Vue 组件。动态图表和列表绑定真实快照，名称用 Vue 文本绑定。
+- 本轮复用现有 API 和数据快照，无需 DDL、DML、Kafka 配置调整或统计重算。零值和异常用定向样例补验。
+- 专项验收执行 A13～A16，回归 A05～A11 受影响行为。开发环境验证以读取现有快照为主。

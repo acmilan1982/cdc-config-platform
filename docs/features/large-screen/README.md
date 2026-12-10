@@ -2,6 +2,14 @@
 
 [项目基线入口](../../baseline/README.md) → [功能总索引](../README.md) → 数据同步统计大屏
 
+## 当前调整 · 全息箭头版 B 视觉改版
+
+需求与验收、界面设计均已获负责人批准，待实施。以[全息箭头版 B 原稿](evidence/design-reference/large-screen-holographic-arrow-b.html)为视觉参照，见[改版需求](REQUIREMENTS.md#全息箭头版-b-改版需求)、[专项验收](ACCEPTANCE.md#全息箭头版-b-专项验收)、[界面设计](UI.md#全息箭头版-b-界面设计)和[字段映射](DESIGN.md#全息箭头版-b-前端设计)。
+
+| 步骤 | 任务 | 目的 | 状态 |
+| --- | --- | --- | --- |
+| B 版整屏实施与自测 | [LARGE-SCREEN-B-UI-001](prompts/LARGE-SCREEN-B-UI-001.md) | 在现有大屏路由实现 B 版整屏视觉、接入真实快照并验证 A13～A16 | 待下发 |
+
 ## 当前调整 · Kafka 统计与页面内容
 
 批准记录：2026-12-07，项目负责人审核通过，任务编号 `LARGE-SCREEN-KAFKA-BASELINE-APPROVAL-001`，审阅版本 `5b1803a417c4f0661af0f40a65c49c07b6323170`。
