@@ -9,6 +9,7 @@
 | 步骤 | 任务 | 目的 | 状态 |
 | --- | --- | --- | --- |
 | B 版整屏实施与自测 | [LARGE-SCREEN-B-UI-001](prompts/LARGE-SCREEN-B-UI-001.md) | 在现有大屏路由实现 B 版整屏视觉、接入真实快照并验证 A13～A16 | 待下发 |
+| B 版布局与目测修正（R1） | [LARGE-SCREEN-B-UI-001-R1](prompts/LARGE-SCREEN-B-UI-001-R1.md) | 保持 B 版视觉，适配 1K、2K 普通最大化并调整源库和目标库列表 | 待下发 |
 
 ## 当前调整 · Kafka 统计与页面内容
 

@@ -45,7 +45,7 @@ A01～A04、A12 重点验证起点、跨日、跳过、提交前后重启及并�
 | 标题、当前时间、最近更新时间 | title、前端北京时间日期及时钟、dataUpdateTime。更新时间为接口值，空值使用占位符。 |
 | 今日同步概况 | coreMetrics.todaySuccess、todayError、todaySuccessRate 和 todayErrorInstitutionCount。今日为零走中性环。 |
 | 全局采集链路 | coreMetrics.todaySync、cumulativeSync，coverageStats.institutionCount、subscribeTableCount、clientCount、targetDbCount。链路节点和流光是视觉素材。 |
-| 源库与目标库 | todaySourceDatabases、todayTargetDatabases。key 识别行，name 显示名称，totalCount/successCount/errorCount 用于准确条数及详情。 |
+| 源库与目标库 | todaySourceDatabases、todayTargetDatabases 仍返回全量。key 识别行，name 显示名称，totalCount/successCount/errorCount 用于准确条数及详情。源库全量渲染，目标库由前端按视口能容纳的完整行数从头截取。coverageStats.targetDbCount 独立显示接入总数。 |
 | 趋势 | sevenDayTrend.date/count，todayHourlyTrend.hour/count/isCurrent。当前与未来以同一份快照确定。 |
 
 - 页面继续负责请求、完整快照替换、可见性和 60 秒轮询，复用在途防重及退出清理。主题及全屏切换只更新视图与图表尺寸。
