@@ -52,3 +52,11 @@ A01～A04、A12 重点验证起点、跨日、跳过、提交前后重启及并�
 - 复用项目内 ECharts、打包素材与 Vue 组件。动态图表和列表绑定真实快照，名称用 Vue 文本绑定。
 - 本轮复用现有 API 和数据快照，无需 DDL、DML、Kafka 配置调整或统计重算。零值和异常用定向样例补验。
 - 专项验收执行 A13～A16，回归 A05～A11 受影响行为。开发环境验证以读取现有快照为主。
+
+## B 版 R2 接入机构清单设计
+
+2026-12-11 负责人批准 R2 设计及契约（LARGE-SCREEN-B-UI-001-R2，审阅底本 e0d56eb953c06d439889e9e8017c1c14ca222355）。实现与验收待执行。
+
+在现有 Oracle 事务级只读快照内独立查询 `CDC_DATA_SOURCE`。仅取 `DATA_SOURCE_ID`、`DATA_SOURCE_ORG`，使用 `FG_ACTIVE = '1' AND UPPER(DATA_SOURCE_CATEGORY) = 'SOURCE'`。复用今日源库明细、三项补零、机构名称回退、排序和排名。用同一清单计算 `institutionCount` 和 `todayErrorInstitutionCount`。
+
+既有启用探针及绑定源库查询继续服务于 `clientCount`、兼容字段 `sourceDbCount` 和订阅表去重计数。订阅表数继续按旧范围与规则计算。R2 复用现有表、事务、接口和 DTO。

@@ -24,3 +24,13 @@ GET /api/large-screen/dashboard，无请求参数、无请求体。沿用平台�
 例如当前为上海时间 10:20，09 点无消息、10 点已统计 18 条，接口中相邻点依次为 `{"hour":9,"count":0,"isCurrent":false}`、`{"hour":10,"count":18,"isCurrent":true}`、`{"hour":11,"count":null,"isCurrent":false}`。页面按 24 个点画出时间轴，未来点保留空位。
 
 对应 R05～R10、R12；A05～A11 校验字段含义、全量与零值、失败恢复及时间边界。大屏接口沿用同一基本路径，日志查询接口独立。
+
+## B 版 R2 接入机构语义
+
+| 字段 | R2 定义 |
+| --- | --- |
+| `todaySourceDatabases` | 由启用且类别为 SOURCE 的数据源清单生成，类别忽略大小写。按 ID 匹配今日源库维度，有统计填实际值，无统计补 0。按总量降序、同量按 ID 升序。 |
+| `coverageStats.institutionCount` | 等于 `todaySourceDatabases` 的全量行数。 |
+| `todayErrorInstitutionCount` | `todaySourceDatabases` 中今日 `errorCount > 0` 的机构行数。 |
+
+沿用现有接口路径、响应结构和字段类型。`sourceDbCount` 为兼容字段，继续使用既有探针关联口径。`clientCount`、`subscribeTableCount`、目标库以及总量统计继续沿用原口径。
