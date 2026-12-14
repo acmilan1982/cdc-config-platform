@@ -1,4 +1,4 @@
-# 镜像数据采集统计 · 功能设计
+# 数据同步观测中心 · 功能设计
 
 状态：`APPROVED`。2026-12-07，依据 [R01～R12](REQUIREMENTS.md) 和 [A01～A12](ACCEPTANCE.md) 编制。2026-12-08 负责人确认功能设计无误，审阅版本 `551465e2a0bca97b5bc114ecad32ddd92b887f5f`。本文描述目标实现，现场核验和验收待执行。
 
@@ -42,7 +42,7 @@ A01～A04、A12 重点验证起点、跨日、跳过、提交前后重启及并�
 
 | 区域 | 数据来源 |
 | --- | --- |
-| 标题、当前时间、最近更新时间 | title、前端北京时间日期及时钟、dataUpdateTime。更新时间为接口值，空值使用占位符。 |
+| 标题、当前时间、最近更新时间 | 前端固定标题「数据同步观测中心」、前端北京时间日期及时钟、dataUpdateTime。更新时间为接口值，空值使用占位符。 |
 | 今日同步概况 | coreMetrics.todaySuccess、todayError、todaySuccessRate 和 todayErrorInstitutionCount。今日为零走中性环。 |
 | 全局采集链路 | coreMetrics.todaySync、cumulativeSync，coverageStats.institutionCount、subscribeTableCount、clientCount、targetDbCount。链路节点和流光是视觉素材。 |
 | 源库与目标库 | todaySourceDatabases、todayTargetDatabases 仍返回全量。key 识别行，name 显示名称，totalCount/successCount/errorCount 用于准确条数及详情。源库全量渲染，目标库由前端按视口能容纳的完整行数从头截取。coverageStats.targetDbCount 独立显示接入总数。 |
@@ -60,3 +60,11 @@ A01～A04、A12 重点验证起点、跨日、跳过、提交前后重启及并�
 在现有 Oracle 事务级只读快照内独立查询 `CDC_DATA_SOURCE`。仅取 `DATA_SOURCE_ID`、`DATA_SOURCE_ORG`，使用 `FG_ACTIVE = '1' AND UPPER(DATA_SOURCE_CATEGORY) = 'SOURCE'`。复用今日源库明细、三项补零、机构名称回退、排序和排名。用同一清单计算 `institutionCount` 和 `todayErrorInstitutionCount`。
 
 既有启用探针及绑定源库查询继续服务于 `clientCount`、兼容字段 `sourceDbCount` 和订阅表去重计数。订阅表数继续按旧范围与规则计算。R2 复用现有表、事务、接口和 DTO。
+
+## B 版 R3 前端显示设计
+
+- 页面主标题由前端显示「数据同步观测中心」。菜单、路由与 API 的 title 兼容字段沿用既有定义。
+- 在大屏前端复用统一格式化函数。输入为接口整数条数，按原值判断 0 与 1～99。其余按每 100 条折算 0.01 万条并四舍五入，可用整数商和余数实现，避免浮点临界误差。固定两位并分组。悬停按原值加千分位和「条」。各项独立换算，合计取接口原值。
+- 排名、橙点、错误色、峰值、环形比例、横条和图表几何全部依赖原始数据。刻度从原始整数换算为万条，按间隔选取可区分相邻刻度的精度，最多四位。未来 null 保持空位且无零值提示。
+- 分时空态随有效快照的 todaySync 切换。首次请求失败沿用错误提示，刷新失败保留原快照和过期提示，恢复或跨日后重新判定。零值标注与当前小时标注分层，避免竖线穿字。
+- 在现有五列布局的两个连接区域内分别绘制局部 SVG，按节点可见主体中心对齐，使用独立渐变标识。按容器变化重算位置，避免全屏切换、刷新后丢失动画或叠加图层。
