@@ -6,7 +6,7 @@
 - 分支：`develop`
 - 任务开始前 Commit：`00bcd2dfa2a9c90f6c3f6615f891b7ee1bfa936d`
 - 提示词来源提交：`e0d56eb953c06d439889e9e8017c1c14ca222355`（`docs/features/large-screen/prompts/LARGE-SCREEN-B-UI-001-R1.md`）
-- 依据：R17～R20、[UI](../UI.md#全息箭头版-b-界面设计)、[DESIGN](../DESIGN.md#全息箭头版-b-前端设计)、[B 版原稿](../evidence/design-reference/large-screen-holographic-arrow-b.html)
+- 依据：R17～R20、[UI](../../UI.md#全息箭头版-b-界面设计)、[DESIGN](../../DESIGN.md#全息箭头版-b-前端设计)、[B 版原稿](../../evidence/design-reference/large-screen-holographic-arrow-b.html)
 - 状态：**实现与本地自测完成（含三轮细节修正），待负责人复审与目测；未提交、未推送。**
 
 在上一任务 `LARGE-SCREEN-B-UI-001` 的未提交实现上继续修正，未改动接口契约、统计口径、DDL/DML、Kafka 配置或消费位点。本轮（第三轮）按负责人对 1K 普通最大化预览的目测反馈，修正全局采集链路、接入机构监控、近 7 天趋势、今日分时趋势四处可读性细节，见 §4.9。

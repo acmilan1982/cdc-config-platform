@@ -6,7 +6,7 @@
 - 分支：`develop`
 - 任务开始前 Commit：`00bcd2dfa2a9c90f6c3f6615f891b7ee1bfa936d`
 - 提示词来源提交：`8faa300fc501131a4bfd80ccfb05e21a23d22e60`（`docs/features/large-screen/prompts/LARGE-SCREEN-B-UI-001.md`）
-- 依据：R13～R16、A13～A16、[UI](../UI.md#全息箭头版-b-界面设计)、[DESIGN](../DESIGN.md#全息箭头版-b-前端设计)、[B 版原稿](../evidence/design-reference/large-screen-holographic-arrow-b.html)
+- 依据：R13～R16、A13～A16、[UI](../../UI.md#全息箭头版-b-界面设计)、[DESIGN](../../DESIGN.md#全息箭头版-b-前端设计)、[B 版原稿](../../evidence/design-reference/large-screen-holographic-arrow-b.html)
 - 状态：**实现与本地自测完成，待负责人复审与目测；未提交、未推送。**
 
 `git diff 00bcd2d 8faa300 -- frontend backend` 为空，前端/后端源码与复审基线一致，本次在现有 `develop` 工作区实现。
