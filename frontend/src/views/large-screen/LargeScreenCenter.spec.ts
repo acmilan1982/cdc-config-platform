@@ -40,7 +40,7 @@ describe('LargeScreenCenter 全局概况（R07）', () => {
     })
     await flushPromises()
     const text = wrapper.text()
-    expect(text).toContain('全局概况')
+    expect(text).toContain('全局采集链路')
     expect(text).toContain('今日同步量')
     expect(text).toContain('累计同步量')
     expect(text).toContain('接入机构数')
@@ -75,9 +75,9 @@ describe('LargeScreenCenter 今日目标库同步量（R09）', () => {
     expect(rows).toHaveLength(5)
     expect(rows.map((r) => r.attributes('data-target-id'))).toEqual(['T1', 'T2', 'T3', 'T4', 'T5'])
 
-    // 零值行保留，三个数值列均为 0
+    // 零值行保留；数值列按 R24 万条规则显示为 0.00
     const zeroRow = rows[1].findAll('td')
-    expect(zeroRow.map((td) => td.text())).toEqual(['目标库乙', '0', '0', '0'])
+    expect(zeroRow.map((td) => td.text())).toEqual(['目标库乙', '0.00', '0.00', '0.00'])
 
     expect(wrapper.find('[data-testid="target-db-count"]').text()).toBe('5')
     wrapper.unmount()

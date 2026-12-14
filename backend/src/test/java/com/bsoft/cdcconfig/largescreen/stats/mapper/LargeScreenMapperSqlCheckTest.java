@@ -78,18 +78,36 @@ class LargeScreenMapperSqlCheckTest {
 
     @Test
     void coverageDoesNotUseOrgDedupInSql() throws Exception {
-        // 覆盖规模不得在 SQL 侧按 DATA_SOURCE_ORG 做 COUNT(DISTINCT ...) 去重
+        // R17 允许 SELECT DATA_SOURCE_ORG 生成机构名称，但机构清单必须按 DATA_SOURCE_ID 一家一行，
+        // 不得在 SQL 侧按 ORG 去重或分组（否则会把同名不同 ID 合并）。
         for (Method method : LargeScreenMapper.class.getDeclaredMethods()) {
             org.apache.ibatis.annotations.Select select =
                     method.getAnnotation(org.apache.ibatis.annotations.Select.class);
             if (select != null) {
                 for (String sql : select.value()) {
-                    String upper = sql.toUpperCase();
-                    assertFalse(upper.contains("DATA_SOURCE_ORG"),
-                            method.getName() + " references DATA_SOURCE_ORG in SQL: " + sql);
+                    String upper = sql.toUpperCase().replaceAll("\\s+", " ");
+                    assertFalse(upper.contains("COUNT(DISTINCT DATA_SOURCE_ORG"),
+                            method.getName() + " dedups by DATA_SOURCE_ORG: " + sql);
+                    assertFalse(upper.contains("DISTINCT DATA_SOURCE_ORG"),
+                            method.getName() + " dedups by DATA_SOURCE_ORG: " + sql);
+                    assertFalse(upper.contains("GROUP BY DATA_SOURCE_ORG"),
+                            method.getName() + " groups by DATA_SOURCE_ORG: " + sql);
                 }
             }
         }
+    }
+
+    @Test
+    void enabledSourceInstitutionListKeyedById() throws Exception {
+        // 接入机构清单：按 DATA_SOURCE_ID 选行、以 FG_ACTIVE='1' + UPPER(category)='SOURCE' 过滤
+        Method method = LargeScreenMapper.class.getDeclaredMethod("selectEnabledSourceDataSources");
+        org.apache.ibatis.annotations.Select select =
+                method.getAnnotation(org.apache.ibatis.annotations.Select.class);
+        String sql = select.value()[0].toUpperCase().replaceAll("\\s+", " ");
+        assertTrue(sql.contains("DATA_SOURCE_ID"), sql);
+        assertTrue(sql.contains("FG_ACTIVE = '1'"), sql);
+        assertTrue(sql.contains("UPPER(DATA_SOURCE_CATEGORY) = 'SOURCE'"), sql);
+        assertFalse(sql.contains("COUNT("), sql);
     }
 
     @Test

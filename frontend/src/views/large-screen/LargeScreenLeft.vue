@@ -1,85 +1,83 @@
 <template>
   <div class="lsl-container">
-    <!-- 今日同步概况 -->
-    <div class="lsl-panel lsl-summary-panel">
-      <div class="lsl-panel-header">今日同步概况</div>
-      <div class="lsl-panel-body lsl-summary-body">
-        <div class="lsl-chart-wrap">
-          <div ref="ratioChartRef" class="lsl-chart"></div>
-          <div class="lsl-chart-center">
-            <template v-if="totalRatioCount === 0">
-              <div class="lsl-center-empty" data-testid="donut-empty">暂无今日数据</div>
-            </template>
-            <template v-else>
-              <div class="lsl-center-pct">{{ successRatePct }}%</div>
-              <div class="lsl-center-sub">成功率</div>
-            </template>
-          </div>
-        </div>
-        <div class="lsl-summary-stats">
-          <div class="lsl-summary-stat">
-            <div class="lsl-stat-label">成功量</div>
-            <div class="lsl-stat-value lsl-color-success">{{ fmtInt(successCount) }}</div>
-          </div>
-          <div class="lsl-summary-stat">
-            <div class="lsl-stat-label">错误量</div>
-            <div class="lsl-stat-value lsl-color-error">{{ fmtInt(errorCount) }}</div>
-          </div>
-          <div class="lsl-summary-stat">
-            <div class="lsl-stat-label">出错机构数</div>
-            <div class="lsl-stat-value lsl-color-warn" data-testid="error-institution">{{ fmtInt(errorInstitutionCount) }}</div>
-          </div>
+    <LargeScreenPanel title="今日同步概况" body-class="lsl-summary-body">
+      <div class="lsl-chart-wrap">
+        <div ref="ratioChartRef" class="lsl-chart"></div>
+        <div class="lsl-chart-center">
+          <template v-if="totalRatioCount === 0">
+            <div class="lsl-center-empty" data-testid="donut-empty">暂无今日数据</div>
+          </template>
+          <template v-else>
+            <div class="lsl-center-pct">{{ successRatePct }}%</div>
+            <div class="lsl-center-sub">成功率</div>
+          </template>
         </div>
       </div>
-    </div>
+      <div class="lsl-overview-kpis">
+        <div class="lsl-mini-kpi">
+          <span class="lsl-stat-label">成功量</span>
+          <span class="lsl-stat-value lsl-color-success">{{ fmtInt(successCount) }}</span>
+        </div>
+        <div class="lsl-mini-kpi">
+          <span class="lsl-stat-label">错误量</span>
+          <span class="lsl-stat-value lsl-color-error">{{ fmtInt(errorCount) }}</span>
+        </div>
+        <div class="lsl-mini-kpi">
+          <span class="lsl-stat-label">出错机构数</span>
+          <span class="lsl-stat-value lsl-color-warn" data-testid="error-institution">{{ fmtInt(errorInstitutionCount) }}</span>
+        </div>
+      </div>
+    </LargeScreenPanel>
 
-    <!-- 今日源库同步量（全量） -->
-    <div class="lsl-panel lsl-source-panel">
-      <div class="lsl-panel-header">今日源库同步量</div>
-      <div class="lsl-panel-body lsl-source-body">
-        <div v-if="sourceList.length === 0" class="lsl-empty">暂无源库数据</div>
-        <div
-          v-else
-          ref="viewportRef"
-          class="lsl-source-viewport"
-          data-testid="source-list"
-          :data-scrolling="scrolling ? 'true' : 'false'"
-          :data-paused="paused ? 'true' : 'false'"
-        >
-          <div ref="trackRef" class="lsl-source-track">
-            <div
-              v-for="item in sourceList"
-              :key="item.key"
-              class="lsl-source-row"
-              :data-source-id="item.key"
-              @mouseenter="onRowEnter(item)"
-              @mouseleave="onRowLeave"
-            >
-              <div class="lsl-row-main">
-                <span v-if="(item.errorCount || 0) > 0" class="lsl-error-dot" data-testid="error-dot"></span>
-                <span class="lsl-row-name" :title="item.name">{{ item.name }}</span>
-                <div class="lsl-bar-wrap">
-                  <div class="lsl-bar" :style="{ width: barWidth(item) }"></div>
-                </div>
-                <span class="lsl-row-count">{{ fmtInt(item.totalCount) }}</span>
+    <LargeScreenPanel title="接入机构监控" unit="单位：万条" body-class="lsl-source-body">
+      <div v-if="sourceList.length === 0" class="lsl-empty">暂无源库数据</div>
+      <div
+        v-else
+        ref="viewportRef"
+        class="lsl-source-viewport"
+        data-testid="source-list"
+        :data-scrolling="scrolling ? 'true' : 'false'"
+        :data-paused="paused ? 'true' : 'false'"
+      >
+        <div ref="trackRef" class="lsl-source-track">
+          <div
+            v-for="(item, idx) in sourceList"
+            :key="item.key"
+            class="lsl-source-row"
+            :class="{ 'is-error': (item.errorCount || 0) > 0 }"
+            :data-source-id="item.key"
+            @mouseenter="onRowEnter(item)"
+            @mouseleave="onRowLeave"
+          >
+            <div class="lsl-row-main">
+              <span class="lsl-rank">{{ item.rank || idx + 1 }}</span>
+              <span v-if="(item.errorCount || 0) > 0" class="lsl-error-dot" data-testid="error-dot"></span>
+              <span class="lsl-row-name" :title="item.name">{{ item.name }}</span>
+              <div class="lsl-bar-track">
+                <div class="lsl-bar" :style="{ width: barWidth(item) }"></div>
               </div>
+              <span class="lsl-row-count">{{ formatWan(item.totalCount) }}</span>
             </div>
           </div>
-          <div v-if="hovered" class="lsl-tip" data-testid="source-tip">
-            <div class="lsl-tip-name">{{ hovered.name }}</div>
-            <div class="lsl-tip-line">同步量：{{ fmtInt(hovered.totalCount) }}</div>
-            <div class="lsl-tip-line">成功量：<span class="lsl-color-success">{{ fmtInt(hovered.successCount) }}</span></div>
-            <div class="lsl-tip-line">错误量：<span class="lsl-color-error">{{ fmtInt(hovered.errorCount) }}</span></div>
-          </div>
+        </div>
+        <div v-if="hovered" class="lsl-tip" data-testid="source-tip">
+          <div class="lsl-tip-name">{{ hovered.name }}</div>
+          <div class="lsl-tip-line">同步量：{{ fmtInt(hovered.totalCount) }} 条</div>
+          <div class="lsl-tip-line">成功量：<span class="lsl-color-success">{{ fmtInt(hovered.successCount) }} 条</span></div>
+          <div class="lsl-tip-line">错误量：<span class="lsl-color-error">{{ fmtInt(hovered.errorCount) }} 条</span></div>
         </div>
       </div>
-    </div>
+    </LargeScreenPanel>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import * as echarts from 'echarts'
+import LargeScreenPanel from './LargeScreenPanel.vue'
+import { chartColorsOf } from './theme'
+import { formatWan } from './format'
+import type { ThemeKey } from './theme'
 import type { CoreMetricsVO, DataRatioVO, TopItemVO } from '@/types/largeScreen'
 
 const props = defineProps<{
@@ -87,6 +85,7 @@ const props = defineProps<{
   todayRatio: DataRatioVO | null
   todayErrorInstitutionCount: number
   sourceDatabases: TopItemVO[]
+  theme?: ThemeKey
 }>()
 
 const ratioChartRef = ref<HTMLElement | null>(null)
@@ -110,6 +109,7 @@ const successRatePct = computed(() => {
   if (totalRatioCount.value === 0) return '0.00'
   return ((successCount.value / totalRatioCount.value) * 100).toFixed(2)
 })
+const successRateValue = computed(() => Number(successRatePct.value) || 0)
 
 const maxTotal = computed(() =>
   sourceList.value.reduce((m, item) => Math.max(m, item.totalCount || 0), 0),
@@ -126,40 +126,63 @@ function fmtInt(v: number | undefined | null): string {
   return v.toLocaleString()
 }
 
-// ---- 环形图 ----
+// ---- 环形图（B 版三层同心环：外细环 + 垂直渐变主环 + 内细环）----
 function buildChartOption(): echarts.EChartsOption {
-  const s = successCount.value
-  const e = errorCount.value
+  const c = chartColorsOf(props.theme)
   if (totalRatioCount.value === 0) {
+    // R22：零值中性环提亮，叠加内外两条淡蓝灰环，避免整块过暗。
     return {
-      series: [{
-        type: 'pie', radius: ['58%', '74%'], center: ['50%', '50%'],
-        silent: true,
-        label: { show: false },
-        data: [{ value: 1, name: '', itemStyle: { color: 'rgba(120,150,180,0.22)' } }],
-      }],
+      series: [
+        {
+          type: 'pie', radius: ['58%', '74%'], center: ['50%', '50%'],
+          silent: true,
+          label: { show: false },
+          data: [{ value: 1, name: '', itemStyle: { color: 'rgba(176,206,240,0.46)' } }],
+        },
+        {
+          type: 'pie', radius: ['62.5%', '64%'], center: ['50%', '50%'],
+          silent: true,
+          label: { show: false },
+          data: [{ value: 100, itemStyle: { color: 'rgba(176,206,240,0.5)' } }],
+        },
+      ],
     } as echarts.EChartsOption
   }
   return {
-    tooltip: {
-      trigger: 'item',
-      formatter: (p: any) => {
-        const pct = totalRatioCount.value > 0 ? ((p.value / totalRatioCount.value) * 100).toFixed(2) : '0.00'
-        return `${p.name}: ${Number(p.value).toLocaleString()} (${pct}%)`
+    series: [
+      {
+        type: 'pie', center: ['50%', '50%'], radius: ['87%', '88.8%'], silent: true,
+        label: { show: false },
+        data: [{ value: 100, itemStyle: { color: c.primary, opacity: 0.68 } }],
       },
-      textStyle: { color: '#fff', fontSize: 12 },
-    },
-    legend: { bottom: 2, textStyle: { color: '#b0c8e0', fontSize: 11 } },
-    series: [{
-      type: 'pie', radius: ['58%', '74%'], center: ['50%', '46%'],
-      avoidLabelOverlap: false,
-      itemStyle: { borderColor: 'transparent', borderWidth: 0 },
-      label: { show: false },
-      data: [
-        { value: s, name: '成功', itemStyle: { color: '#00e5ff' } },
-        { value: e, name: '错误', itemStyle: { color: '#ff6b6b' } },
-      ],
-    }],
+      {
+        type: 'gauge', center: ['50%', '50%'], startAngle: 90, endAngle: -270, radius: '81%',
+        pointer: { show: false },
+        progress: {
+          show: true, roundCap: true, clip: false,
+          itemStyle: {
+            shadowBlur: 10,
+            shadowColor: c.primary,
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: c.ok },
+              { offset: 1, color: c.primary },
+            ]),
+          },
+        },
+        axisLine: { lineStyle: { width: 17, color: [[1, 'rgba(255,255,255,0.07)']] } },
+        splitLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { show: false },
+        title: { show: false },
+        detail: { show: false },
+        data: [{ value: successRateValue.value, name: '成功率' }],
+      },
+      {
+        type: 'pie', center: ['50%', '50%'], radius: ['62.5%', '64%'], silent: true,
+        label: { show: false },
+        data: [{ value: 100, itemStyle: { color: c.primary, opacity: 0.5 } }],
+      },
+    ],
   } as echarts.EChartsOption
 }
 
@@ -169,7 +192,14 @@ function initChart() {
   ratioChart.setOption(buildChartOption())
 }
 
-watch([successCount, errorCount], () => { ratioChart?.setOption(buildChartOption()) })
+// 页面改为 CSS 布局后，容器随视口变化，需要让图表跟随重算尺寸。
+function resizeChart() {
+  ratioChart?.resize()
+}
+
+watch([successRateValue, totalRatioCount, () => props.theme], () => {
+  ratioChart?.setOption(buildChartOption(), true)
+})
 
 // ---- 源库清单自动循环滚动 ----
 const viewportRef = ref<HTMLElement | null>(null)
@@ -219,7 +249,6 @@ function tick(ts: number) {
     const max = maxScroll()
     if (max > 0) {
       if (holdUntil) {
-        // 末行完整停留结束后回到开头。
         if (ts >= holdUntil) {
           holdUntil = 0
           offset.value = 0
@@ -280,12 +309,10 @@ function onRowLeave() {
 }
 
 watch(sourceList, (list) => {
-  // 列表变空：取消动画并重置滚动态，重新有数据后按实际高度重新测量。
   if (list.length === 0) {
     resetScrollState()
     return
   }
-  // 以 ID 识别行：仍存在的悬停行保留并显示新数值；消失时清除浮层并解除暂停，溢出时恢复滚动。
   if (hovered.value) {
     const still = list.find((i) => i.key === hovered.value!.key) ?? null
     hovered.value = still
@@ -294,7 +321,6 @@ watch(sourceList, (list) => {
   nextTick(measure)
 }, { deep: true })
 
-// 视口在「空列表 → 有数据」之间重建时重新绑定尺寸观察。
 watch(viewportRef, (el, prev) => {
   if (prev && resizeObserver) resizeObserver.unobserve(prev)
   if (el && resizeObserver) resizeObserver.observe(el)
@@ -303,6 +329,7 @@ watch(viewportRef, (el, prev) => {
 onMounted(() => {
   initChart()
   nextTick(measure)
+  window.addEventListener('resize', resizeChart)
   if (typeof ResizeObserver !== 'undefined' && viewportRef.value) {
     resizeObserver = new ResizeObserver(() => measure())
     resizeObserver.observe(viewportRef.value)
@@ -313,69 +340,69 @@ onBeforeUnmount(() => {
   ratioChart?.dispose()
   ratioChart = null
   stopAnim()
+  window.removeEventListener('resize', resizeChart)
   resizeObserver?.disconnect()
   resizeObserver = null
 })
 </script>
 
 <style scoped>
-.lsl-container { height: 100%; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+.lsl-container { height: 100%; display: grid; grid-template-rows: 44fr 56fr; gap: 16px; min-height: 0; }
 
-.lsl-panel {
-  display: flex; flex-direction: column;
-  border: 1px solid rgba(0, 210, 255, 0.3); background: rgba(5, 22, 52, 0.85); position: relative;
-}
-.lsl-panel::before {
-  content: ''; position: absolute; top: -1px; left: 15px; right: 15px; height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.5), transparent);
-}
-.lsl-panel-header {
-  height: 34px; line-height: 34px; text-align: center; font-size: 14px; font-weight: 700;
-  color: #e0f4ff; background: url('@/assets/large-screen/source/panel_bg.png') no-repeat center;
-  background-size: 100% 100%;
-}
-.lsl-panel-body { flex: 1; min-height: 0; position: relative; }
-
-/* 今日同步概况 */
-.lsl-summary-panel { flex: 2.2; min-height: 0; }
-.lsl-summary-body { display: flex; flex-direction: column; padding: 2px 10px 6px; }
+.lsl-summary-body { padding-top: 2px; }
 .lsl-chart-wrap { position: relative; flex: 1; min-height: 0; }
 .lsl-chart { width: 100%; height: 100%; }
-.lsl-chart-center { position: absolute; top: 44%; left: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; }
-.lsl-center-pct { font-size: 22px; font-weight: 700; color: #00f4ff; text-shadow: 0 0 14px rgba(0,244,255,0.6); }
-.lsl-center-sub { font-size: 11px; color: #7bd8f7; margin-top: 2px; }
-.lsl-center-empty { font-size: 13px; color: #8aa0b8; white-space: nowrap; }
+.lsl-chart-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; }
+.lsl-center-pct { font-size: 30px; font-weight: 700; color: var(--ls-status-ok); text-shadow: 0 0 14px var(--ls-primary-soft); font-variant-numeric: tabular-nums; }
+.lsl-center-sub { font-size: 13px; color: var(--ls-text-sub); margin-top: 4px; }
+.lsl-center-empty { font-size: 16px; font-weight: 600; color: var(--ls-text-sub); white-space: nowrap; text-shadow: 0 0 12px var(--ls-primary-soft); }
 
-.lsl-summary-stats { display: flex; gap: 6px; padding-top: 4px; }
-.lsl-summary-stat { flex: 1; text-align: center; }
-.lsl-stat-label { font-size: 11px; color: #a0b8d0; margin-bottom: 2px; }
-.lsl-stat-value { font-size: 18px; font-weight: 700; color: #00f0ff; text-shadow: 0 0 10px rgba(0,240,255,0.4); }
-.lsl-color-success { color: #69f0ae; text-shadow: 0 0 10px rgba(105,240,174,0.4); }
-.lsl-color-error { color: #ff6b6b; text-shadow: 0 0 10px rgba(255,107,107,0.4); }
-.lsl-color-warn { color: #ffd54f; text-shadow: 0 0 10px rgba(255,213,79,0.4); }
+.lsl-overview-kpis { display: grid; grid-template-columns: 1.75fr 0.85fr 1fr; border-top: 1px solid rgba(110, 160, 220, 0.16); flex-shrink: 0; padding: 10px 4px 2px; }
+.lsl-mini-kpi { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 4px 14px; }
+.lsl-mini-kpi:not(:last-child)::after { content: ''; position: absolute; right: 0; top: 14%; height: 72%; width: 1px; background: rgba(110, 160, 220, 0.25); }
+.lsl-stat-label { font-size: 14px; color: var(--ls-text-sub); white-space: nowrap; }
+.lsl-stat-value { font-size: 24px; font-weight: 700; color: var(--ls-primary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lsl-color-success { color: var(--ls-status-ok); }
+.lsl-color-error { color: var(--ls-status-err); }
+.lsl-color-warn { color: var(--ls-accent-warm); }
 
-/* 今日源库同步量 */
-.lsl-source-panel { flex: 3; min-height: 0; }
-.lsl-source-body { overflow: hidden; }
-.lsl-empty { text-align: center; padding-top: 24px; color: #8aa0b8; font-size: 13px; }
-.lsl-source-viewport { position: relative; height: 100%; overflow: hidden; padding: 4px 10px; }
+.lsl-source-body { overflow: hidden; padding-top: 2px; }
+.lsl-empty { padding-top: 24px; text-align: center; color: var(--ls-text-muted); font-size: 14px; }
+.lsl-source-viewport { position: relative; height: 100%; overflow: hidden; }
 .lsl-source-track { will-change: transform; }
-.lsl-source-row { border-bottom: 1px solid rgba(0, 200, 255, 0.06); }
-.lsl-source-row:last-child { border-bottom: none; }
-.lsl-row-main { display: flex; align-items: center; height: 30px; font-size: 12px; }
-.lsl-row-main:hover { background: rgba(0, 200, 255, 0.06); }
-.lsl-error-dot { width: 7px; height: 7px; border-radius: 50%; background: #ff8f2e; box-shadow: 0 0 6px rgba(255,143,46,0.8); flex-shrink: 0; margin-right: 6px; }
-.lsl-row-name { width: 108px; flex-shrink: 0; color: #d8e8f8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lsl-bar-wrap { flex: 1; min-width: 0; height: 8px; margin: 0 8px; background: rgba(0, 200, 255, 0.08); border-radius: 4px; overflow: hidden; }
-.lsl-bar { height: 100%; background: linear-gradient(90deg, rgba(0,229,255,0.5), #00e5ff); border-radius: 4px; transition: width 0.4s ease; }
-.lsl-row-count { width: 68px; flex-shrink: 0; text-align: right; color: #00f4ff; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lsl-source-row { padding: 0 2px; }
+.lsl-row-main {
+  display: grid;
+  /* R21：机构名称列固定宽度并单行省略，横条轨道占剩余宽度且加宽，数值列固定保证完整。 */
+  grid-template-columns: 26px 8px 144px minmax(0, 1fr) 74px;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  margin-bottom: 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 14px;
+}
+/* 2K 普通最大化：名称列 180–200px、横条轨道 ≥180px（R21）。 */
+@media (min-width: 2200px) {
+  .lsl-row-main { grid-template-columns: 26px 8px 190px minmax(0, 1fr) 80px; }
+}
+/* 显式列位置：无错误点时该行少一个子元素，若依赖自动排布名称会落进 8px 的错误点列被压成窄条。 */
+.lsl-rank { grid-column: 1; text-align: center; font-weight: 700; color: var(--ls-text-muted); }
+.lsl-error-dot { grid-column: 2; width: 8px; height: 8px; border-radius: 50%; background: var(--ls-status-err); box-shadow: 0 0 8px var(--ls-status-err); }
+.lsl-row-name { grid-column: 3; min-width: 0; color: var(--ls-text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lsl-bar-track { grid-column: 4; height: 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.09); overflow: hidden; }
+.lsl-bar { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--ls-primary), var(--ls-status-ok)); box-shadow: 0 0 10px var(--ls-primary-soft); transition: width 0.4s ease; }
+.lsl-source-row.is-error .lsl-bar { background: var(--ls-status-err); }
+.lsl-row-count { grid-column: 5; text-align: right; font-weight: 700; color: var(--ls-text-main); font-variant-numeric: tabular-nums; }
 
 .lsl-tip {
-  position: absolute; top: 6px; right: 10px; z-index: 20;
-  background: rgba(4, 20, 50, 0.96); border: 1px solid rgba(0, 229, 255, 0.6);
-  border-radius: 4px; padding: 8px 12px; min-width: 180px; max-width: 300px;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.5); pointer-events: none;
+  position: absolute; top: 6px; right: 6px; z-index: 20;
+  background: rgba(4, 20, 50, 0.96); border: 1px solid var(--ls-border-glow);
+  border-radius: 6px; padding: 8px 12px; min-width: 180px; max-width: 300px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); pointer-events: none;
 }
-.lsl-tip-name { font-size: 13px; font-weight: 700; color: #f0f8ff; margin-bottom: 4px; word-break: break-all; }
-.lsl-tip-line { font-size: 12px; color: #c0d0e0; line-height: 1.6; }
+.lsl-tip-name { font-size: 13px; font-weight: 700; color: var(--ls-text-main); margin-bottom: 4px; word-break: break-all; }
+.lsl-tip-line { font-size: 12px; color: var(--ls-text-sub); line-height: 1.6; }
 </style>

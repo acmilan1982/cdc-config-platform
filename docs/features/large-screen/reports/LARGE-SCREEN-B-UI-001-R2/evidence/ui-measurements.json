@@ -1,0 +1,576 @@
+{
+  "r1k": {
+    "tag": "1k-1920x947",
+    "innerW": 1920,
+    "innerH": 947,
+    "pageScrollW": 1920,
+    "titles": [
+      {
+        "title": "今日同步概况",
+        "text": {
+          "left": 202.5,
+          "right": 301.5,
+          "top": 111.2,
+          "bottom": 136.8,
+          "width": 99,
+          "height": 25.6
+        },
+        "trap": {
+          "left": 23,
+          "right": 481,
+          "top": 105,
+          "bottom": 149,
+          "width": 458,
+          "height": 44
+        },
+        "allowedLeft": 137.5,
+        "allowedRight": 366.5,
+        "inside": true,
+        "lines": 1,
+        "whiteSpace": "nowrap",
+        "fontSize": "16px"
+      },
+      {
+        "title": "接入机构监控",
+        "text": {
+          "left": 202.5,
+          "right": 301.5,
+          "top": 483.2,
+          "bottom": 508.8,
+          "width": 99,
+          "height": 25.6
+        },
+        "trap": {
+          "left": 23,
+          "right": 481,
+          "top": 477,
+          "bottom": 521,
+          "width": 458,
+          "height": 44
+        },
+        "allowedLeft": 137.5,
+        "allowedRight": 366.5,
+        "inside": true,
+        "lines": 1,
+        "whiteSpace": "nowrap",
+        "fontSize": "16px"
+      },
+      {
+        "title": "全局采集链路",
+        "text": {
+          "left": 870.5,
+          "right": 969.5,
+          "top": 111.2,
+          "bottom": 136.8,
+          "width": 99,
+          "height": 25.6
+        },
+        "trap": {
+          "left": 499,
+          "right": 1341,
+          "top": 105,
+          "bottom": 149,
+          "width": 842,
+          "height": 44
+        },
+        "allowedLeft": 709.5,
+        "allowedRight": 1130.5,
+        "inside": true,
+        "lines": 1,
+        "whiteSpace": "nowrap",
+        "fontSize": "16px"
+      },
+      {
+        "title": "今日目标库同步量",
+        "text": {
+          "left": 854,
+          "right": 986,
+          "top": 596.4,
+          "bottom": 622,
+          "width": 132,
+          "height": 25.6
+        },
+        "trap": {
+          "left": 499,
+          "right": 1341,
+          "top": 590.2,
+          "bottom": 634.2,
+          "width": 842,
+          "height": 44
+        },
+        "allowedLeft": 709.5,
+        "allowedRight": 1130.5,
+        "inside": true,
+        "lines": 1,
+        "whiteSpace": "nowrap",
+        "fontSize": "16px"
+      },
+      {
+        "title": "近 7 天同步量趋势",
+        "text": {
+          "left": 1558.4,
+          "right": 1697.6,
+          "top": 111.2,
+          "bottom": 136.8,
+          "width": 139.3,
+          "height": 25.6
+        },
+        "trap": {
+          "left": 1359,
+          "right": 1897,
+          "top": 105,
+          "bottom": 149,
+          "width": 538,
+          "height": 44
+        },
+        "allowedLeft": 1493.5,
+        "allowedRight": 1762.5,
+        "inside": true,
+        "lines": 1,
+        "whiteSpace": "nowrap",
+        "fontSize": "16px"
+      },
+      {
+        "title": "今日同步量分时趋势",
+        "text": {
+          "left": 1553.7,
+          "right": 1702.3,
+          "top": 483.2,
+          "bottom": 508.8,
+          "width": 148.5,
+          "height": 25.6
+        },
+        "trap": {
+          "left": 1359,
+          "right": 1897,
+          "top": 477,
+          "bottom": 521,
+          "width": 538,
+          "height": 44
+        },
+        "allowedLeft": 1493.5,
+        "allowedRight": 1762.5,
+        "inside": true,
+        "lines": 1,
+        "whiteSpace": "nowrap",
+        "fontSize": "16px"
+      }
+    ],
+    "stage": {
+      "left": 517,
+      "right": 1323,
+      "top": 239,
+      "bottom": 455.2,
+      "width": 806,
+      "height": 216.2
+    },
+    "nodesInside": true,
+    "linkBetween": true,
+    "nodes": [
+      {
+        "cls": "lsc-topo-node-img left",
+        "r": {
+          "left": 544.3,
+          "right": 697.3,
+          "top": 242.7,
+          "bottom": 422.7,
+          "width": 153,
+          "height": 179.9
+        }
+      },
+      {
+        "cls": "lsc-topo-node-img mid",
+        "r": {
+          "left": 853.9,
+          "right": 986.1,
+          "top": 239,
+          "bottom": 426.4,
+          "width": 132.2,
+          "height": 187.4
+        }
+      },
+      {
+        "cls": "lsc-topo-node-img right",
+        "r": {
+          "left": 1142.7,
+          "right": 1295.7,
+          "top": 242.7,
+          "bottom": 422.7,
+          "width": 153,
+          "height": 179.9
+        }
+      }
+    ],
+    "links": [
+      {
+        "left": 710.5,
+        "right": 819.5,
+        "top": 239,
+        "bottom": 426.4,
+        "width": 108.9,
+        "height": 187.4
+      },
+      {
+        "left": 1020.5,
+        "right": 1129.4,
+        "top": 239,
+        "bottom": 426.4,
+        "width": 108.9,
+        "height": 187.4
+      }
+    ],
+    "labels": [
+      {
+        "t": "源端机构",
+        "r": {
+          "left": 537,
+          "right": 713.8,
+          "top": 426.4,
+          "bottom": 455.2,
+          "width": 176.8,
+          "height": 28.8
+        }
+      },
+      {
+        "t": "采集节点",
+        "r": {
+          "left": 821,
+          "right": 1019,
+          "top": 426.4,
+          "bottom": 455.2,
+          "width": 198,
+          "height": 28.8
+        }
+      },
+      {
+        "t": "目标库集群",
+        "r": {
+          "left": 1126.2,
+          "right": 1303,
+          "top": 426.4,
+          "bottom": 455.2,
+          "width": 176.8,
+          "height": 28.8
+        }
+      }
+    ],
+    "labelGaps": [
+      3.7,
+      0,
+      3.7
+    ],
+    "triple": {
+      "left": 517,
+      "right": 1323,
+      "top": 461.2,
+      "bottom": 558.2,
+      "width": 806,
+      "height": 97
+    },
+    "hero": {
+      "left": 517,
+      "right": 1323,
+      "top": 157,
+      "bottom": 239,
+      "width": 806,
+      "height": 82
+    },
+    "tripleBelowStage": true,
+    "heroAboveStage": true,
+    "hourlyCanvas": {
+      "left": 1377,
+      "right": 1879,
+      "top": 529,
+      "bottom": 914,
+      "width": 502,
+      "height": 385
+    }
+  },
+  "r2k": {
+    "tag": "2k-2560x1307",
+    "innerW": 2560,
+    "innerH": 1307,
+    "pageScrollW": 2560,
+    "titles": [
+      {
+        "title": "今日同步概况",
+        "text": {
+          "left": 282.5,
+          "right": 381.5,
+          "top": 111.2,
+          "bottom": 136.8,
+          "width": 99,
+          "height": 25.6
+        },
+        "trap": {
+          "left": 23,
+          "right": 641,
+          "top": 105,
+          "bottom": 149,
+          "width": 618,
+          "height": 44
+        },
+        "allowedLeft": 177.5,
+        "allowedRight": 486.5,
+        "inside": true,
+        "lines": 1,
+        "whiteSpace": "nowrap",
+        "fontSize": "16px"
+      },
+      {
+        "title": "接入机构监控",
+        "text": {
+          "left": 282.5,
+          "right": 381.5,
+          "top": 641.6,
+          "bottom": 667.2,
+          "width": 99,
+          "height": 25.6
+        },
+        "trap": {
+          "left": 23,
+          "right": 641,
+          "top": 635.4,
+          "bottom": 679.4,
+          "width": 618,
+          "height": 44
+        },
+        "allowedLeft": 177.5,
+        "allowedRight": 486.5,
+        "inside": true,
+        "lines": 1,
+        "whiteSpace": "nowrap",
+        "fontSize": "16px"
+      },
+      {
+        "title": "全局采集链路",
+        "text": {
+          "left": 1176.6,
+          "right": 1275.6,
+          "top": 111.2,
+          "bottom": 136.8,
+          "width": 99,
+          "height": 25.6
+        },
+        "trap": {
+          "left": 658.6,
+          "right": 1793.6,
+          "top": 105,
+          "bottom": 149,
+          "width": 1134.9,
+          "height": 44
+        },
+        "allowedLeft": 942.4,
+        "allowedRight": 1509.8,
+        "inside": true,
+        "lines": 1,
+        "whiteSpace": "nowrap",
+        "fontSize": "16px"
+      },
+      {
+        "title": "今日目标库同步量",
+        "text": {
+          "left": 1160.1,
+          "right": 1292.1,
+          "top": 805.2,
+          "bottom": 830.8,
+          "width": 132,
+          "height": 25.6
+        },
+        "trap": {
+          "left": 658.6,
+          "right": 1793.6,
+          "top": 799,
+          "bottom": 843,
+          "width": 1134.9,
+          "height": 44
+        },
+        "allowedLeft": 942.4,
+        "allowedRight": 1509.8,
+        "inside": true,
+        "lines": 1,
+        "whiteSpace": "nowrap",
+        "fontSize": "16px"
+      },
+      {
+        "title": "近 7 天同步量趋势",
+        "text": {
+          "left": 2104.6,
+          "right": 2243.9,
+          "top": 111.2,
+          "bottom": 136.8,
+          "width": 139.3,
+          "height": 25.6
+        },
+        "trap": {
+          "left": 1811.6,
+          "right": 2537,
+          "top": 105,
+          "bottom": 149,
+          "width": 725.4,
+          "height": 44
+        },
+        "allowedLeft": 1993,
+        "allowedRight": 2355.6,
+        "inside": true,
+        "lines": 1,
+        "whiteSpace": "nowrap",
+        "fontSize": "16px"
+      },
+      {
+        "title": "今日同步量分时趋势",
+        "text": {
+          "left": 2100,
+          "right": 2248.5,
+          "top": 641.6,
+          "bottom": 667.2,
+          "width": 148.5,
+          "height": 25.6
+        },
+        "trap": {
+          "left": 1811.6,
+          "right": 2537,
+          "top": 635.4,
+          "bottom": 679.4,
+          "width": 725.4,
+          "height": 44
+        },
+        "allowedLeft": 1993,
+        "allowedRight": 2355.6,
+        "inside": true,
+        "lines": 1,
+        "whiteSpace": "nowrap",
+        "fontSize": "16px"
+      }
+    ],
+    "stage": {
+      "left": 676.6,
+      "right": 1775.6,
+      "top": 239,
+      "bottom": 664,
+      "width": 1098.9,
+      "height": 425
+    },
+    "nodesInside": true,
+    "linkBetween": true,
+    "nodes": [
+      {
+        "cls": "lsc-topo-node-img left",
+        "r": {
+          "left": 690.6,
+          "right": 937.8,
+          "top": 246.9,
+          "bottom": 627.3,
+          "width": 247.1,
+          "height": 380.4
+        }
+      },
+      {
+        "cls": "lsc-topo-node-img mid",
+        "r": {
+          "left": 1087.7,
+          "right": 1364.5,
+          "top": 239,
+          "bottom": 635.2,
+          "width": 276.8,
+          "height": 396.2
+        }
+      },
+      {
+        "cls": "lsc-topo-node-img right",
+        "r": {
+          "left": 1514.4,
+          "right": 1761.6,
+          "top": 246.9,
+          "bottom": 627.3,
+          "width": 247.2,
+          "height": 380.4
+        }
+      }
+    ],
+    "links": [
+      {
+        "left": 937.8,
+        "right": 1087.7,
+        "top": 239,
+        "bottom": 635.2,
+        "width": 149.9,
+        "height": 396.2
+      },
+      {
+        "left": 1364.5,
+        "right": 1514.4,
+        "top": 239,
+        "bottom": 635.2,
+        "width": 149.9,
+        "height": 396.2
+      }
+    ],
+    "labels": [
+      {
+        "t": "源端机构",
+        "r": {
+          "left": 696.6,
+          "right": 941,
+          "top": 635.2,
+          "bottom": 664,
+          "width": 244.4,
+          "height": 28.8
+        }
+      },
+      {
+        "t": "采集节点",
+        "r": {
+          "left": 1089.3,
+          "right": 1363,
+          "top": 635.2,
+          "bottom": 664,
+          "width": 273.7,
+          "height": 28.8
+        }
+      },
+      {
+        "t": "目标库集群",
+        "r": {
+          "left": 1511.2,
+          "right": 1755.6,
+          "top": 635.2,
+          "bottom": 664,
+          "width": 244.4,
+          "height": 28.8
+        }
+      }
+    ],
+    "labelGaps": [
+      7.9,
+      0,
+      7.9
+    ],
+    "triple": {
+      "left": 676.6,
+      "right": 1775.6,
+      "top": 670,
+      "bottom": 767,
+      "width": 1098.9,
+      "height": 97
+    },
+    "hero": {
+      "left": 676.6,
+      "right": 1775.6,
+      "top": 157,
+      "bottom": 239,
+      "width": 1098.9,
+      "height": 82
+    },
+    "tripleBelowStage": true,
+    "heroAboveStage": true,
+    "hourlyCanvas": {
+      "left": 1829.6,
+      "right": 2518.6,
+      "top": 687.4,
+      "bottom": 1274.4,
+      "width": 689,
+      "height": 587
+    }
+  }
+}

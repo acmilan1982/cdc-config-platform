@@ -4,15 +4,24 @@
 
 ## 当前调整 · 全息箭头版 B 视觉改版
 
-B 版整屏和 R1 布局已在开发服务器实现并自测，代码尚未发布。R2 已实现并完成真实零值自测，R3 已在开发机完成定向测试和构建，负责人目测后批准 R4 调整。页面标题为「数据同步观测中心」。以[全息箭头版 B 原稿](evidence/design-reference/large-screen-holographic-arrow-b.html)为视觉参照，见[改版需求](REQUIREMENTS.md#全息箭头版-b-改版需求)、[专项验收](ACCEPTANCE.md#全息箭头版-b-专项验收)、[界面设计](UI.md#全息箭头版-b-界面设计)和[字段映射](DESIGN.md#全息箭头版-b-前端设计)。
+B 版整屏、R1～R4 及 R4 补充修订均已在开发服务器实现并自测，并随本任务提交。2026-12-14 经负责人在 Windows、1K 普通最大化、Chrome 环境下完成零值页面视觉验收并通过，页面名称确认为「数据同步观测中心」。真实非零数据端到端复验、Kafka SASL 认证适配、整体功能正式验收与基线收口仍待后续。以[全息箭头版 B 原稿](evidence/design-reference/large-screen-holographic-arrow-b.html)为视觉参照，见[改版需求](REQUIREMENTS.md#全息箭头版-b-改版需求)、[专项验收](ACCEPTANCE.md#全息箭头版-b-专项验收)、[界面设计](UI.md#全息箭头版-b-界面设计)和[字段映射](DESIGN.md#全息箭头版-b-前端设计)。
 
 | 步骤 | 任务 | 目的 | 状态 |
 | --- | --- | --- | --- |
-| B 版整屏实施与自测 | [LARGE-SCREEN-B-UI-001](prompts/LARGE-SCREEN-B-UI-001.md) | 在现有大屏路由实现 B 版整屏视觉、接入真实快照并验证 A13～A16 | 已实现并自测，代码未发布 |
-| B 版布局与目测修正（R1） | [LARGE-SCREEN-B-UI-001-R1](prompts/LARGE-SCREEN-B-UI-001-R1.md) | 保持 B 版视觉，适配 1K、2K 普通最大化并调整源库和目标库列表 | 已实现并自测，代码未发布 |
-| B 版零值显示与机构清单修正（R2） | [LARGE-SCREEN-B-UI-001-R2](prompts/LARGE-SCREEN-B-UI-001-R2.md) | 统一六个面板标题，微调链路和分时标识，并按启用源库配置生成机构清单与机构数 | 已完成真实零值自测，代码未发布 |
-| B 版链路、零值与万条展示（R3） | [LARGE-SCREEN-B-UI-001-R3](prompts/LARGE-SCREEN-B-UI-001-R3.md) | 落实 R19～R24，按 A19～A24 对照原稿及真实零值预览，验证精确条数悬停 | 已实现并自测，目测发现连线和竖线问题，转 R4 复验，代码未发布 |
-| B 版连线、趋势图与页头（R4） | [LARGE-SCREEN-B-UI-001-R4](prompts/LARGE-SCREEN-B-UI-001-R4.md) | 按 R25～R28 调整双段流光、分时空态、两图刻度及日期时钟，执行 A25～A28 | 设计已批准，待实施和目测 |
+| B 版整屏实施与自测 | [LARGE-SCREEN-B-UI-001](prompts/LARGE-SCREEN-B-UI-001.md) | 在现有大屏路由实现 B 版整屏视觉、接入真实快照并验证 A13～A16 | 实现与本地自测已完成，见 [REPORT](reports/LARGE-SCREEN-B-UI-001/REPORT.md)；2026-12-14 零值视觉验收通过；已随本次发布提交 |
+| B 版布局与可读性修正（R1） | [LARGE-SCREEN-B-UI-001-R1](prompts/LARGE-SCREEN-B-UI-001-R1.md) | 取消整画布等比缩放改用 CSS 布局、目标库表格只显示完整整行、源库名称截断与右栏刻度修正 | 实现与本地自测已完成，见 [REPORT](reports/LARGE-SCREEN-B-UI-001-R1/REPORT.md)；2026-12-14 零值视觉验收通过；已随本次发布提交 |
+| B 版零值显示与机构清单修正（R2） | [LARGE-SCREEN-B-UI-001-R2](prompts/LARGE-SCREEN-B-UI-001-R2.md) | 按启用 SOURCE 配置生成接入机构清单与机构数（R17），统一六面板标题、微调拓扑间距并在分时图当前小时竖线直接标注时刻（R18） | 实现与真实零值自测已完成，见 [REPORT](reports/LARGE-SCREEN-B-UI-001-R2/REPORT.md)；2026-12-14 零值视觉验收通过；已随本次发布提交 |
+| B 版链路、零值与万条展示修订（R3） | [LARGE-SCREEN-B-UI-001-R3](prompts/LARGE-SCREEN-B-UI-001-R3.md) | 对照 B 原稿放大拓扑可见主体约 25%～35% 并恢复双段流光（R19/R20）；机构名称限宽、横条扩展与目标库整行截取（R21）；提亮中性环与分时零值文案（R22/R23）；四面板统一万条换算、精确悬停与 A24 临界舍入（R24） | 实现与真实零值自测已完成，见 [REPORT](reports/LARGE-SCREEN-B-UI-001-R3/REPORT.md)；2026-12-14 零值视觉验收通过；已随本次发布提交 |
+| B 版流光、零值与页头修订（R4） | [LARGE-SCREEN-B-UI-001-R4](prompts/LARGE-SCREEN-B-UI-001-R4.md) | 全息流光改为覆盖整段拓扑舞台、按节点可见净距 90% 绘制并均匀分散箭头/辅助曲线（R25）；分时零值隐藏纵轴与分割线并以不透明遮罩防止绿线穿字（R26）；七日纵轴固定整数万、峰值「…万」，分时纵轴整数万优先自适应（R27）；页头按方案 A 重排日期·星期·分隔线·时间（R28）；补充修订：趋势图单位移至左上、七日峰值标签动态避让边界 | 实现与真实零值自测已完成（含 R4 补充修订），见 [REPORT](reports/LARGE-SCREEN-B-UI-001-R4/REPORT.md)；2026-12-14 零值视觉验收通过；已随本次发布提交 |
+
+当前状态：
+
+- B 版需求与设计：APPROVED。
+- B 版实现：已完成（随本任务提交）。
+- B 版零值页面负责人视觉验收：2026-12-14 通过。
+- 真实非零数据端到端复验：待执行。
+- Kafka SASL 认证适配：待执行。
+- 整体功能正式验收与基线收口：待完成。
 
 ## 当前调整 · Kafka 统计与页面内容
 

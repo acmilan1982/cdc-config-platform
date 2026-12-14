@@ -1,0 +1,650 @@
+[
+  {
+    "viewport": {
+      "n": "1k",
+      "w": 1920,
+      "h": 947
+    },
+    "scenario": "real-zero(first-day peak 12-08)",
+    "trend": {
+      "dpr": 1,
+      "chartRect": {
+        "x": 1377,
+        "y": 157,
+        "w": 502,
+        "h": 288
+      },
+      "plotLeft": 52,
+      "plotRight": 486,
+      "peakIdx": 0,
+      "peakValue": 15466500,
+      "labelLeft": 64,
+      "labelRight": 136,
+      "labelWidth": 72,
+      "labelTop": 43,
+      "labelBottom": 81,
+      "tickTextRight": 43,
+      "gapToTick": 21,
+      "insidePlot": true,
+      "clearanceLeft": 12
+    },
+    "units": [
+      {
+        "text": "单位：万条",
+        "leftAligned": false,
+        "unitLeftViewport": 399.5,
+        "unitRightViewport": 467,
+        "unitWidth": 67.5,
+        "headerLeft": 23,
+        "headerWidth": 458,
+        "panelLeft": 22,
+        "panelWidth": 460,
+        "unitLeftFromHeader": 376.5,
+        "slashStartViewport": 107.3,
+        "gapToSlash": -359.7
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": false,
+        "unitLeftViewport": 1259.5,
+        "unitRightViewport": 1327,
+        "unitWidth": 67.5,
+        "headerLeft": 499,
+        "headerWidth": 842,
+        "panelLeft": 498,
+        "panelWidth": 844,
+        "unitLeftFromHeader": 760.5,
+        "slashStartViewport": 653.9,
+        "gapToSlash": -673.1
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": true,
+        "unitLeftViewport": 1381,
+        "unitRightViewport": 1448.5,
+        "unitWidth": 67.5,
+        "headerLeft": 1359,
+        "headerWidth": 538,
+        "panelLeft": 1358,
+        "panelWidth": 540,
+        "unitLeftFromHeader": 22,
+        "slashStartViewport": 1458,
+        "gapToSlash": 9.5
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": true,
+        "unitLeftViewport": 1381,
+        "unitRightViewport": 1448.5,
+        "unitWidth": 67.5,
+        "headerLeft": 1359,
+        "headerWidth": 538,
+        "panelLeft": 1358,
+        "panelWidth": 540,
+        "unitLeftFromHeader": 22,
+        "slashStartViewport": 1458,
+        "gapToSlash": 9.5
+      }
+    ]
+  },
+  {
+    "viewport": {
+      "n": "1k",
+      "w": 1920,
+      "h": 947
+    },
+    "scenario": "before(centered, simulated old)",
+    "trend": {
+      "dpr": 1,
+      "chartRect": {
+        "x": 1377,
+        "y": 157,
+        "w": 502,
+        "h": 288
+      },
+      "plotLeft": 52,
+      "plotRight": 486,
+      "peakIdx": 0,
+      "peakValue": 15466500,
+      "labelLeft": 46,
+      "labelRight": 119,
+      "labelWidth": 73,
+      "labelTop": 43,
+      "labelBottom": 81,
+      "tickTextRight": 43,
+      "gapToTick": 3,
+      "insidePlot": false,
+      "clearanceLeft": -6
+    }
+  },
+  {
+    "viewport": {
+      "n": "2k",
+      "w": 2560,
+      "h": 1307
+    },
+    "scenario": "real-zero(first-day peak 12-08)",
+    "trend": {
+      "dpr": 1,
+      "chartRect": {
+        "x": 1829.6,
+        "y": 157,
+        "w": 689.4,
+        "h": 446.4
+      },
+      "plotLeft": 52,
+      "plotRight": 673,
+      "peakIdx": 0,
+      "peakValue": 15466500,
+      "labelLeft": 64,
+      "labelRight": 136,
+      "labelWidth": 72,
+      "labelTop": 66,
+      "labelBottom": 103,
+      "tickTextRight": 43,
+      "gapToTick": 21,
+      "insidePlot": true,
+      "clearanceLeft": 12
+    },
+    "units": [
+      {
+        "text": "单位：万条",
+        "leftAligned": false,
+        "unitLeftViewport": 559.5,
+        "unitRightViewport": 627,
+        "unitWidth": 67.5,
+        "headerLeft": 23,
+        "headerWidth": 618,
+        "panelLeft": 22,
+        "panelWidth": 620,
+        "unitLeftFromHeader": 536.5,
+        "slashStartViewport": 136.7,
+        "gapToSlash": -490.3
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": false,
+        "unitLeftViewport": 1712.1,
+        "unitRightViewport": 1779.6,
+        "unitWidth": 67.5,
+        "headerLeft": 658.6,
+        "headerWidth": 1134.9,
+        "panelLeft": 657.6,
+        "panelWidth": 1136.9,
+        "unitLeftFromHeader": 1053.4,
+        "slashStartViewport": 867.5,
+        "gapToSlash": -912.1
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": true,
+        "unitLeftViewport": 1833.6,
+        "unitRightViewport": 1901.1,
+        "unitWidth": 67.5,
+        "headerLeft": 1811.6,
+        "headerWidth": 725.4,
+        "panelLeft": 1810.6,
+        "panelWidth": 727.4,
+        "unitLeftFromHeader": 22,
+        "slashStartViewport": 1945.1,
+        "gapToSlash": 44
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": true,
+        "unitLeftViewport": 1833.6,
+        "unitRightViewport": 1901.1,
+        "unitWidth": 67.5,
+        "headerLeft": 1811.6,
+        "headerWidth": 725.4,
+        "panelLeft": 1810.6,
+        "panelWidth": 727.4,
+        "unitLeftFromHeader": 22,
+        "slashStartViewport": 1945.1,
+        "gapToSlash": 44
+      }
+    ]
+  },
+  {
+    "viewport": {
+      "n": "2k",
+      "w": 2560,
+      "h": 1307
+    },
+    "scenario": "before(centered, simulated old)",
+    "trend": {
+      "dpr": 1,
+      "chartRect": {
+        "x": 1829.6,
+        "y": 157,
+        "w": 689.4,
+        "h": 446.4
+      },
+      "plotLeft": 52,
+      "plotRight": 673,
+      "peakIdx": 0,
+      "peakValue": 15466500,
+      "labelLeft": 60,
+      "labelRight": 132,
+      "labelWidth": 72,
+      "labelTop": 66,
+      "labelBottom": 103,
+      "tickTextRight": 43,
+      "gapToTick": 17,
+      "insidePlot": true,
+      "clearanceLeft": 8
+    }
+  },
+  {
+    "viewport": {
+      "n": "1k",
+      "w": 1920,
+      "h": 947
+    },
+    "scenario": "mock-first",
+    "trend": {
+      "dpr": 1,
+      "chartRect": {
+        "x": 1377,
+        "y": 157,
+        "w": 502,
+        "h": 288
+      },
+      "plotLeft": 52,
+      "plotRight": 486,
+      "peakIdx": 0,
+      "peakValue": 15466500,
+      "labelLeft": 64,
+      "labelRight": 136,
+      "labelWidth": 72,
+      "labelTop": 43,
+      "labelBottom": 81,
+      "tickTextRight": 43,
+      "gapToTick": 21,
+      "insidePlot": true,
+      "clearanceLeft": 12
+    },
+    "units": [
+      {
+        "text": "单位：万条",
+        "leftAligned": false,
+        "unitLeftViewport": 399.5,
+        "unitRightViewport": 467,
+        "unitWidth": 67.5,
+        "headerLeft": 23,
+        "headerWidth": 458,
+        "panelLeft": 22,
+        "panelWidth": 460,
+        "unitLeftFromHeader": 376.5,
+        "slashStartViewport": 107.3,
+        "gapToSlash": -359.7
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": false,
+        "unitLeftViewport": 1259.5,
+        "unitRightViewport": 1327,
+        "unitWidth": 67.5,
+        "headerLeft": 499,
+        "headerWidth": 842,
+        "panelLeft": 498,
+        "panelWidth": 844,
+        "unitLeftFromHeader": 760.5,
+        "slashStartViewport": 653.9,
+        "gapToSlash": -673.1
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": true,
+        "unitLeftViewport": 1381,
+        "unitRightViewport": 1448.5,
+        "unitWidth": 67.5,
+        "headerLeft": 1359,
+        "headerWidth": 538,
+        "panelLeft": 1358,
+        "panelWidth": 540,
+        "unitLeftFromHeader": 22,
+        "slashStartViewport": 1458,
+        "gapToSlash": 9.5
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": true,
+        "unitLeftViewport": 1381,
+        "unitRightViewport": 1448.5,
+        "unitWidth": 67.5,
+        "headerLeft": 1359,
+        "headerWidth": 538,
+        "panelLeft": 1358,
+        "panelWidth": 540,
+        "unitLeftFromHeader": 22,
+        "slashStartViewport": 1458,
+        "gapToSlash": 9.5
+      }
+    ]
+  },
+  {
+    "viewport": {
+      "n": "1k",
+      "w": 1920,
+      "h": 947
+    },
+    "scenario": "mock-middle",
+    "trend": {
+      "dpr": 1,
+      "chartRect": {
+        "x": 1377,
+        "y": 157,
+        "w": 502,
+        "h": 288
+      },
+      "plotLeft": 52,
+      "plotRight": 486,
+      "peakIdx": 3,
+      "peakValue": 15466500,
+      "labelLeft": 232,
+      "labelRight": 305,
+      "labelWidth": 73,
+      "labelTop": 43,
+      "labelBottom": 81,
+      "tickTextRight": 43,
+      "gapToTick": 189,
+      "insidePlot": true,
+      "clearanceLeft": 180
+    },
+    "units": [
+      {
+        "text": "单位：万条",
+        "leftAligned": false,
+        "unitLeftViewport": 399.5,
+        "unitRightViewport": 467,
+        "unitWidth": 67.5,
+        "headerLeft": 23,
+        "headerWidth": 458,
+        "panelLeft": 22,
+        "panelWidth": 460,
+        "unitLeftFromHeader": 376.5,
+        "slashStartViewport": 107.3,
+        "gapToSlash": -359.7
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": false,
+        "unitLeftViewport": 1259.5,
+        "unitRightViewport": 1327,
+        "unitWidth": 67.5,
+        "headerLeft": 499,
+        "headerWidth": 842,
+        "panelLeft": 498,
+        "panelWidth": 844,
+        "unitLeftFromHeader": 760.5,
+        "slashStartViewport": 653.9,
+        "gapToSlash": -673.1
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": true,
+        "unitLeftViewport": 1381,
+        "unitRightViewport": 1448.5,
+        "unitWidth": 67.5,
+        "headerLeft": 1359,
+        "headerWidth": 538,
+        "panelLeft": 1358,
+        "panelWidth": 540,
+        "unitLeftFromHeader": 22,
+        "slashStartViewport": 1458,
+        "gapToSlash": 9.5
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": true,
+        "unitLeftViewport": 1381,
+        "unitRightViewport": 1448.5,
+        "unitWidth": 67.5,
+        "headerLeft": 1359,
+        "headerWidth": 538,
+        "panelLeft": 1358,
+        "panelWidth": 540,
+        "unitLeftFromHeader": 22,
+        "slashStartViewport": 1458,
+        "gapToSlash": 9.5
+      }
+    ]
+  },
+  {
+    "viewport": {
+      "n": "1k",
+      "w": 1920,
+      "h": 947
+    },
+    "scenario": "mock-last",
+    "trend": {
+      "dpr": 1,
+      "chartRect": {
+        "x": 1377,
+        "y": 157,
+        "w": 502,
+        "h": 288
+      },
+      "plotLeft": 52,
+      "plotRight": 486,
+      "peakIdx": 6,
+      "peakValue": 15466500,
+      "labelLeft": 401,
+      "labelRight": 473,
+      "labelWidth": 72,
+      "labelTop": 43,
+      "labelBottom": 81,
+      "tickTextRight": 43,
+      "gapToTick": 358,
+      "insidePlot": true,
+      "clearanceLeft": 349
+    },
+    "units": [
+      {
+        "text": "单位：万条",
+        "leftAligned": false,
+        "unitLeftViewport": 399.5,
+        "unitRightViewport": 467,
+        "unitWidth": 67.5,
+        "headerLeft": 23,
+        "headerWidth": 458,
+        "panelLeft": 22,
+        "panelWidth": 460,
+        "unitLeftFromHeader": 376.5,
+        "slashStartViewport": 107.3,
+        "gapToSlash": -359.7
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": false,
+        "unitLeftViewport": 1259.5,
+        "unitRightViewport": 1327,
+        "unitWidth": 67.5,
+        "headerLeft": 499,
+        "headerWidth": 842,
+        "panelLeft": 498,
+        "panelWidth": 844,
+        "unitLeftFromHeader": 760.5,
+        "slashStartViewport": 653.9,
+        "gapToSlash": -673.1
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": true,
+        "unitLeftViewport": 1381,
+        "unitRightViewport": 1448.5,
+        "unitWidth": 67.5,
+        "headerLeft": 1359,
+        "headerWidth": 538,
+        "panelLeft": 1358,
+        "panelWidth": 540,
+        "unitLeftFromHeader": 22,
+        "slashStartViewport": 1458,
+        "gapToSlash": 9.5
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": true,
+        "unitLeftViewport": 1381,
+        "unitRightViewport": 1448.5,
+        "unitWidth": 67.5,
+        "headerLeft": 1359,
+        "headerWidth": 538,
+        "panelLeft": 1358,
+        "panelWidth": 540,
+        "unitLeftFromHeader": 22,
+        "slashStartViewport": 1458,
+        "gapToSlash": 9.5
+      }
+    ]
+  },
+  {
+    "viewport": {
+      "n": "1k",
+      "w": 1920,
+      "h": 947
+    },
+    "scenario": "mock-long",
+    "trend": {
+      "dpr": 1,
+      "chartRect": {
+        "x": 1377,
+        "y": 157,
+        "w": 502,
+        "h": 288
+      },
+      "plotLeft": 65.4,
+      "plotRight": 486,
+      "peakIdx": 0,
+      "peakValue": 987654320,
+      "labelLeft": 77,
+      "labelRight": 156,
+      "labelWidth": 79,
+      "labelTop": 17,
+      "labelBottom": 54,
+      "tickTextRight": 56,
+      "gapToTick": 21,
+      "insidePlot": true,
+      "clearanceLeft": 11.6
+    },
+    "units": [
+      {
+        "text": "单位：万条",
+        "leftAligned": false,
+        "unitLeftViewport": 399.5,
+        "unitRightViewport": 467,
+        "unitWidth": 67.5,
+        "headerLeft": 23,
+        "headerWidth": 458,
+        "panelLeft": 22,
+        "panelWidth": 460,
+        "unitLeftFromHeader": 376.5,
+        "slashStartViewport": 107.3,
+        "gapToSlash": -359.7
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": false,
+        "unitLeftViewport": 1259.5,
+        "unitRightViewport": 1327,
+        "unitWidth": 67.5,
+        "headerLeft": 499,
+        "headerWidth": 842,
+        "panelLeft": 498,
+        "panelWidth": 844,
+        "unitLeftFromHeader": 760.5,
+        "slashStartViewport": 653.9,
+        "gapToSlash": -673.1
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": true,
+        "unitLeftViewport": 1381,
+        "unitRightViewport": 1448.5,
+        "unitWidth": 67.5,
+        "headerLeft": 1359,
+        "headerWidth": 538,
+        "panelLeft": 1358,
+        "panelWidth": 540,
+        "unitLeftFromHeader": 22,
+        "slashStartViewport": 1458,
+        "gapToSlash": 9.5
+      },
+      {
+        "text": "单位：万条",
+        "leftAligned": true,
+        "unitLeftViewport": 1381,
+        "unitRightViewport": 1448.5,
+        "unitWidth": 67.5,
+        "headerLeft": 1359,
+        "headerWidth": 538,
+        "panelLeft": 1358,
+        "panelWidth": 540,
+        "unitLeftFromHeader": 22,
+        "slashStartViewport": 1458,
+        "gapToSlash": 9.5
+      }
+    ]
+  },
+  {
+    "viewport": {
+      "n": "1k",
+      "w": 1920,
+      "h": 947
+    },
+    "scenario": "refresh before(middle)",
+    "trend": {
+      "dpr": 1,
+      "chartRect": {
+        "x": 1377,
+        "y": 157,
+        "w": 502,
+        "h": 288
+      },
+      "plotLeft": 52,
+      "plotRight": 486,
+      "peakIdx": 3,
+      "peakValue": 15466500,
+      "labelLeft": 232,
+      "labelRight": 305,
+      "labelWidth": 73,
+      "labelTop": 43,
+      "labelBottom": 81,
+      "tickTextRight": 43,
+      "gapToTick": 189,
+      "insidePlot": true,
+      "clearanceLeft": 180
+    }
+  },
+  {
+    "viewport": {
+      "n": "1k",
+      "w": 1920,
+      "h": 947
+    },
+    "scenario": "refresh after(first)",
+    "trend": {
+      "dpr": 1,
+      "chartRect": {
+        "x": 1377,
+        "y": 157,
+        "w": 502,
+        "h": 288
+      },
+      "plotLeft": 52,
+      "plotRight": 486,
+      "peakIdx": 0,
+      "peakValue": 15466500,
+      "labelLeft": 64,
+      "labelRight": 136,
+      "labelWidth": 72,
+      "labelTop": 43,
+      "labelBottom": 81,
+      "tickTextRight": 43,
+      "gapToTick": 21,
+      "insidePlot": true,
+      "clearanceLeft": 12
+    }
+  }
+]

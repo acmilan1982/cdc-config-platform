@@ -98,6 +98,22 @@ describe('LargeScreenLeft 今日同步概况（R06）', () => {
     expect(wrapper.find('[data-testid="donut-empty"]').exists()).toBe(false)
     wrapper.unmount()
   })
+
+  it('今日同步概况保留精确整数（A22：成功 12,345 / 错误 1）', async () => {
+    const wrapper = mountLeft({
+      coreMetrics: metrics({ todaySync: 12346, todaySuccess: 12345, todayError: 1, todaySuccessRate: 99.99 }),
+      todayRatio: ratio(12345, 1),
+      todayErrorInstitutionCount: 1,
+    })
+    await flushPromises()
+    const text = wrapper.text()
+    expect(text).toContain('12,345')
+    expect(text).toContain('成功率')
+    // 错误量精确为 1，不换算成万条
+    const kpis = wrapper.findAll('.lsl-stat-value')
+    expect(kpis.some((k) => k.text() === '1')).toBe(true)
+    wrapper.unmount()
+  })
 })
 
 describe('LargeScreenLeft 今日源库同步量（R08）', () => {
@@ -114,6 +130,18 @@ describe('LargeScreenLeft 今日源库同步量（R08）', () => {
     expect(bars[0].attributes('style')).toContain('100%')
     expect(bars[1].attributes('style')).toContain('25%')
     expect(bars[2].attributes('style')).toContain('0%')
+    wrapper.unmount()
+  })
+
+  it('源库行同步量按万条显示（R24），悬停仍给出精确整数', async () => {
+    const wrapper = mountLeft({ sourceDatabases: [item('S1', '机构甲', 15466000, 500)] })
+    await flushPromises()
+    expect(wrapper.find('.lsl-row-count').text()).toBe('1,546.65')
+    await wrapper.findAll('[data-source-id]')[0].trigger('mouseenter')
+    const tip = wrapper.find('[data-testid="source-tip"]')
+    expect(tip.text()).toContain('同步量：15,466,500 条')
+    expect(tip.text()).toContain('成功量：15,466,000 条')
+    expect(tip.text()).toContain('错误量：500 条')
     wrapper.unmount()
   })
 

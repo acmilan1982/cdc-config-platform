@@ -5,17 +5,18 @@ import type { DashboardVO } from '@/types/largeScreen'
 
 vi.mock('@/api/largeScreen', () => ({ fetchDashboard: vi.fn() }))
 vi.mock('echarts', () => ({
-  init: vi.fn(() => ({ setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn() })),
+  // convertToPixel 返回 0 → 峰值标签避让在页面级用例中不施加偏移（几何无效时提前返回）。
+  init: vi.fn(() => ({ setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn(), convertToPixel: vi.fn(() => 0) })),
   graphic: { LinearGradient: class { constructor() {} } },
 }))
 
 import { fetchDashboard } from '@/api/largeScreen'
 const mockedFetch = vi.mocked(fetchDashboard)
 
-function trend7(lastDate = '2026-12-08', lastWeekday = '星期一') {
+function trend7(lastDate = '2026-12-08', lastWeekday = '周一') {
   return Array.from({ length: 7 }, (_, i) => ({
     date: i === 6 ? lastDate : `2026-12-0${i + 2}`,
-    weekday: i === 6 ? lastWeekday : '星期一',
+    weekday: i === 6 ? lastWeekday : '周一',
     count: i,
   }))
 }
@@ -90,13 +91,15 @@ afterEach(() => {
 })
 
 describe('LargeScreenPage 标题、更新时间与零值（R05/R06/R09/R12）', () => {
-  it('首次加载展示「数据加载中…」，成功后标题为镜像数据采集统计；更新时间空显示占位符', async () => {
+  it('首次加载展示「数据加载中…」，成功后标题为数据同步观测中心；更新时间空显示占位符', async () => {
     mockedFetch.mockReturnValue(ok(zeroSnapshot()))
     const wrapper = mount(LargeScreenPage)
     expect(wrapper.text()).toContain('数据加载中…')
 
     await flushPromises()
-    expect(wrapper.text()).toContain('镜像数据采集统计')
+    expect(wrapper.text()).toContain('数据同步观测中心')
+    // 展示标题为页面固定文案，接口快照中的旧 title 不再直接展示。
+    expect(wrapper.text()).not.toContain('镜像数据采集统计')
     expect(wrapper.text()).not.toContain('部分数据')
     expect(wrapper.find('[data-testid="update-time"]').text()).toContain('—')
     wrapper.unmount()
@@ -274,16 +277,47 @@ describe('LargeScreenPage 可见性与刷新节奏（R05/R12）', () => {
 describe('LargeScreenPage 跨午夜快照切换（R10/R12）', () => {
   it('新快照整体替换后页头日期随 last 自然日切换', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
-    mockedFetch.mockReturnValueOnce(ok(snapshot({ sevenDayTrend: trend7('2026-12-09', '星期二') })))
+    mockedFetch.mockReturnValueOnce(ok(snapshot({ sevenDayTrend: trend7('2026-12-09', '周二') })))
     const wrapper = mount(LargeScreenPage)
     await flushPromises()
     expect(wrapper.find('.ls-date').text()).toBe('2026-12-09')
 
-    mockedFetch.mockReturnValueOnce(ok(snapshot({ sevenDayTrend: trend7('2026-12-10', '星期三') })))
+    mockedFetch.mockReturnValueOnce(ok(snapshot({ sevenDayTrend: trend7('2026-12-10', '周三') })))
     await vi.advanceTimersByTimeAsync(60_000)
     await flushPromises()
     expect(wrapper.find('.ls-date').text()).toBe('2026-12-10')
-    expect(wrapper.find('.ls-weekday').text()).toBe('星期三')
+    expect(wrapper.find('.ls-weekday').text()).toBe('周三')
+    wrapper.unmount()
+  })
+
+  it('接口缺省星期时按所显示日期推算，跨午夜也显示同一自然日的星期', async () => {
+    // 模拟北京时间为 2026-12-15（周二），而快照最后自然日仍为 2026-12-14（周一）。
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(new Date('2026-12-15T00:30:00Z'))
+    const last = trend7('2026-12-14', '')
+    mockedFetch.mockReturnValueOnce(ok(snapshot({ sevenDayTrend: last })))
+    const wrapper = mount(LargeScreenPage)
+    await flushPromises()
+    expect(wrapper.find('.ls-date').text()).toBe('2026-12-14')
+    // 星期应随所显示日期（周一）而非当前日（周二）。
+    expect(wrapper.find('.ls-weekday').text()).toBe('周一')
+    wrapper.unmount()
+  })
+})
+
+describe('LargeScreenPage 页头方案 A 布局（R28）', () => {
+  it('按「日期 · 星期 · 分隔线 · 时间」顺序排列，时间保持等宽 HH:MM:SS', async () => {
+    mockedFetch.mockReturnValue(ok(snapshot()))
+    const wrapper = mount(LargeScreenPage)
+    await flushPromises()
+    const kids = wrapper.find('.ls-topbar-left').element.children
+    expect(kids[0].classList.contains('ls-date')).toBe(true)
+    expect(kids[1].classList.contains('ls-weekday')).toBe(true)
+    expect(kids[2].classList.contains('ls-topbar-sep')).toBe(true)
+    expect(kids[3].classList.contains('ls-live-clock')).toBe(true)
+    const sep = wrapper.find('.ls-topbar-sep')
+    expect(sep.attributes('aria-hidden')).toBe('true')
+    expect(wrapper.find('.ls-live-clock').text()).toMatch(/^\d{2}:\d{2}:\d{2}$/)
     wrapper.unmount()
   })
 })

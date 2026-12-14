@@ -1,0 +1,55 @@
+{
+  "dataStatus": "PARTIAL",
+  "dataUpdateTime": "2026-12-10 12:13:08",
+  "coreMetrics": {
+    "todaySync": 0,
+    "cumulativeSync": 32792690,
+    "todaySuccess": 0,
+    "todayError": 0,
+    "todaySuccessRate": 0.0
+  },
+  "coverageStats": {
+    "institutionCount": 241,
+    "clientCount": 1,
+    "sourceDbCount": 1,
+    "targetDbCount": 16,
+    "subscribeTableCount": 9
+  },
+  "todayErrorInstitutionCount": 0,
+  "todaySourceDatabasesCount": 241,
+  "todayTargetDatabasesCount": 16,
+  "hourlyCurrentHours": [
+    13
+  ],
+  "hourlyNonNullSum": 0,
+  "sevenDayTrend": [
+    {
+      "date": "2026-12-05",
+      "count": 0
+    },
+    {
+      "date": "2026-12-06",
+      "count": 0
+    },
+    {
+      "date": "2026-12-07",
+      "count": 0
+    },
+    {
+      "date": "2026-12-08",
+      "count": 15466500
+    },
+    {
+      "date": "2026-12-09",
+      "count": 9292859
+    },
+    {
+      "date": "2026-12-10",
+      "count": 4765734
+    },
+    {
+      "date": "2026-12-11",
+      "count": 0
+    }
+  ]
+}

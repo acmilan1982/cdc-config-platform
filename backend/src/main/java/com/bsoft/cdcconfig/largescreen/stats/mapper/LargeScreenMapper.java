@@ -98,4 +98,11 @@ public interface LargeScreenMapper {
     @Select("SELECT CLIENT_ID, DATA_SOURCE_ID "
             + "FROM CDC_CLIENT_MULTIPLE WHERE FG_ACTIVE = '1'")
     List<Map<String, Object>> selectActiveClientDataSources();
+
+    // ---- 接入机构清单：独立读取启用且类别为 SOURCE 的数据源（类别忽略大小写） ----
+
+    @Select("SELECT DATA_SOURCE_ID, DATA_SOURCE_ORG "
+            + "FROM CDC_DATA_SOURCE "
+            + "WHERE FG_ACTIVE = '1' AND UPPER(DATA_SOURCE_CATEGORY) = 'SOURCE'")
+    List<Map<String, Object>> selectEnabledSourceDataSources();
 }

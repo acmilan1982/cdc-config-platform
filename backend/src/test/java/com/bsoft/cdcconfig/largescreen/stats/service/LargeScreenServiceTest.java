@@ -73,6 +73,7 @@ class LargeScreenServiceTest {
         lenient().when(largeScreenMapper.selectHourlyOverviewRange(eq(TC), any(java.util.Date.class),
                 any(java.util.Date.class))).thenReturn(Collections.emptyList());
         lenient().when(largeScreenMapper.selectActiveClientDataSources()).thenReturn(Collections.emptyList());
+        lenient().when(largeScreenMapper.selectEnabledSourceDataSources()).thenReturn(Collections.emptyList());
         lenient().when(largeScreenMapper.selectTargetDataSources()).thenReturn(Collections.emptyList());
         lenient().when(largeScreenMapper.selectDimCumulativeByType(anyString(), anyString()))
                 .thenReturn(Collections.emptyList());
@@ -224,12 +225,10 @@ class LargeScreenServiceTest {
     void todaySourceDatabasesBuiltFromConfigWithZeroFillAndRanking() {
         mockBase();
         when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(900L, 880L, 20L));
-        when(largeScreenMapper.selectActiveClientDataSources())
-                .thenReturn(Collections.singletonList(client("C1", "S1,S2,S3")));
-        when(dataSourceMapper.selectBatchIds(anyCollection())).thenReturn(Arrays.asList(
-                source("S1", "Org-A"),
-                source("S2", "Org-B"),
-                source("S3", "Org-C")));
+        when(largeScreenMapper.selectEnabledSourceDataSources()).thenReturn(Arrays.asList(
+                enabledSource("S1", "Org-A"),
+                enabledSource("S2", "Org-B"),
+                enabledSource("S3", "Org-C")));
         when(largeScreenMapper.selectDimDailyByType(eq(TC), eq("SOURCE_DATA_SOURCE"), any(Date.class)))
                 .thenReturn(Arrays.asList(
                         dimRow("S1", 50L, 5L),
@@ -250,7 +249,7 @@ class LargeScreenServiceTest {
         assertEquals(0L, list.get(2).getSuccessCount());
         assertEquals(0L, list.get(2).getErrorCount());
         assertEquals(0L, list.get(2).getTotalCount());
-        // 附带：覆盖规模与目标数量口径（S1/S2/S3 三家源机构）
+        // 附带：接入机构数与目标数量口径（S1/S2/S3 三家源机构）
         assertEquals(3, vo.getCoverageStats().getInstitutionCount().intValue());
         assertEquals(0, vo.getCoverageStats().getTargetDbCount().intValue());
     }
@@ -259,11 +258,8 @@ class LargeScreenServiceTest {
     void todaySourceNameFallsBackToIdWhenOrgMissing() {
         mockBase();
         when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1L, 1L, 0L));
-        when(largeScreenMapper.selectActiveClientDataSources())
-                .thenReturn(Collections.singletonList(client("C1", "S1")));
-        DataSource ds = source("S1", null);
-        when(dataSourceMapper.selectBatchIds(anyCollection()))
-                .thenReturn(Collections.singletonList(ds));
+        when(largeScreenMapper.selectEnabledSourceDataSources())
+                .thenReturn(Collections.singletonList(enabledSource("S1", null)));
 
         List<TopItemVO> list = service.getDashboard().getTodaySourceDatabases();
         assertEquals(1, list.size());
@@ -274,12 +270,10 @@ class LargeScreenServiceTest {
     void todayErrorInstitutionCountCountsRowsWithError() {
         mockBase();
         when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(900L, 880L, 20L));
-        when(largeScreenMapper.selectActiveClientDataSources())
-                .thenReturn(Collections.singletonList(client("C1", "S1,S2,S3")));
-        when(dataSourceMapper.selectBatchIds(anyCollection())).thenReturn(Arrays.asList(
-                source("S1", "Org-A"),
-                source("S2", "Org-B"),
-                source("S3", "Org-C")));
+        when(largeScreenMapper.selectEnabledSourceDataSources()).thenReturn(Arrays.asList(
+                enabledSource("S1", "Org-A"),
+                enabledSource("S2", "Org-B"),
+                enabledSource("S3", "Org-C")));
         when(largeScreenMapper.selectDimDailyByType(eq(TC), eq("SOURCE_DATA_SOURCE"), any(Date.class)))
                 .thenReturn(Arrays.asList(
                         dimRow("S1", 10L, 2L),
@@ -292,15 +286,13 @@ class LargeScreenServiceTest {
 
     @Test
     void configRemovedSourceStillCountsGlobally() {
-        // 已移出配置的源库日志仍计入全局今日总量，但不进入配置列表
+        // 已移出启用配置的源库日志仍计入全局今日总量，但不进入接入清单
         mockBase();
         when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(500L, 490L, 10L));
         when(largeScreenMapper.selectDailyOverview(eq(TC), any(Date.class)))
                 .thenReturn(daily(30L, 28L, 2L));
-        when(largeScreenMapper.selectActiveClientDataSources())
-                .thenReturn(Collections.singletonList(client("C1", "S1")));
-        when(dataSourceMapper.selectBatchIds(anyCollection()))
-                .thenReturn(Collections.singletonList(source("S1", "Org-A")));
+        when(largeScreenMapper.selectEnabledSourceDataSources())
+                .thenReturn(Collections.singletonList(enabledSource("S1", "Org-A")));
         when(largeScreenMapper.selectDimDailyByType(eq(TC), eq("SOURCE_DATA_SOURCE"), any(Date.class)))
                 .thenReturn(Arrays.asList(
                         dimRow("S1", 20L, 0L),
@@ -310,6 +302,68 @@ class LargeScreenServiceTest {
         assertEquals(30L, vo.getCoreMetrics().getTodaySync());
         assertEquals(1, vo.getTodaySourceDatabases().size());
         assertEquals("S1", vo.getTodaySourceDatabases().get(0).getKey());
+        // 被移除的 S-REMOVED 虽在今日维度里，但不计入接入机构与出错机构
+        assertEquals(1, vo.getCoverageStats().getInstitutionCount().intValue());
+        assertEquals(0, vo.getTodayErrorInstitutionCount().intValue());
+    }
+
+    @Test
+    void enabledSourceWithoutBoundProbeStillListed() {
+        // 活跃启用源库即使没有绑定任何启用探针，也进入接入机构清单
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1L, 1L, 0L));
+        when(largeScreenMapper.selectEnabledSourceDataSources()).thenReturn(Arrays.asList(
+                enabledSource("S1", "Org-A"),
+                enabledSource("S9", "Org-NoProbe")));
+        when(largeScreenMapper.selectActiveClientDataSources())
+                .thenReturn(Collections.singletonList(client("C1", "S1")));
+        when(dataSourceMapper.selectBatchIds(anyCollection()))
+                .thenReturn(Collections.singletonList(source("S1", "Org-A")));
+
+        DashboardVO vo = service.getDashboard();
+        // 接入清单按启用 SOURCE 行驶，与探针绑定无关
+        assertEquals(2, vo.getTodaySourceDatabases().size());
+        assertEquals(2, vo.getCoverageStats().getInstitutionCount().intValue());
+        // 探针数、兼容字段 sourceDbCount 仍按旧探针关联口径
+        assertEquals(1, vo.getCoverageStats().getClientCount().intValue());
+        assertEquals(1, vo.getCoverageStats().getSourceDbCount().intValue());
+    }
+
+    @Test
+    void disabledAndNonSourceExcludedFromInstitutionList() {
+        // 停用源库/非 SOURCE 由 SQL 过滤，不在启用清单返回；即便今日维度有记录也不计入机构
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1L, 1L, 0L));
+        when(largeScreenMapper.selectEnabledSourceDataSources())
+                .thenReturn(Collections.singletonList(enabledSource("S1", "Org-A")));
+        when(largeScreenMapper.selectDimDailyByType(eq(TC), eq("SOURCE_DATA_SOURCE"), any(Date.class)))
+                .thenReturn(Arrays.asList(
+                        dimRow("S1", 5L, 0L),
+                        dimRow("S-DISABLED", 3L, 1L),
+                        dimRow("T-NONSOURCE", 2L, 0L)));
+
+        DashboardVO vo = service.getDashboard();
+        assertEquals(1, vo.getTodaySourceDatabases().size());
+        assertEquals("S1", vo.getTodaySourceDatabases().get(0).getKey());
+        assertEquals(1, vo.getCoverageStats().getInstitutionCount().intValue());
+        assertEquals(0, vo.getTodayErrorInstitutionCount().intValue());
+    }
+
+    @Test
+    void enabledSourceQueryFiltersActiveSourceCaseInsensitive() {
+        // 回归保护：启用 SOURCE 查询必须按 FG_ACTIVE='1' + UPPER(category)='SOURCE' 过滤
+        String sql;
+        try {
+            sql = LargeScreenMapper.class
+                    .getMethod("selectEnabledSourceDataSources")
+                    .getAnnotation(org.apache.ibatis.annotations.Select.class).value()[0];
+        } catch (NoSuchMethodException e) {
+            throw new AssertionError("selectEnabledSourceDataSources 缺失", e);
+        }
+        String upper = sql.toUpperCase().replaceAll("\\s+", " ");
+        assertTrue(upper.contains("FG_ACTIVE = '1'"), sql);
+        assertTrue(upper.contains("UPPER(DATA_SOURCE_CATEGORY) = 'SOURCE'"), sql);
+        assertTrue(upper.contains("CDC_DATA_SOURCE"), sql);
     }
 
     // ============================================================
@@ -518,6 +572,9 @@ class LargeScreenServiceTest {
         // 启用探针同时引用 source 与非 source 数据源（T9 为 target）
         when(largeScreenMapper.selectActiveClientDataSources())
                 .thenReturn(Arrays.asList(client("C1", "S1,S2,T9"), client("C2", "S1")));
+        when(largeScreenMapper.selectEnabledSourceDataSources()).thenReturn(Arrays.asList(
+                enabledSource("S1", "Org-A"),
+                enabledSource("S2", "Org-A")));
         when(dataSourceMapper.selectBatchIds(anyCollection())).thenReturn(Arrays.asList(
                 source("S1", "Org-A"),
                 source("S2", "Org-A"),
@@ -591,6 +648,13 @@ class LargeScreenServiceTest {
         t.put("DATA_SOURCE_ID", id);
         t.put("DATA_SOURCE_NAME", name);
         return t;
+    }
+
+    private Map<String, Object> enabledSource(String id, String org) {
+        Map<String, Object> s = new HashMap<>();
+        s.put("DATA_SOURCE_ID", id);
+        s.put("DATA_SOURCE_ORG", org);
+        return s;
     }
 
     private DataSource source(String id, String org) {

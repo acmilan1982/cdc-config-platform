@@ -1,0 +1,113 @@
+LARGE-SCREEN-B-UI-001-R2 — 开发库只读对账证据
+================================================
+采集时间：2026-12-11（Asia/Shanghai）
+环境：Oracle 19c 开发库 CDC/CDC@//192.168.174.65:1521/prod.enmotech.com
+本轮全部为 SELECT 只读查询，无任何写操作。
+对应实现口径：R17 接入机构清单独立查询 CDC_DATA_SOURCE；
+clientCount/sourceDbCount/subscribeTableCount 继续沿用探针关联口径。
+
+[1] 启用 SOURCE 机构清单（R17 口径）
+------------------------------------
+SQL:
+  SELECT COUNT(*) FROM CDC_DATA_SOURCE WHERE FG_ACTIVE='1' AND UPPER(DATA_SOURCE_CATEGORY)='SOURCE';
+  SELECT COUNT(DISTINCT DATA_SOURCE_ID) FROM CDC_DATA_SOURCE WHERE FG_ACTIVE='1' AND UPPER(DATA_SOURCE_CATEGORY)='SOURCE';
+结果：
+  ENABLED_SOURCE_ROWS = 241
+  DISTINCT_IDS        = 241        → 一家一行，DATA_SOURCE_ID 唯一
+  → institutionCount = 241，API todaySourceDatabases 长度 = 241（一致）
+
+[2] CDC_DATA_SOURCE 类别 × 启用状态全量分布
+-------------------------------------------
+SQL:
+  SELECT DATA_SOURCE_CATEGORY, FG_ACTIVE, COUNT(*) FROM CDC_DATA_SOURCE
+  GROUP BY DATA_SOURCE_CATEGORY, FG_ACTIVE ORDER BY 1,2;
+结果：
+  SOURCE  FG_ACTIVE=0   13    ← 停用 SOURCE，不计入
+  SOURCE  FG_ACTIVE=1  238    ← 计入
+  SOURCE  FG_ACTIVE=X    1    ← 非启用标记，不计入
+  source  FG_ACTIVE=0    1    ← 停用 SOURCE（小写类别），不计入
+  source  FG_ACTIVE=1    3    ← 计入（证明 UPPER 忽略大小写）
+  TARGET  FG_ACTIVE=0    1    ← 非 SOURCE
+  TARGET  FG_ACTIVE=1    2    ← 非 SOURCE
+  target  FG_ACTIVE=0    8    ← 非 SOURCE
+  target  FG_ACTIVE=1    5    ← 非 SOURCE
+  <空>    FG_ACTIVE=0    1    ← 非 SOURCE
+  → 启用且 UPPER(category)='SOURCE' = 238 + 3 = 241
+  → 排除：停用 SOURCE 14（13+1）、类别 'X' 的 SOURCE 行 1、TARGET 16（2+1+5+8）
+
+[3] 启用 SOURCE 类别字面量（大小写）
+------------------------------------
+SQL:
+  SELECT DATA_SOURCE_CATEGORY, COUNT(*) FROM CDC_DATA_SOURCE
+  WHERE FG_ACTIVE='1' AND UPPER(DATA_SOURCE_CATEGORY)='SOURCE' GROUP BY DATA_SOURCE_CATEGORY;
+结果：
+  'SOURCE' = 238
+  'source' = 3
+  → 共 241；UPPER(...)='SOURCE' 同时命中大小写两种写法
+
+[4] 探针（启用客户端）及探针关联 SOURCE
+---------------------------------------
+SQL:
+  SELECT COUNT(*) FROM CDC_CLIENT_MULTIPLE WHERE FG_ACTIVE='1';
+  SELECT DATA_SOURCE_ID FROM CDC_CLIENT_MULTIPLE WHERE FG_ACTIVE='1';
+结果：
+  ACTIVE_CLIENTS      = 1
+  CLIENT_SOURCE_IDS   = 112-source-19c
+  → clientCount = 1
+  → 探针关联且类别为 source 的源库 = 112-source-19c 一家 → sourceDbCount = 1（旧口径保持）
+
+[5] 探针关联订阅表数（旧口径）
+------------------------------
+SQL:
+  SELECT COUNT(*) FROM CDC_DATA_SUBSCRIBE WHERE FG_ACTIVE='1';                          -- 1
+  SELECT COUNT(*) FROM CDC_DATA_SUBSCRIBE WHERE FG_ACTIVE='1'
+    AND (','||DATA_FROM_SOURCE_ID||',') LIKE '%,112-source-19c,%';                        -- 1
+  去重键 (sourceId + 换行 + 表名) 展开后 DISTINCT 计数：
+  DISTINCT_SOURCE_TABLE_LINES = 9
+  → subscribeTableCount = 9（与 API 一致）
+
+[6] 目标库数量
+--------------
+SQL:
+  SELECT COUNT(*) FROM CDC_DATA_SOURCE WHERE LOWER(DATA_SOURCE_CATEGORY)='target';       -- 16
+  → targetDbCount = 16（含大小写 target/TARGET、启用与停用；与 API todayTargetDatabases 长度 16 一致）
+
+[7] 今日统计（真实零值证明）
+----------------------------
+SQL:
+  SELECT COUNT(*) FROM CDC_STATS_DIM_DAILY
+    WHERE DIM_TYPE IN ('SOURCE_DATA_SOURCE','TARGET_DB') AND TRUNC(STAT_DATE)=TRUNC(SYSDATE);
+  SELECT * FROM CDC_STATS_DAILY_OVERVIEW WHERE TRUNC(STAT_DATE)=TRUNC(SYSDATE);
+  SELECT COUNT(*), NVL(SUM(TOTAL_COUNT),0) FROM CDC_STATS_HOURLY_OVERVIEW
+    WHERE TRUNC(STAT_HOUR)=TRUNC(SYSDATE);
+结果：
+  今日 DIM_DAILY source/target 行 = 0
+  今日 DAILY_OVERVIEW 行         = 0
+  今日 HOURLY_OVERVIEW 行/合计   = 0 / 0
+  TASK_CODE = LARGE_SCREEN_KAFKA_STATS（DIM_DAILY 共 12 行，均为历史日期）
+  → 今日真实零值：todaySync=0、todaySuccess=0、todayError=0、todayErrorInstitutionCount=0
+  → 与 sevenDayTrend 中前几日非零（15466500 / 9292859 / 4765734）共同证明“今天确实是零”，非接口异常
+
+[8] 案例覆盖
+------------
+  · 启用的 SOURCE 但未绑定任何启用探针：241 - 1 = 240 家（SQL NOT_BOUND_TO_PROBE=240）→ 仍进入清单
+  · 停用的 SOURCE：14 家 → 排除
+  · 非 SOURCE 类别：TARGET 16 + 类别 'X' 1 + 空类别 1 → 排除
+  · 同名不同 ID（证明按 ID 一家一行、不按 ORG 去重）：
+      S3AC-ORG         → 28 个不同 ID
+      （空 ORG）        → 3 个不同 ID
+      SAME-ORG-S2AC    → 3 个不同 ID
+      一二三四五六七八九十 → 2 个不同 ID
+    → 若按 ORG 去重会把这些同名合并，R17 用 DATA_SOURCE_ID 保留全部 241 家
+  · ORG 为空：0 行（名称回退逻辑由单测覆盖，本次开发库无空 ORG 行）
+
+[9] API 实读（http://127.0.0.1:8080/api/large-screen/dashboard）
+---------------------------------------------------------------
+  dataStatus = PARTIAL
+  coverageStats = {institutionCount:241, clientCount:1, sourceDbCount:1, targetDbCount:16, subscribeTableCount:9}
+  todayErrorInstitutionCount = 0
+  todaySourceDatabases 长度 = 241（全部 success/error/total = 0）
+  todayTargetDatabases 长度 = 16
+  coreMetrics = {todaySync:0, todaySuccess:0, todayError:0, todaySuccessRate:0.0, cumulativeSync:32792690}
+  todayHourlyTrend：24 点，当前小时 = 13（isCurrent=true，count=0），未来 10 个点为 null，非空合计 = 0
+  → 与 DB 对账逐项一致

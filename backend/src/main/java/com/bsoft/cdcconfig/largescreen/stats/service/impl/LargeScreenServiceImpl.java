@@ -97,6 +97,8 @@ public class LargeScreenServiceImpl implements LargeScreenService {
 
         // 先组装配置清单，再关联今日计数
         SourceScope scope = loadSourceScope();
+        // 接入机构清单独立取启用 SOURCE 数据源，与探针关联范围解耦（R17）
+        List<Map<String, Object>> enabledSources = loadEnabledSources();
         List<Map<String, Object>> targetConfigs = largeScreenMapper.selectTargetDataSources();
         List<Map<String, Object>> todaySourceRows =
                 largeScreenMapper.selectDimDailyByType(TASK_CODE, DIM_SOURCE, todaySqlDate);
@@ -104,7 +106,7 @@ public class LargeScreenServiceImpl implements LargeScreenService {
                 largeScreenMapper.selectDimDailyByType(TASK_CODE, DIM_TARGET, todaySqlDate);
 
         List<TopItemVO> todaySourceDatabases =
-                buildTodaySourceItems(scope.sources, statsMap(todaySourceRows));
+                buildTodaySourceItems(enabledSources, statsMap(todaySourceRows));
         List<TopItemVO> todayTargetDatabases =
                 buildTodayTargetItems(targetConfigs, statsMap(todayTargetRows));
 
@@ -116,7 +118,7 @@ public class LargeScreenServiceImpl implements LargeScreenService {
         vo.setCoreMetrics(buildCoreMetrics(todayEntity, cumulative));
         vo.setCumulativeRatio(buildCumulativeRatio(cumulative));
         vo.setTodayRatio(buildTodayRatio(todayEntity));
-        vo.setCoverageStats(buildCoverageStats(scope, targetConfigs.size()));
+        vo.setCoverageStats(buildCoverageStats(scope, enabledSources.size(), targetConfigs.size()));
         vo.setSevenDayTrend(buildSevenDayTrend(dailyRange, today));
         vo.setTop(buildTop10());
         vo.setTodaySourceDatabases(todaySourceDatabases);
@@ -166,14 +168,34 @@ public class LargeScreenServiceImpl implements LargeScreenService {
 
     // ---- 覆盖规模（冻结链：启用客户端→source 数据源→订阅表） ----
 
-    private CoverageStatsVO buildCoverageStats(SourceScope scope, int targetDbCount) {
+    private CoverageStatsVO buildCoverageStats(SourceScope scope, int institutionCount, int targetDbCount) {
         CoverageStatsVO vo = new CoverageStatsVO();
+        // clientCount / sourceDbCount / subscribeTableCount 继续使用既有探针关联口径
         vo.setClientCount(scope.clientCount);
-        vo.setInstitutionCount(scope.sources.size());
+        vo.setInstitutionCount(institutionCount);
         vo.setSourceDbCount(scope.sources.size());
         vo.setSubscribeTableCount(countDistinctSubscribeTables(scope.sourceIds));
         vo.setTargetDbCount(targetDbCount);
         return vo;
+    }
+
+    /**
+     * 接入机构清单：启用且类别为 SOURCE 的数据源，按 DATA_SOURCE_ID 一家一行。
+     * 与启用探针关联范围无关，停用/移除/非 SOURCE 数据源不进入清单。
+     */
+    private List<Map<String, Object>> loadEnabledSources() {
+        List<Map<String, Object>> rows = largeScreenMapper.selectEnabledSourceDataSources();
+        if (rows == null || rows.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
+        for (Map<String, Object> row : rows) {
+            String id = str(row.get("DATA_SOURCE_ID"));
+            if (id != null) {
+                byId.putIfAbsent(id, row);
+            }
+        }
+        return new ArrayList<>(byId.values());
     }
 
     private SourceScope loadSourceScope() {
@@ -247,17 +269,21 @@ public class LargeScreenServiceImpl implements LargeScreenService {
 
     // ---- 今日全量列表（配置清单 + 当日维度计数，缺行补 0） ----
 
-    private List<TopItemVO> buildTodaySourceItems(List<DataSource> sources,
+    private List<TopItemVO> buildTodaySourceItems(List<Map<String, Object>> sources,
                                                   Map<String, long[]> stats) {
         List<TopItemVO> items = new ArrayList<>(sources.size());
-        for (DataSource ds : sources) {
-            String id = ds.getDataSourceId();
+        for (Map<String, Object> row : sources) {
+            String id = str(row.get("DATA_SOURCE_ID"));
+            if (id == null) {
+                continue;
+            }
+            String org = str(row.get("DATA_SOURCE_ORG"));
             long[] inc = stats.get(id);
             long success = inc != null ? inc[0] : 0L;
             long error = inc != null ? inc[1] : 0L;
             TopItemVO item = new TopItemVO();
             item.setKey(id);
-            item.setName(nonEmpty(ds.getDataSourceOrg()) ? ds.getDataSourceOrg() : id);
+            item.setName(nonEmpty(org) ? org : id);
             item.setSuccessCount(success);
             item.setErrorCount(error);
             item.setTotalCount(success + error);
