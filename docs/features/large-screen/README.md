@@ -4,14 +4,15 @@
 
 ## 当前调整 · 全息箭头版 B 视觉改版
 
-B 版整屏和 R1 布局已在开发服务器实现并自测，代码尚未发布。R2 已实现并完成真实零值自测，负责人复核后批准 R3 视觉与计量调整。页面标题为「数据同步观测中心」。以[全息箭头版 B 原稿](evidence/design-reference/large-screen-holographic-arrow-b.html)为视觉参照，见[改版需求](REQUIREMENTS.md#全息箭头版-b-改版需求)、[专项验收](ACCEPTANCE.md#全息箭头版-b-专项验收)、[界面设计](UI.md#全息箭头版-b-界面设计)和[字段映射](DESIGN.md#全息箭头版-b-前端设计)。
+B 版整屏和 R1 布局已在开发服务器实现并自测，代码尚未发布。R2 已实现并完成真实零值自测，R3 已在开发机完成定向测试和构建，负责人目测后批准 R4 调整。页面标题为「数据同步观测中心」。以[全息箭头版 B 原稿](evidence/design-reference/large-screen-holographic-arrow-b.html)为视觉参照，见[改版需求](REQUIREMENTS.md#全息箭头版-b-改版需求)、[专项验收](ACCEPTANCE.md#全息箭头版-b-专项验收)、[界面设计](UI.md#全息箭头版-b-界面设计)和[字段映射](DESIGN.md#全息箭头版-b-前端设计)。
 
 | 步骤 | 任务 | 目的 | 状态 |
 | --- | --- | --- | --- |
 | B 版整屏实施与自测 | [LARGE-SCREEN-B-UI-001](prompts/LARGE-SCREEN-B-UI-001.md) | 在现有大屏路由实现 B 版整屏视觉、接入真实快照并验证 A13～A16 | 已实现并自测，代码未发布 |
 | B 版布局与目测修正（R1） | [LARGE-SCREEN-B-UI-001-R1](prompts/LARGE-SCREEN-B-UI-001-R1.md) | 保持 B 版视觉，适配 1K、2K 普通最大化并调整源库和目标库列表 | 已实现并自测，代码未发布 |
 | B 版零值显示与机构清单修正（R2） | [LARGE-SCREEN-B-UI-001-R2](prompts/LARGE-SCREEN-B-UI-001-R2.md) | 统一六个面板标题，微调链路和分时标识，并按启用源库配置生成机构清单与机构数 | 已完成真实零值自测，代码未发布 |
-| B 版链路、零值与万条展示（R3） | [LARGE-SCREEN-B-UI-001-R3](prompts/LARGE-SCREEN-B-UI-001-R3.md) | 落实 R19～R24，按 A19～A24 对照原稿及真实零值预览，验证精确条数悬停 | 设计已批准，待实施和目测 |
+| B 版链路、零值与万条展示（R3） | [LARGE-SCREEN-B-UI-001-R3](prompts/LARGE-SCREEN-B-UI-001-R3.md) | 落实 R19～R24，按 A19～A24 对照原稿及真实零值预览，验证精确条数悬停 | 已实现并自测，目测发现连线和竖线问题，转 R4 复验，代码未发布 |
+| B 版连线、趋势图与页头（R4） | [LARGE-SCREEN-B-UI-001-R4](prompts/LARGE-SCREEN-B-UI-001-R4.md) | 按 R25～R28 调整双段流光、分时空态、两图刻度及日期时钟，执行 A25～A28 | 设计已批准，待实施和目测 |
 
 ## 当前调整 · Kafka 统计与页面内容
 
