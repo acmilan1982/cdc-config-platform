@@ -76,3 +76,64 @@ A01～A04、A12 重点验证起点、跨日、跳过、提交前后重启及并�
 - 七日图按原始条数绘制，步长为 10,000 条的正整数倍。最大值低于 10,000 条时纵轴范围 0～10,000 条，仅标 0、1。峰值单独复用 R24 换算后加「万」，避免单位重复。峰值标签按实际标签宽度、峰值位置及绘图区边界动态偏移，使首日、末日与中间日期均完整落在绘图区内，与纵轴刻度净距至少 8px（目标 12px）；数据刷新、窗口缩放及全屏切换后重新计算。
 - 分时图仅对有效小时取最大值。按绘图区高度选合适间隔，优先整数万，整数万过稀时选细分步长，最小 1 条。刻度按实际步长保留必要小数，最多四位，避免重复与浮点尾数。未来 null 保持空位。两图悬停均显示精确整数。
 - 页头日期与星期取同一自然日（优先接口快照最后一个自然日，缺省星期按该日期推算），统一使用「周一」等星期简称；时间取上海时刻，复用现有计时器。跨日时日期与星期一起更新，避免显示上一自然日的星期。最近更新时间继续取快照 dataUpdateTime。
+
+## Kafka SASL 认证适配
+
+2026-12-14 负责人批准 `LARGE-SCREEN-KAFKA-SASL-001` 技术设计及单后端运行方式（`APPROVED`）。依据 [R29～R36](REQUIREMENTS.md#kafka-sasl-认证适配) 和 [A29～A44](ACCEPTANCE.md#kafka-sasl-认证适配)，实施入口见 [001 提示词](prompts/LARGE-SCREEN-KAFKA-SASL-001.md)。本节替代旧连接配置和双后端联调方式，原统计与进度规则继续有效。
+
+### 配置与部署（R29～R32、R34）
+
+仓库内 `backend/src/main/resources/application.yml` 的目标配置如下。合并到现有 `cdc` 节点，保留其他配置及四项大屏参数原有的环境变量覆盖能力。
+
+```yaml
+cdc:
+  kafka:
+    bootstrap-servers: ""
+    security-protocol: SASL_PLAINTEXT
+    sasl-mechanism: PLAIN
+    username: ""
+    password: ""
+  large-screen:
+    kafka:
+      client-id: ${CDC_KAFKA_CLIENT_ID:cdc-config-large-screen-stats}
+      poll-timeout-ms: ${CDC_KAFKA_POLL_TIMEOUT_MS:1000}
+      alarm-interval-seconds: ${CDC_KAFKA_ALARM_INTERVAL_SECONDS:60}
+      retry-backoff-ms: ${CDC_KAFKA_RETRY_BACKOFF_MS:5000}
+```
+
+运维在服务运行目录的外置 `config/application.yml` 中配置 `cdc.kafka` 五项，修改后重启。文件只允许服务账号及授权运维读取。若运行目录位于工作树内，实际配置应放到仓库外并使用明确的外置配置路径。真实密码不得进入 Git、命令行、日志或验收材料。SASL_PLAINTEXT 不加密传输。本轮限定该协议和 PLAIN 机制，不允许无认证回退。
+
+移除 `cdc.large-screen.kafka.bootstrap-servers` 和旧的 `CDC_KAFKA_BOOTSTRAP_SERVERS` 占位配置。检查 Spring Boot 属性来源和宽松绑定是否会把旧变量解析为新键。必须用绑定测试证明仅遗留旧变量不会触发连接，必要时限定公共连接配置的属性来源，不能仅删除占位符。仅展示时确保最终地址为空，不使用默认 Broker。任务开关沿用数据库 ENABLED。
+
+开发环境使用 5173 前端和唯一 8080 后端。获批恢复消费后，8080 同时承载管理、历史查询和统计消费，不启动 5201。外置配置变更后先确认没有旧消费者，再重启单实例。回退至只读展示时清空地址并重启，保留统计及位点。
+
+### 类职责和启动顺序
+
+| 组件 | 责任 |
+| --- | --- |
+| 公共 `KafkaConnectionProperties` | 绑定五项字符串。避免无条件 Bean 校验阻止平台启动，不生成含凭据的字符串表示。 |
+| 公共 `KafkaClientPropertiesBuilder` | 按需校验，返回新的客户端属性集合。只组装连接参数，不涉及 Topic、任务或 Oracle。 |
+| `KafkaStatsProperties` | 保留四项消费节奏与标识参数，移除地址和相关判断。 |
+| `KafkaStatsConsumerStartup` | 按启动条件准备参数，管理单线程、异常分类、日志和资源释放。 |
+| `KafkaStatsConsumerEngine` | 复制公共参数并追加专用参数。保留 `DefaultKafkaConsumerFactory`、手动分区 0、String 反序列化、`enable.auto.commit=false`、`auto.offset.reset=none` 及 `max.poll.records=BATCH_SIZE`。 |
+
+1. 在 `ApplicationReadyEvent` 检查地址。空白则暂停，不校验认证、不创建客户端。加载任务配置并先判断 ENABLED，禁用时返回。
+2. 校验非空字段和协议组合，保留非空凭据原始字符。使用 `PlainLoginModule` 构造每个客户端独立的 `sasl.jaas.config`，对用户名和密码先转义反斜杠、再转义双引号。不得使用 JVM 全局 JAAS 文件或输出整个属性集合。其余键为 `bootstrap.servers`、`security.protocol`、`sasl.mechanism`。
+3. 沿用批大小校验及唯一中心端规则，启动时解析一次日志 Topic。条件满足后启动唯一工作线程。线程已启动、成功取得指定分区边界、位点就绪分别记日志。构造客户端或调用 assign 尚不能证明认证成功，超出末端时不能记录消费就绪。
+4. 先成功读取分区 beginning 和 end，再按任务、Topic、分区读取 Oracle 进度。认证失败不初始化或推进位点。无记录、低于起点、等于末端、高于末端均沿用本文“保留边界与运行状态”。已保存位置有效时从该位置继续，禁止以历史快照数值播种。
+
+### 异常、恢复与资源释放（R33～R36）
+
+覆盖构造、分区访问、poll 和运行中重新认证。检查异常类型和包装原因链，优先识别明确的认证、授权及配置错误，避免统一退避循环反复提交错误凭据。
+
+| 场景 | 处置 |
+| --- | --- |
+| 本地配置缺失、不支持的组合、客户端配置错误 | 只记录字段名和修正建议，暂停消费。 |
+| 身份认证失败、SASL 机制不匹配 | 记录认证类别，停止重试，修正配置后重启。 |
+| Topic 授权失败 | 指明访问被拒绝及 Topic，提示核对权限，暂停至重启。 |
+| 临时网络故障、Broker 不可用、临时超时 | 保持原有退避及恢复机制，恢复时核对已提交进度。 |
+| Oracle 提交失败或结果未知 | 沿用原恢复分支，丢弃不确定批次并重读库内位置。既有高位点周期告警不变。 |
+
+工作线程退出时释放消费者，覆盖打开中途失败、正常停机、认证和授权终止路径。关闭可重复调用，停机中断优先退出。异常日志使用安全字段和固定原因，不直接输出可能含凭据的异常文本、堆栈或配置对象。异常只影响消费，不影响管理平台及历史查询。
+
+五表与位点 CAS 同一事务、事件时间归属、坏消息处理、统计口径、Oracle 日志查询、Dashboard API 及 B 版页面不变。无表结构变更或初始化 SQL。001 仅用隔离测试，002 只读验证鉴权、分区边界和库内位点，003 另获批准后方可恢复真实消费及非零对账。
