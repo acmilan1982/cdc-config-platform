@@ -1,0 +1,27 @@
+===== C-16 Kafka-disabled verification (8090 acceptance process, pid=13645) =====
+Captured: 2026-12-09
+
+[1] Startup pause log line (verbatim, found):
+2026-12-09 14:12:04.839  WARN 13645 --- [           main] c.b.c.l.s.k.c.KafkaStatsConsumerStartup  : 未配置 cdc.large-screen.kafka.bootstrap-servers，暂停大屏 Kafka 消费，不连接任何默认 broker
+
+[2] /proc/13645/environ  CDC_KAFKA_BOOTSTRAP_SERVERS => ABSENT (application.yml default: bootstrap-servers: ${CDC_KAFKA_BOOTSTRAP_SERVERS:} = empty)
+
+[3a] jstack 13645 | grep -i -E 'kafka|consumer' => NO_KAFKA_THREAD
+
+[3b] Outbound ESTAB sockets owned by pid 13645:
+  [192.168.174.70]:33920 -> [192.168.174.65]:1521    (Oracle DB, expected)
+  [192.168.174.70]:55214 -> [10.19.16.111]:2181      (ZooKeeper, see note)
+  [192.168.174.70]:33928 -> [192.168.174.65]:1521    (Oracle DB, expected)
+
+[3c] Any Kafka broker connection (:9092) => NO_9092_BROKER_CONN
+
+Conclusion:
+- Kafka consumer is PAUSED: bootstrap-servers empty, no Kafka thread, no :9092 connection.
+- A07/A09/A10 dashboard data is served purely from Oracle (LSACC stats tables), independent of Kafka.
+
+NOTE (disclosed, not a Kafka broker):
+- The 2181 connection is ZooKeeper 10.19.16.111:2181 — the app's existing read-only
+  "CDC 节点状态" client-monitoring feature (application-dev.yml default
+  zookeeper.connect-string; frontend only calls GET /api/monitor/zookeeper/clients|health).
+  It is read-only per CLAUDE.md §14.2 and unrelated to the large-screen stats path.
+- The two 1521 sockets are the Oracle dev-DB datasource connections (expected).

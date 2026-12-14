@@ -1,0 +1,37 @@
+LARGE-SCREEN-ACCEPTANCE-001-R1  PART C  C-11/C-11b fixture evidence
+Captured: 2026-12-09 (session timezone +08:00)
+
+===== DB identity =====
+DB_NAME       = prod
+SERVER_HOST   = snoopy-linux
+SYSDATE       = 2026-12-09 14:12:35
+
+===== LSACC schema present (target of this round; dropped in C-17) =====
+ALL_USERS where UPPER(USERNAME)='LSACC' => LSACC_CNT = 1
+
+===== C-11 post-fixture row counts =====
+CDC_CLIENT_MULTIPLE                4
+CDC_DATA_SOURCE                    8
+CDC_DATA_SUBSCRIBE                 2
+CDC_STATS_CUMULATIVE_OVERVIEW      1
+CDC_STATS_DAILY_OVERVIEW           7
+CDC_STATS_DIM_CUMULATIVE           6
+CDC_STATS_DIM_DAILY                6
+CDC_STATS_HOURLY_OVERVIEW         14
+Total fixtures = 48
+
+===== C-11b dynamic baseline =====
+TODAY            = 2026-12-09
+DATA_UPDATE_TIME = 2026-12-09 14:09:48
+
+===== CLOB content proof (R1SUB1.DATA_SOURCE_TABLE) =====
+DBMS_LOB.GETLENGTH = 11
+DUMP(...,1016)     = Typ=1 Len=11 CharacterSet=AL32UTF8: 54,41,42,5f,41,a,54,41,42,5f,42
+                   => 'TAB_A' || CHR(10) || 'TAB_B'  (ASCII, correctness confirmed)
+
+===== Chinese byte proofs (DUMP, prior step) =====
+R1S1 DATA_SOURCE_ORG  = e6,9c,ba,e6,9e,84,e7,94,b2  ('机构甲', UTF-8)
+R1S1 DATA_SOURCE_NAME = e6,ba,90,e5,ba,93,e7,94,b2  ('源库甲', UTF-8)
+R1T1 DATA_SOURCE_ORG  = e7,9b,ae,e6,a0,87,e4,b8,80  ('目标一', UTF-8)
+R1T1 DATA_SOURCE_NAME = e7,9b,ae,e6,a0,87,e5,ba,93,e4,b8,80  ('目标库一', UTF-8)
+R1C1 CLIENT_DESC      = e6,8e,a2,e9,92,88,31  ('探针1', UTF-8)

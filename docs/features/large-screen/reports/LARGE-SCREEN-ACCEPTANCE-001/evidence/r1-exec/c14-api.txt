@@ -1,0 +1,20 @@
+LARGE-SCREEN-ACCEPTANCE-001-R1  PART C  C-14 API evidence (8090, /api/large-screen/dashboard)
+Captured: 2026-12-09; independent Shanghai hour H=14 (T0=T1 hour, no cross-hour)
+
+H=14 T0=2026-12-09 14:13:25 T1=2026-12-09 14:13:26
+PASS A07 coverageStats=(3,3,3,3,5)
+PASS A07 coreMetrics today=100/80/20 cumulative=1100
+PASS A07 todaySuccessRate==80.00 (numeric)
+PASS A07 dataStatus=PARTIAL
+PASS A07 todayErrorInstitutionCount=2
+PASS A09 todayTargetDatabases 5 rows match (case-insensitive TARGET hit)
+PASS A10 sevenDayTrend 7 pts counts+dates match (ending today)
+PASS A10 todayHourlyTrend hour sequence == 0..23
+PASS A10 unique isCurrent == independent Shanghai hour H=14
+PASS A10 past/current count==fixture(0 if none); future count explicit null
+PASS dataUpdateTime==baseline DATA_UPDATE_TIME (2026-12-09 14:09:48)
+PASS aux top.sourceDatabases match
+PASS aux top.targetDatabases match
+PASS aux orgDetails (orgName) match
+PASS aux dataFlows match
+ALL_ASSERTIONS_PASSED

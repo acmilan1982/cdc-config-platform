@@ -1,0 +1,50 @@
+===== PRE-CLEANUP baseline =====
+--- CDC 8-table real counts (pre-cleanup) ---
+
+CDC_DATA_SOURCE=273
+CDC_CLIENT_MULTIPLE=97
+CDC_DATA_SUBSCRIBE=14
+CDC_STATS_CUMULATIVE_OVERVIEW=0
+CDC_STATS_DAILY_OVERVIEW=0
+CDC_STATS_HOURLY_OVERVIEW=0
+CDC_STATS_DIM_CUMULATIVE=0
+CDC_STATS_DIM_DAILY=0
+--- processes (8080 pid7415, 5173 pid3904 must remain; 8090 pid13645 to stop) ---
+   3904 node /agent/cdc-config-platform/frontend/node_modules/.bin/vite
+   7415 java -jar target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar
+  13645 java -jar target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar --spring.config.additional-location=file:/tmp/lsacc-8090.properties
+killing 8090 pid=13645
+--- remove temp credentials/pid ---
+ls: cannot access '/tmp/lsacc-8090.pid': No such file or directory
+ls: cannot access '/tmp/lsacc-8090.properties': No such file or directory
+--- port 8090 after stop ---
+8090 NOT LISTENING
+--- DROP USER LSACC CASCADE ---
+
+User dropped.
+
+--- POST-CLEANUP verification ---
+
+LSACC_CNT=0
+
+CDC_DATA_SOURCE=273
+CDC_CLIENT_MULTIPLE=97
+CDC_DATA_SUBSCRIBE=14
+CDC_STATS_CUMULATIVE_OVERVIEW=0
+CDC_STATS_DAILY_OVERVIEW=0
+CDC_STATS_HOURLY_OVERVIEW=0
+CDC_STATS_DIM_CUMULATIVE=0
+CDC_STATS_DIM_DAILY=0
+--- processes after cleanup (8080=7415, 5173=3904 alive; 8090 gone) ---
+   3904 node /agent/cdc-config-platform/frontend/node_modules/.bin/vite
+   7415 java -jar target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar
+LISTEN 0 511 0.0.0.0:5173 0.0.0.0:* users:(("MainThread",pid=3904,fd=19)) 
+LISTEN 0 100 *:8080 *:* users:(("java",pid=7415,fd=23)) 
+
+===== CLEANUP CONCLUSION =====
+- LSACC schema dropped ("User dropped"); ALL_USERS LSACC_CNT=0 (was 1 pre-cleanup).
+- CDC real 8-table counts unchanged pre vs post: 273/97/14/0/0/0/0/0 (identical).
+- 8090 process (pid13645) stopped; port 8090 NOT LISTENING.
+- /tmp/lsacc-8090.pid and /tmp/lsacc-8090.properties removed (no longer exist).
+- Preserved untouched: 8080 backend (pid7415) listening; Vite 5173 (pid3904) listening.
+- Only this round's LSACC schema, 8090 process, and temp credentials/files were cleaned.

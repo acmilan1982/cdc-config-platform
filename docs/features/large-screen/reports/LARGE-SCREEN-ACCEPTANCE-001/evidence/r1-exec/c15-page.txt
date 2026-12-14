@@ -1,0 +1,22 @@
+===== C-15 page verification (real route /large-screen on Vite 5173, dashboard fulfilled from 8090) =====
+Captured: 2026-12-09; viewport 1920x1080; screenshot c15-large-screen.png
+Method: Playwright intercepts **/api/large-screen/dashboard and fulfills with the real 8090 JSON;
+        page HTML/JS still served by Vite 5173; vite.config / 5173 / 8080 untouched.
+
+Rendered update-time: "最近更新时间 2026-12-09 14:09:48"  (== baseline DATA_UPDATE_TIME)
+Load-error element: ABSENT    Stale banner: ABSENT    Console errors: NONE
+
+Rendered values vs C-12 expected (from DOM innerText):
+- 成功率 80.00% | 成功量 80 | 错误量 20 | 出错机构数 2          <= A07 core metrics OK
+- 今日源库同步量: 机构甲 60 | 机构乙 30 | 机构丙 10             <= A07 todaySourceDatabases totals OK
+- 全局概况: 今日同步量 100 | 累计同步量 1,100                    <= todaySync=100, cumulativeSync=1100 OK
+           接入机构数 3 | 订阅表数 3 | 探针数量 3 | 目标库数量 5    <= coverageStats (3,3,3,3,5) OK
+- 今日目标库同步量 (成功/错误/同步量):
+           目标库一 30/10/40 | 目标库二 25/5/30 | 目标库三 25/5/30
+           目标库四 0/0/0   | 目标库五 0/0/0                        <= A09 5 rows OK
+- 近 7 天同步量趋势 (line) + 今日同步量分时趋势 (bar) charts rendered (A10).
+
+Notes:
+- "源库甲" not shown on page: left panel lists 机构 (orgName), which the product renders by org;
+  that is expected and consistent (values 60/30/10 match).
+- "1100" appears as "1,100" (thousands separator); numeric value matches cumulativeSync=1100.
