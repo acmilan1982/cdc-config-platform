@@ -197,6 +197,12 @@ function resizeChart() {
   ratioChart?.resize()
 }
 
+// 视口尺寸变化（含全屏进入/退出）：重算图表并重新测量是否需要滚动。
+function onWindowResize() {
+  resizeChart()
+  measure()
+}
+
 watch([successRateValue, totalRatioCount, () => props.theme], () => {
   ratioChart?.setOption(buildChartOption(), true)
 })
@@ -329,10 +335,12 @@ watch(viewportRef, (el, prev) => {
 onMounted(() => {
   initChart()
   nextTick(measure)
-  window.addEventListener('resize', resizeChart)
-  if (typeof ResizeObserver !== 'undefined' && viewportRef.value) {
+  window.addEventListener('resize', onWindowResize)
+  // 即使首次机构清单为空（容器尚未渲染），也预先创建观察器；
+  // 容器随后由 watch(viewportRef) 绑定，清空时解绑，重新填充后再绑定。
+  if (typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(() => measure())
-    resizeObserver.observe(viewportRef.value)
+    if (viewportRef.value) resizeObserver.observe(viewportRef.value)
   }
 })
 
@@ -340,7 +348,7 @@ onBeforeUnmount(() => {
   ratioChart?.dispose()
   ratioChart = null
   stopAnim()
-  window.removeEventListener('resize', resizeChart)
+  window.removeEventListener('resize', onWindowResize)
   resizeObserver?.disconnect()
   resizeObserver = null
 })

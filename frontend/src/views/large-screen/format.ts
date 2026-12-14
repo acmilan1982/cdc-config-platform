@@ -88,10 +88,18 @@ export function hourlyAxis(maxRaw: number): { interval: number; max: number } {
   return s
 }
 
-// 七日趋势纵轴（R27）：固定整数万台阶（1/2/3/5 × 10^k 万，如 0,300,600,900,1,200）；
-// 少于 1 万条时固定 0..1 万，仅显示 0、1。返回原始条数单位的 {interval, max}。
+// 七日趋势纵轴（R27）：步长必须是 1 万条（10000）的正整数倍，上限覆盖实际最大值且为步长整数倍。
+// 少于或等于 1 万条时固定 0..1 万（步长 1 万，仅显示 0、1）。
+// 大数据量沿用 1/2/3/5 × 10^k 万的整洁台阶；小数据量把不足 1 万的台阶取整为 1 万，避免出现小数万刻度。
 export function sevenDayAxis(maxRaw: number): { interval: number; max: number } {
   if (!(maxRaw >= 10000)) return { interval: 10000, max: 10000 }
-  const s = niceScale(maxRaw / 10000, [1, 2, 3, 5, 10], 5)
-  return { interval: s.interval * 10000, max: s.max * 10000 }
+  const maxWan = maxRaw / 10000
+  const target = maxWan / 5
+  const exp = Math.floor(Math.log10(target))
+  const base = Math.pow(10, exp)
+  // 先取整洁台阶（万），再规整为 ≥1 的整数万，确保 interval 为 1 万的正整数倍。
+  const rawStep = pickNice(target / base, [1, 2, 3, 5, 10]) * base
+  const stepWan = Math.max(1, Math.round(rawStep))
+  const maxWanCeil = Math.ceil(maxWan / stepWan) * stepWan
+  return { interval: stepWan * 10000, max: maxWanCeil * 10000 }
 }

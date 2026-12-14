@@ -92,4 +92,29 @@ describe('sevenDayAxis 七日纵轴（固定整数万，R27）', () => {
     expect(sevenDayAxis(8000)).toEqual({ interval: 10000, max: 10000 })
     expect(sevenDayAxis(0)).toEqual({ interval: 10000, max: 10000 })
   })
+
+  // REVIEW-R1 修订01：步长必须是 1 万的正整数倍，覆盖实际最大值，上限为步长整数倍，显示刻度为整数万。
+  const reviewCases = [0, 1, 9999, 10000, 10001, 15000, 20000, 30000, 37500, 40000, 50000, 15466500]
+  it.each(reviewCases)('maxRaw=%i：步长 ≥1 万且为 1 万整数倍，上限覆盖最大值并为步长整数倍', (maxRaw) => {
+    const { interval, max } = sevenDayAxis(maxRaw)
+    expect(interval).toBeGreaterThanOrEqual(10000)
+    expect(interval % 10000).toBe(0)
+    expect(max).toBeGreaterThanOrEqual(maxRaw)
+    expect(max % interval).toBe(0)
+    // 实际绘制的每个刻度换算为万后必须为整数（无小数万刻度）。
+    expect(interval / 10000).toBe(Math.round(interval / 10000))
+    for (let t = 0; t <= max; t += interval) {
+      expect(Number.isInteger(t / 10000)).toBe(true)
+    }
+  })
+
+  it('10000 条走 0..1 万（不产生 0.2 万刻度）', () => {
+    expect(sevenDayAxis(10000)).toEqual({ interval: 10000, max: 10000 })
+  })
+  it('15000/20000/30000 条不再出现 0.3/0.5 万小数刻度', () => {
+    expect(sevenDayAxis(15000).interval).toBe(10000)
+    expect(sevenDayAxis(20000).interval).toBe(10000)
+    expect(sevenDayAxis(30000).interval).toBe(10000)
+    expect(sevenDayAxis(30000)).toEqual({ interval: 10000, max: 30000 })
+  })
 })

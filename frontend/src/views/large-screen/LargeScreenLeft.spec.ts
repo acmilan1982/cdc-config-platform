@@ -17,6 +17,21 @@ vi.mock('echarts', () => ({
   graphic: { LinearGradient: class { constructor() {} } },
 }))
 
+// 可控的 ResizeObserver 替身：记录被观察元素，并允许测试手动触发回调。
+class MockResizeObserver {
+  static instances: MockResizeObserver[] = []
+  cb: ResizeObserverCallback
+  targets = new Set<Element>()
+  constructor(cb: ResizeObserverCallback) {
+    this.cb = cb
+    MockResizeObserver.instances.push(this)
+  }
+  observe(t: Element) { this.targets.add(t) }
+  unobserve(t: Element) { this.targets.delete(t) }
+  disconnect() { this.targets.clear() }
+  trigger() { this.cb([], this as unknown as ResizeObserver) }
+}
+
 function metrics(over: Partial<CoreMetricsVO> = {}): CoreMetricsVO {
   return { todaySync: 0, cumulativeSync: 0, todaySuccess: 0, todayError: 0, todaySuccessRate: 0, ...over }
 }
@@ -68,6 +83,8 @@ beforeEach(() => {
     return ++rafSeq
   })
   vi.stubGlobal('cancelAnimationFrame', () => { rafCb = null })
+  MockResizeObserver.instances = []
+  vi.stubGlobal('ResizeObserver', MockResizeObserver)
   echartsMock.setOption.mockClear()
   echartsMock.init.mockClear()
 })
@@ -359,6 +376,79 @@ describe('LargeScreenLeft 今日源库同步量（R08）', () => {
     expect(tip.exists()).toBe(true)
     expect(tip.text()).toContain('同步量：1,000')
     expect(wrapper.find('[data-testid="source-list"]').attributes('data-paused')).toBe('true')
+    wrapper.unmount()
+  })
+
+  // REVIEW-R1 修订02：首次空清单也必须建立尺寸监听，并在容器出现/清空/重填/卸载时正确绑定与释放。
+  it('首次空清单即创建观察器：容器出现后绑定，溢出与扩大正确切换，清空/重填/卸载正确解绑释放', async () => {
+    // 1) 首屏空清单：容器未渲染，但观察器应已创建（无容器可观察）
+    const wrapper = mountLeft({ sourceDatabases: [] })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="source-list"]').exists()).toBe(false)
+    expect(MockResizeObserver.instances.length).toBe(1)
+    const ro = MockResizeObserver.instances[0]
+    expect(ro.targets.size).toBe(0)
+
+    // 2) 刷新出现多家机构：容器创建并被绑定到同一观察器
+    const many = Array.from({ length: 12 }, (_, i) => item('S' + (i + 1), '机构' + (i + 1), 100 - i, 0))
+    await wrapper.setProps({ sourceDatabases: many })
+    await nextTick()
+    await flushPromises()
+    const vp = wrapper.find('[data-testid="source-list"]').element as HTMLElement
+    expect(ro.targets.has(vp)).toBe(true)
+
+    // 3) 容器尺寸使内容溢出：由观察器回调触发 measure → 需要滚动
+    const track = vp.querySelector('.lsl-source-track') as HTMLElement
+    Object.defineProperty(vp, 'clientHeight', { configurable: true, value: 200 })
+    Object.defineProperty(track, 'scrollHeight', { configurable: true, value: 600 })
+    ro.trigger()
+    await nextTick()
+    expect(wrapper.find('[data-testid="source-list"]').attributes('data-scrolling')).toBe('true')
+
+    // 4) 扩大容器至可完全显示：无需滚动
+    Object.defineProperty(vp, 'clientHeight', { configurable: true, value: 800 })
+    ro.trigger()
+    await nextTick()
+    expect(wrapper.find('[data-testid="source-list"]').attributes('data-scrolling')).toBe('false')
+
+    // 5) 清空：容器移除并解除旧容器监听
+    await wrapper.setProps({ sourceDatabases: [] })
+    await nextTick()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="source-list"]').exists()).toBe(false)
+    expect(ro.targets.size).toBe(0)
+
+    // 6) 重新填充：绑定新容器
+    await wrapper.setProps({ sourceDatabases: many })
+    await nextTick()
+    await flushPromises()
+    const vp2 = wrapper.find('[data-testid="source-list"]').element as HTMLElement
+    expect(ro.targets.has(vp2)).toBe(true)
+
+    // 7) 卸载：断开观察器并取消动画
+    wrapper.unmount()
+    expect(ro.targets.size).toBe(0)
+    expect(rafCb).toBeNull()
+  })
+
+  // 浏览器尺寸变化 / 全屏进入退出：窗口 resize 应重新测量是否需要滚动。
+  it('窗口尺寸变化时重新测量滚动（覆盖全屏进入/退出）', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => item('S' + (i + 1), '机构' + (i + 1), 100 - i, 0))
+    const wrapper = mountLeft({ sourceDatabases: many })
+    await flushPromises()
+    const vp = wrapper.find('[data-testid="source-list"]').element as HTMLElement
+    const track = vp.querySelector('.lsl-source-track') as HTMLElement
+
+    Object.defineProperty(vp, 'clientHeight', { configurable: true, value: 200 })
+    Object.defineProperty(track, 'scrollHeight', { configurable: true, value: 600 })
+    window.dispatchEvent(new Event('resize'))
+    await nextTick()
+    expect(wrapper.find('[data-testid="source-list"]').attributes('data-scrolling')).toBe('true')
+
+    Object.defineProperty(vp, 'clientHeight', { configurable: true, value: 800 })
+    window.dispatchEvent(new Event('resize'))
+    await nextTick()
+    expect(wrapper.find('[data-testid="source-list"]').attributes('data-scrolling')).toBe('false')
     wrapper.unmount()
   })
 })
