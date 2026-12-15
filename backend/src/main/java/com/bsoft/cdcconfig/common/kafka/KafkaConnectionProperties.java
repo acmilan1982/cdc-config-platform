@@ -1,5 +1,6 @@
 package com.bsoft.cdcconfig.common.kafka;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.bind.PropertySourcesPlaceholdersResolver;
@@ -31,6 +32,7 @@ public class KafkaConnectionProperties {
     private final String username;
     private final String password;
 
+    @Autowired
     public KafkaConnectionProperties(Environment environment) {
         if (!(environment instanceof ConfigurableEnvironment)) {
             throw new IllegalStateException("无法从当前 Environment 绑定 cdc.kafka 配置");

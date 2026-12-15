@@ -13,6 +13,7 @@ import com.bsoft.cdcconfig.largescreen.stats.kafka.message.KafkaLogMessageParser
 import com.bsoft.cdcconfig.largescreen.stats.kafka.progress.KafkaStatsBatchCommitter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.stereotype.Component;
@@ -46,6 +47,7 @@ public class KafkaStatsConsumerStartup implements ApplicationListener<Applicatio
     private volatile Thread worker;
     private volatile boolean stopRequested;
 
+    @Autowired
     public KafkaStatsConsumerStartup(KafkaConnectionProperties connectionProperties,
                                      KafkaClientPropertiesBuilder clientPropertiesBuilder,
                                      KafkaStatsProperties properties,
