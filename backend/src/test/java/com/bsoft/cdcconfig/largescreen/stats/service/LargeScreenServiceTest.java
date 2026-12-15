@@ -402,13 +402,80 @@ class LargeScreenServiceTest {
     }
 
     @Test
-    void todayTargetNameFallsBackToId() {
+    void todayTargetNameUsesOrgInsteadOfName() {
         mockBase();
         when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1L, 1L, 0L));
+        Map<String, Object> row = targetRow("T1", "ORG-1");
+        row.put("DATA_SOURCE_NAME", "NAME-1");
         when(largeScreenMapper.selectTargetDataSources())
-                .thenReturn(Collections.singletonList(targetRow("T1", null)));
+                .thenReturn(Collections.singletonList(row));
 
-        assertEquals("T1", service.getDashboard().getTodayTargetDatabases().get(0).getName());
+        TopItemVO item = service.getDashboard().getTodayTargetDatabases().get(0);
+        assertEquals("T1", item.getKey());
+        assertEquals("ORG-1", item.getName());
+    }
+
+    @Test
+    void todayTargetNameFallsBackToIdWhenOrgMissingOrBlank() {
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1L, 1L, 0L));
+        List<Map<String, Object>> targets = new ArrayList<>();
+        Map<String, Object> nullOrg = targetRow("T-null", null);
+        nullOrg.put("DATA_SOURCE_NAME", "Name-null");
+        Map<String, Object> emptyOrg = targetRow("T-empty", "");
+        emptyOrg.put("DATA_SOURCE_NAME", "Name-empty");
+        Map<String, Object> blankOrg = targetRow("T-blank", "   ");
+        blankOrg.put("DATA_SOURCE_NAME", "Name-blank");
+        targets.add(nullOrg);
+        targets.add(emptyOrg);
+        targets.add(blankOrg);
+        when(largeScreenMapper.selectTargetDataSources()).thenReturn(targets);
+
+        DashboardVO vo = service.getDashboard();
+        assertEquals(3, vo.getTodayTargetDatabases().size());
+        assertEquals("T-null", findByKey(vo.getTodayTargetDatabases(), "T-null").getName());
+        assertEquals("T-empty", findByKey(vo.getTodayTargetDatabases(), "T-empty").getName());
+        assertEquals("T-blank", findByKey(vo.getTodayTargetDatabases(), "T-blank").getName());
+    }
+
+    @Test
+    void todayTargetSameOrgDifferentIdsStaySeparateWithStableOrderAndStats() {
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1L, 1L, 0L));
+        List<Map<String, Object>> targets = new ArrayList<>();
+        targets.add(targetRow("T-B", "共享ORG"));
+        targets.add(targetRow("T-A", "共享ORG"));
+        targets.add(targetRow("T-C", "零值库"));
+        when(largeScreenMapper.selectTargetDataSources()).thenReturn(targets);
+        when(largeScreenMapper.selectDimDailyByType(eq(TC), eq("TARGET_DB"), any(Date.class)))
+                .thenReturn(Arrays.asList(
+                        dimRow("T-B", 4L, 0L),
+                        dimRow("T-A", 3L, 1L),
+                        dimRow("T-C", 0L, 0L)));
+
+        DashboardVO vo = service.getDashboard();
+        List<TopItemVO> items = vo.getTodayTargetDatabases();
+        assertEquals(3, items.size());
+        assertEquals(3, vo.getCoverageStats().getTargetDbCount().intValue());
+        // 同总量 4：T-A 与 T-B 按 ID 升序排列，排名连续；同名 ORG 不合并
+        assertEquals("T-A", items.get(0).getKey());
+        assertEquals(1, items.get(0).getRank().intValue());
+        assertEquals("共享ORG", items.get(0).getName());
+        assertEquals(3L, items.get(0).getSuccessCount());
+        assertEquals(1L, items.get(0).getErrorCount());
+        assertEquals(4L, items.get(0).getTotalCount());
+
+        assertEquals("T-B", items.get(1).getKey());
+        assertEquals(2, items.get(1).getRank().intValue());
+        assertEquals("共享ORG", items.get(1).getName());
+        assertEquals(4L, items.get(1).getSuccessCount());
+        assertEquals(0L, items.get(1).getErrorCount());
+        assertEquals(4L, items.get(1).getTotalCount());
+
+        assertEquals("T-C", items.get(2).getKey());
+        assertEquals(3, items.get(2).getRank().intValue());
+        assertEquals("零值库", items.get(2).getName());
+        assertEquals(0L, items.get(2).getTotalCount());
     }
 
     // ============================================================
@@ -433,6 +500,21 @@ class LargeScreenServiceTest {
         assertEquals(505L, top.getSourceDatabases().get(0).getTotalCount());
         assertEquals(1, top.getTargetDatabases().size());
         assertEquals("tgt-db", top.getTargetDatabases().get(0).getName());
+    }
+
+    @Test
+    void cumulativeTopNameStillUsesDataSourceNameNotOrg() {
+        mockBase();
+        when(largeScreenMapper.selectCumulativeOverview(TC)).thenReturn(entity(1000L, 990L, 10L));
+        when(largeScreenMapper.selectTop10TargetDatabases(TC))
+                .thenReturn(Collections.singletonList(dimRow("T1", 300L, 3L)));
+        DataSource d = sourceWithName("T1", "name-db");
+        d.setDataSourceOrg("org-db");
+        when(dataSourceMapper.selectBatchIds(anyCollection()))
+                .thenReturn(Collections.singletonList(d));
+
+        Top10VO top = service.getDashboard().getTop();
+        assertEquals("name-db", top.getTargetDatabases().get(0).getName());
     }
 
     @Test
@@ -643,10 +725,10 @@ class LargeScreenServiceTest {
         return c;
     }
 
-    private Map<String, Object> targetRow(String id, String name) {
+    private Map<String, Object> targetRow(String id, String org) {
         Map<String, Object> t = new HashMap<>();
         t.put("DATA_SOURCE_ID", id);
-        t.put("DATA_SOURCE_NAME", name);
+        t.put("DATA_SOURCE_ORG", org);
         return t;
     }
 

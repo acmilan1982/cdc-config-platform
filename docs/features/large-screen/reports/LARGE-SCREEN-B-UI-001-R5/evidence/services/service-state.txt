@@ -1,0 +1,24 @@
+===== backend Kafka paused log (line 62) =====
+62:2026-12-15 14:43:24.854  WARN 18452 --- [           main] c.b.c.l.s.k.c.KafkaStatsConsumerStartup  : 未配置 cdc.kafka.bootstrap-servers，暂停大屏 Kafka 消费，不连接任何默认 broker
+
+===== listening sockets =====
+LISTEN 0      511          0.0.0.0:5174       0.0.0.0:*    users:(("MainThread",pid=18496,fd=19))
+LISTEN 0      511          0.0.0.0:5173       0.0.0.0:*    users:(("MainThread",pid=12716,fd=19))
+LISTEN 0      100                *:8081             *:*    users:(("java",pid=18452,fd=23))
+LISTEN 0      100                *:8080             *:*    users:(("java",pid=12545,fd=23))
+
+===== isolated backend process env CDC_KAFKA (names only) =====
+(no CDC_KAFKA/SPRING override lines above = none)
+
+===== HTTP checks (server-local) =====
+http://127.0.0.1:5174/large-screen -> 200
+http://192.168.174.70:5174/large-screen -> 200
+http://192.168.174.70:5174/api/large-screen/dashboard -> 200
+proxy via 5174 body identical to 8081: no
+
+===== PIDs =====
+    PID    PPID CMD
+  12545   12539 java -jar backend/target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar --spring.config.additional-location=file:/agent/cdc-config-platform-config/application.yml --server.address=0.0.0.0 --server.port=8080
+  12716   12702 node /agent/cdc-config-platform/frontend/node_modules/.bin/vite --host 0.0.0.0 --port 5173 --strictPort
+  18452   18449 java -jar target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar --server.address=0.0.0.0 --server.port=8081
+  18496   18494 node ./node_modules/.bin/vite --config vite.config.r5-preview.ts

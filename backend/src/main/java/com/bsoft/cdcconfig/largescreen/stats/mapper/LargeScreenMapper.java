@@ -89,7 +89,7 @@ public interface LargeScreenMapper {
 
     // ---- 目标库清单：独立读取全部 target 类数据源（含停用、未订阅、零流量） ----
 
-    @Select("SELECT DATA_SOURCE_ID, DATA_SOURCE_NAME "
+    @Select("SELECT DATA_SOURCE_ID, DATA_SOURCE_ORG "
             + "FROM CDC_DATA_SOURCE WHERE LOWER(DATA_SOURCE_CATEGORY) = 'target'")
     List<Map<String, Object>> selectTargetDataSources();
 

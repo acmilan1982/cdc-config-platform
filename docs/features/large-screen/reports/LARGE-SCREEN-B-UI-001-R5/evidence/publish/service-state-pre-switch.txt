@@ -1,0 +1,146 @@
+CAPTURE_TIME=2026-12-15 15:23:51 CST
+=== LISTENERS ===
+LISTEN 0      511          0.0.0.0:5174       0.0.0.0:*    users:(("MainThread",pid=18496,fd=19))
+LISTEN 0      511          0.0.0.0:5173       0.0.0.0:*    users:(("MainThread",pid=12716,fd=19))
+LISTEN 0      100                *:8081             *:*    users:(("java",pid=18452,fd=23))
+LISTEN 0      100                *:8080             *:*    users:(("java",pid=12545,fd=23))
+=== PROCESSES ===
+  12545   12539 Tue Dec 15 13:55:58 2026    01:27:53 -   java -jar backend/target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar --spring.config.additional-location=file:/agent/cdc-config-platform-config/application.yml --server.address=0.0.0.0 --server.port=8080
+  12716   12702 Tue Dec 15 13:56:53 2026    01:26:58 -   node /agent/cdc-config-platform/frontend/node_modules/.bin/vite --host 0.0.0.0 --port 5173 --strictPort
+  12724   12716 Tue Dec 15 13:56:53 2026    01:26:58 -   /agent/cdc-config-platform/frontend/node_modules/@esbuild/linux-x64/bin/esbuild --service=0.21.5 --ping
+  18449       1 Tue Dec 15 14:43:17 2026       40:34 -   /bin/bash -c source /root/.claude/shell-snapshots/snapshot-bash-1797308006514-zb0e4c.sh 2>/dev/null || true && shopt -u extglob 2>/dev/null || true && eval 'mkdir -p /agent/cdc-config-platform-r5-isolated/logs && cd /agent/cdc-config-platform-r5-isolated/backend && source /agent/cdc-config-platform/agent-env.sh >/dev/null 2>&1 && nohup java -jar target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar --server.address=0.0.0.0 --server.port=8081 > /agent/cdc-config-platform-r5-isolated/logs/backend-r5.log 2>&1 & echo $! > /agent/cdc-config-platform-r5-isolated/logs/backend-r5.pid; cat /agent/cdc-config-platform-r5-isolated/logs/backend-r5.pid' < /dev/null && pwd -P >| /tmp/claude-610e-cwd
+  18452   18449 Tue Dec 15 14:43:17 2026       40:34 -   java -jar target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar --server.address=0.0.0.0 --server.port=8081
+  18494       1 Tue Dec 15 14:43:18 2026       40:33 -   /bin/bash -c source /root/.claude/shell-snapshots/snapshot-bash-1797308006514-zb0e4c.sh 2>/dev/null || true && shopt -u extglob 2>/dev/null || true && eval 'cd /agent/cdc-config-platform-r5-isolated/frontend && source /agent/cdc-config-platform/agent-env.sh >/dev/null 2>&1 && nohup ./node_modules/.bin/vite --config vite.config.r5-preview.ts > /agent/cdc-config-platform-r5-isolated/logs/frontend-r5.log 2>&1 & echo $! > /agent/cdc-config-platform-r5-isolated/logs/frontend-r5.pid; cat /agent/cdc-config-platform-r5-isolated/logs/frontend-r5.pid' < /dev/null && pwd -P >| /tmp/claude-4d7c-cwd
+  18496   18494 Tue Dec 15 14:43:18 2026       40:33 -   node ./node_modules/.bin/vite --config vite.config.r5-preview.ts
+  18504   18496 Tue Dec 15 14:43:18 2026       40:33 -   /agent/cdc-config-platform-r5-isolated/frontend/node_modules/@esbuild/linux-x64/bin/esbuild --service=0.21.5 --ping
+=== PER-PROCESS DETAIL ===
+PID=12545 PPID=12539 START=2026-12-15 13:55:59.244079982 +0800
+  CWD=/agent/cdc-config-platform
+  EXE=/usr/java/jdk1.8.0_202/bin/java
+  CMDLINE=java -jar backend/target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar --spring.config.additional-location=file:/agent/cdc-config-platform-config/application.yml --server.address=0.0.0.0 --server.port=8080
+  STDOUT=/agent/cdc-config-platform-sasl003-logs/backend.log
+  STDERR=/agent/cdc-config-platform-sasl003-logs/backend.log
+  THREADS=40
+PID=12716 PPID=12702 START=2026-12-15 13:56:53.627532499 +0800
+  CWD=/agent/cdc-config-platform/frontend
+  EXE=/opt/node-v24.17.0-linux-x64/bin/node
+  CMDLINE=node /agent/cdc-config-platform/frontend/node_modules/.bin/vite --host 0.0.0.0 --port 5173 --strictPort
+  STDOUT=/agent/cdc-config-platform-sasl003-logs/frontend.log
+  STDERR=/agent/cdc-config-platform-sasl003-logs/frontend.log
+  THREADS=11
+PID=12702 PPID=dev START=2026-12-15 13:56:53.190528864 +0800
+  CWD=/agent/cdc-config-platform/frontend
+  EXE=/opt/node-v24.17.0-linux-x64/bin/node
+  CMDLINE=npm run dev --host 0.0.0.0 --port 5173 --strictPort
+  STDOUT=/agent/cdc-config-platform-sasl003-logs/frontend.log
+  STDERR=/agent/cdc-config-platform-sasl003-logs/frontend.log
+  THREADS=11
+PID=18452 PPID=18449 START=2026-12-15 14:43:17.567795171 +0800
+  CWD=/agent/cdc-config-platform-r5-isolated/backend
+  EXE=/usr/java/jdk1.8.0_202/bin/java
+  CMDLINE=java -jar target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar --server.address=0.0.0.0 --server.port=8081
+  STDOUT=/agent/cdc-config-platform-r5-isolated/logs/backend-r5.log
+  STDERR=/agent/cdc-config-platform-r5-isolated/logs/backend-r5.log
+  THREADS=39
+PID=18449 PPID=1 START=2026-12-15 14:43:23.255841491 +0800
+  CWD=/agent/cdc-config-platform-r5-isolated/backend
+  EXE=/usr/bin/bash
+  CMDLINE=/bin/bash -c source /root/.claude/shell-snapshots/snapshot-bash-1797308006514-zb0e4c.sh 2>/dev/null || true && shopt -u extglob 2>/dev/null || true && eval 'mkdir -p /agent/cdc-config-platform-r5-isolated/logs && cd /agent/cdc-config-platform-r5-isolated/backend && source /agent/cdc-config-platform/agent-env.sh >/dev/null 2>&1 && nohup java -jar target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar --server.address=0.0.0.0 --server.port=8081 > /agent/cdc-config-platform-r5-isolated/logs/backend-r5.log 2>&1 & echo $! > /agent/cdc-config-platform-r5-isolated/logs/backend-r5.pid; cat /agent/cdc-config-platform-r5-isolated/logs/backend-r5.pid' < /dev/null && pwd -P >| /tmp/claude-610e-cwd
+  STDOUT=/tmp/claude-0/-agent-cdc-config-platform/84cf5b2b-8eab-4464-98ca-52a637e95b07/tasks/bx58v62um.output (deleted)
+  STDERR=/tmp/claude-0/-agent-cdc-config-platform/84cf5b2b-8eab-4464-98ca-52a637e95b07/tasks/bx58v62um.output (deleted)
+  THREADS=1
+PID=18496 PPID=18494 START=2026-12-15 14:43:18.866805749 +0800
+  CWD=/agent/cdc-config-platform-r5-isolated/frontend
+  EXE=/opt/node-v24.17.0-linux-x64/bin/node
+  CMDLINE=node ./node_modules/.bin/vite --config vite.config.r5-preview.ts
+  STDOUT=/agent/cdc-config-platform-r5-isolated/logs/frontend-r5.log
+  STDERR=/agent/cdc-config-platform-r5-isolated/logs/frontend-r5.log
+  THREADS=11
+PID=18494 PPID=1 START=2026-12-15 14:43:23.255841491 +0800
+  CWD=/agent/cdc-config-platform-r5-isolated/frontend
+  EXE=/usr/bin/bash
+  CMDLINE=/bin/bash -c source /root/.claude/shell-snapshots/snapshot-bash-1797308006514-zb0e4c.sh 2>/dev/null || true && shopt -u extglob 2>/dev/null || true && eval 'cd /agent/cdc-config-platform-r5-isolated/frontend && source /agent/cdc-config-platform/agent-env.sh >/dev/null 2>&1 && nohup ./node_modules/.bin/vite --config vite.config.r5-preview.ts > /agent/cdc-config-platform-r5-isolated/logs/frontend-r5.log 2>&1 & echo $! > /agent/cdc-config-platform-r5-isolated/logs/frontend-r5.pid; cat /agent/cdc-config-platform-r5-isolated/logs/frontend-r5.pid' < /dev/null && pwd -P >| /tmp/claude-4d7c-cwd
+  STDOUT=/tmp/claude-0/-agent-cdc-config-platform/84cf5b2b-8eab-4464-98ca-52a637e95b07/tasks/b1dy1avs5.output (deleted)
+  STDERR=/tmp/claude-0/-agent-cdc-config-platform/84cf5b2b-8eab-4464-98ca-52a637e95b07/tasks/b1dy1avs5.output (deleted)
+  THREADS=1
+PID=12724 PPID=12716 START=2026-12-15 13:56:58.026569099 +0800
+  CWD=/agent/cdc-config-platform/frontend
+  EXE=/agent/cdc-config-platform/frontend/node_modules/@esbuild/linux-x64/bin/esbuild
+  CMDLINE=/agent/cdc-config-platform/frontend/node_modules/@esbuild/linux-x64/bin/esbuild --service=0.21.5 --ping
+  STDOUT=socket:[77588]
+  STDERR=/agent/cdc-config-platform-sasl003-logs/frontend.log
+  THREADS=7
+PID=18504 PPID=18496 START=2026-12-15 14:43:23.255841491 +0800
+  CWD=/agent/cdc-config-platform-r5-isolated/frontend
+  EXE=/agent/cdc-config-platform-r5-isolated/frontend/node_modules/@esbuild/linux-x64/bin/esbuild
+  CMDLINE=/agent/cdc-config-platform-r5-isolated/frontend/node_modules/@esbuild/linux-x64/bin/esbuild --service=0.21.5 --ping
+  STDOUT=socket:[92623]
+  STDERR=/agent/cdc-config-platform-r5-isolated/logs/frontend-r5.log
+  THREADS=14
+=== CONNECTIONS TO KAFKA 10.19.16.111:9092 ===
+=== ORACLE CONNECTIONS BY PID (192.168.174.65:1521) ===
+=== ISOLATED LOG TAILS ===
+--- /agent/cdc-config-platform-r5-isolated/logs/backend-r5.log
+2026-12-15 15:22:36.440 DEBUG 18452 --- [0.0-8081-exec-4] c.b.c.l.s.m.L.selectDimDailyByType       : ==>  Preparing: SELECT DIM_VALUE, SUCCESS_COUNT, ERROR_COUNT, TOTAL_COUNT, UPDATE_TIME FROM CDC_STATS_DIM_DAILY WHERE TASK_CODE = ? AND DIM_TYPE = ? AND STAT_DATE = ?
+2026-12-15 15:22:36.441 DEBUG 18452 --- [0.0-8081-exec-4] c.b.c.l.s.m.L.selectDimDailyByType       : ==> Parameters: LARGE_SCREEN_KAFKA_STATS(String), TARGET_DB(String), 2026-12-15(Date)
+2026-12-15 15:22:36.442 DEBUG 18452 --- [0.0-8081-exec-4] c.b.c.l.s.m.L.selectDimDailyByType       : <==      Total: 1
+2026-12-15 15:22:36.446 DEBUG 18452 --- [0.0-8081-exec-4] c.b.c.l.s.m.D.selectList                 : ==>  Preparing: SELECT DATA_SUB_ID,DATA_SUB_DESC,DATA_FROM_SOURCE_ID,DATA_TO_SOURCE_ID,DATA_SOURCE_TABLE,DATA_SOURCE_COMMENT,DATA_TARGET_TABLE,DATA_TARGET_COMMENT,INSERT_TIME,UPDATE_TIME,DELETE_TIME,FG_ACTIVE FROM CDC_DATA_SUBSCRIBE WHERE (FG_ACTIVE = ?)
+2026-12-15 15:22:36.446 DEBUG 18452 --- [0.0-8081-exec-4] c.b.c.l.s.m.D.selectList                 : ==> Parameters: 1(String)
+2026-12-15 15:22:36.449 DEBUG 18452 --- [0.0-8081-exec-4] c.b.c.l.s.m.D.selectList                 : <==      Total: 1
+2026-12-15 15:22:36.450 DEBUG 18452 --- [0.0-8081-exec-4] c.b.c.l.s.m.L.selectTop10SourceDatabases : ==>  Preparing: SELECT DIM_VALUE, SUCCESS_COUNT, ERROR_COUNT, TOTAL_COUNT FROM CDC_STATS_DIM_CUMULATIVE WHERE TASK_CODE = ? AND DIM_TYPE = 'SOURCE_DATA_SOURCE' ORDER BY TOTAL_COUNT DESC, DIM_VALUE ASC FETCH FIRST 10 ROWS ONLY
+2026-12-15 15:22:36.450 DEBUG 18452 --- [0.0-8081-exec-4] c.b.c.l.s.m.L.selectTop10SourceDatabases : ==> Parameters: LARGE_SCREEN_KAFKA_STATS(String)
+2026-12-15 15:22:36.452 DEBUG 18452 --- [0.0-8081-exec-4] c.b.c.l.s.m.L.selectTop10SourceDatabases : <==      Total: 1
+2026-12-15 15:22:36.453 DEBUG 18452 --- [0.0-8081-exec-4] c.b.c.l.s.m.L.selectTop10TargetDatabases : ==>  Preparing: SELECT DIM_VALUE, SUCCESS_COUNT, ERROR_COUNT, TOTAL_COUNT FROM CDC_STATS_DIM_CUMULATIVE WHERE TASK_CODE = ? AND DIM_TYPE = 'TARGET_DB' ORDER BY TOTAL_COUNT DESC, DIM_VALUE ASC FETCH FIRST 10 ROWS ONLY
+2026-12-15 15:22:36.453 DEBUG 18452 --- [0.0-8081-exec-4] c.b.c.l.s.m.L.selectTop10TargetDatabases : ==> Parameters: LARGE_SCREEN_KAFKA_STATS(String)
+2026-12-15 15:22:36.455 DEBUG 18452 --- [0.0-8081-exec-4] c.b.c.l.s.m.L.selectTop10TargetDatabases : <==      Total: 2
+2026-12-15 15:22:36.460 DEBUG 18452 --- [0.0-8081-exec-4] c.b.c.l.s.m.L.selectDimCumulativeByType  : ==>  Preparing: SELECT DIM_VALUE, SUCCESS_COUNT, ERROR_COUNT, TOTAL_COUNT, UPDATE_TIME FROM CDC_STATS_DIM_CUMULATIVE WHERE TASK_CODE = ? AND DIM_TYPE = ?
+2026-12-15 15:22:36.460 DEBUG 18452 --- [0.0-8081-exec-4] c.b.c.l.s.m.L.selectDimCumulativeByType  : ==> Parameters: LARGE_SCREEN_KAFKA_STATS(String), SOURCE_DATA_SOURCE(String)
+2026-12-15 15:22:36.462 DEBUG 18452 --- [0.0-8081-exec-4] c.b.c.l.s.m.L.selectDimCumulativeByType  : <==      Total: 1
+--- /agent/cdc-config-platform-r5-isolated/logs/frontend-r5.log
+Re-optimizing dependencies because vite config has changed
+
+  VITE v5.4.21  ready in 529 ms
+
+  ➜  Local:   http://localhost:5174/
+  ➜  Network: http://192.168.174.70:5174/
+=== FORMAL BACKEND LOG TAIL (last 30 lines) ===
+2026-12-15 15:23:22.158  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:23.162  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:24.164  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:25.167  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:26.170  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:27.173  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:28.224  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:29.227  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:30.230  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:31.233  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:32.236  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:33.239  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:34.242  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:35.245  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:36.248  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:37.252  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:38.255  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:39.258  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:40.261  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:41.263  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:42.266  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:43.269  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:44.271  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:45.274  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:46.277  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:47.280  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:48.283  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:49.318  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:50.321  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:23:51.325  INFO 12545 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+=== FORMAL FRONTEND LOG ===
+
+> cdc-config-platform-frontend@1.0.0 dev
+> vite --host 0.0.0.0 --port 5173 --strictPort
+
+
+  VITE v5.4.21  ready in 631 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: http://192.168.174.70:5173/

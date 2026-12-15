@@ -1,0 +1,17 @@
+1111|doirs库|mysql-192.168.1.11|target|0
+112-target-19c|目标库-oracle|oracle-业务库33|target|1
+5905f1ce83024410836b40ca0ebfc477|杭州市第一人民医院|oracle-10.19.12.33|target|0
+66|22|77|TARGET|1
+CCFG005-DS-CAT|CCFG005 Target Category Org|CCFG005 Target Category|TARGET|1
+S2AC-X02|X02 Category Target Org|S2AC NAME|target|1
+a31a1a6e542747ea8bcbfb12bd43b6b9|台州医院东院区|mysql-目标库11|target|0
+company-target-doris-v4|doirs库|mysql-192.168.1.11|target|1
+company-target-mysql-5|mysql库|mysql-192.168.1.11|target|1
+my-target-doris-v4|doirs库|mysql-192.168.1.11|target|0
+s-dssr1-0906-4|SNAPSHOT-TEST-目标侧某中心源库-DONOTUSE|dssr1-s4|TARGET|0
+target-doris-v3|doirs库|mysql-192.168.1.11|target|0
+target-doris-v4|doirs库|mysql-192.168.1.11|target|1
+target-mysql-5|mysql库|oracle-目标库15|target|0
+target-oracle|oracle库|oracle-目标库15|target|0
+target-oracle-WJW|杭州市第一人民医院|oracle-10.19.12.33|target|0
+SUMMARY|target_count=16|blank_org_target=0

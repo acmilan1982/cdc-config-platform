@@ -297,16 +297,16 @@ public class LargeScreenServiceImpl implements LargeScreenService {
         List<TopItemVO> items = new ArrayList<>(targetConfigs.size());
         for (Map<String, Object> row : targetConfigs) {
             String id = str(row.get("DATA_SOURCE_ID"));
-            String name = str(row.get("DATA_SOURCE_NAME"));
             if (id == null) {
                 continue;
             }
+            String org = str(row.get("DATA_SOURCE_ORG"));
             long[] inc = stats.get(id);
             long success = inc != null ? inc[0] : 0L;
             long error = inc != null ? inc[1] : 0L;
             TopItemVO item = new TopItemVO();
             item.setKey(id);
-            item.setName(nonEmpty(name) ? name : id);
+            item.setName(nonEmpty(org) ? org : id);
             item.setSuccessCount(success);
             item.setErrorCount(error);
             item.setTotalCount(success + error);

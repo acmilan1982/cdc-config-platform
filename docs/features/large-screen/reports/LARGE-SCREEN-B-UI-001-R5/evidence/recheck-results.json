@@ -1,0 +1,283 @@
+{
+  "apiSummary": {
+    "sourceRowCount": 241,
+    "sourceZeroCount": 240,
+    "sourceErrorCount": 0,
+    "targetRowCount": 16,
+    "targetZeroCount": 15,
+    "targetDbCount": 16,
+    "dataUpdateTime": "2026-12-15 14:06:42",
+    "dataStatus": "PARTIAL",
+    "coreMetrics": {
+      "todaySync": 14816787,
+      "cumulativeSync": 65142029,
+      "todaySuccess": 14816787,
+      "todayError": 0,
+      "todaySuccessRate": 100
+    },
+    "todayRatio": {
+      "successCount": 14816787,
+      "errorCount": 0
+    }
+  },
+  "real": {
+    "1k": {
+      "viewport": [
+        1920,
+        947
+      ],
+      "layout": {
+        "panels": [
+          {
+            "title": "今日同步概况",
+            "unitText": null,
+            "unitSide": null,
+            "unitNearHeaderTop": false
+          },
+          {
+            "title": "接入机构监控",
+            "unitText": "单位：万条",
+            "unitSide": "right",
+            "unitNearHeaderTop": true
+          },
+          {
+            "title": "全局采集链路",
+            "unitText": null,
+            "unitSide": null,
+            "unitNearHeaderTop": false
+          },
+          {
+            "title": "今日目标库同步量",
+            "unitText": "单位：万条",
+            "unitSide": "right",
+            "unitNearHeaderTop": true
+          },
+          {
+            "title": "近 7 天同步量趋势",
+            "unitText": "单位：万条",
+            "unitSide": "left",
+            "unitNearHeaderTop": true
+          },
+          {
+            "title": "今日同步量分时趋势",
+            "unitText": "单位：万条",
+            "unitSide": "left",
+            "unitNearHeaderTop": true
+          }
+        ],
+        "heroNums": [
+          {
+            "text": "1,481.68万条",
+            "title": "14,816,787 条",
+            "unitText": "万条"
+          },
+          {
+            "text": "6,514.20万条",
+            "title": "65,142,029 条",
+            "unitText": "万条"
+          }
+        ],
+        "triple": [
+          "接入机构数241订阅表数9",
+          "探针数量1",
+          "目标库数量16"
+        ],
+        "source": {
+          "rowCount": 241,
+          "scrolling": "true",
+          "paused": "false",
+          "vpClientHeight": 385,
+          "trackScrollHeight": 9634,
+          "zeroCount": 240,
+          "errorDotCount": 0,
+          "firstRowText": "1孝感市第一人民医院1,481.68",
+          "nameColumnWidth": 144,
+          "barTrackWidth": 114,
+          "firstTransform": "translateY(0px)"
+        },
+        "target": {
+          "targetDbCount": "16",
+          "renderedRows": 5,
+          "zeroRenderedRows": 4,
+          "wrapInternalScroll": false,
+          "wrapClientHeight": 264,
+          "wrapScrollHeight": 264,
+          "ids": [
+            "company-target-doris-v4",
+            "1111",
+            "112-target-19c",
+            "5905f1ce83024410836b40ca0ebfc477",
+            "66"
+          ],
+          "names": [
+            "doirs库",
+            "doirs库",
+            "目标库-oracle",
+            "杭州市第一人民医院",
+            "22"
+          ]
+        },
+        "emptyPrompts": {
+          "donut": null,
+          "source": null,
+          "target": null
+        }
+      },
+      "rowInfo": {
+        "x": 252,
+        "y": 545.953125,
+        "key": "112-source-19c",
+        "visible": true
+      },
+      "hover": {
+        "paused": "true",
+        "tipText": "孝感市第一人民医院同步量：14,816,787 条成功量：14,816,787 条错误量：0 条",
+        "tipLines": [
+          "同步量：14,816,787 条",
+          "成功量：14,816,787 条",
+          "错误量：0 条"
+        ],
+        "tipName": "孝感市第一人民医院",
+        "transform": "translateY(0px)"
+      },
+      "hoverMatchesApi": true,
+      "afterLeave": {
+        "paused": "false",
+        "tipAbsent": true
+      }
+    },
+    "2k": {
+      "viewport": [
+        2560,
+        1307
+      ],
+      "layout": {
+        "panels": [
+          {
+            "title": "今日同步概况",
+            "unitText": null,
+            "unitSide": null,
+            "unitNearHeaderTop": false
+          },
+          {
+            "title": "接入机构监控",
+            "unitText": "单位：万条",
+            "unitSide": "right",
+            "unitNearHeaderTop": true
+          },
+          {
+            "title": "全局采集链路",
+            "unitText": null,
+            "unitSide": null,
+            "unitNearHeaderTop": false
+          },
+          {
+            "title": "今日目标库同步量",
+            "unitText": "单位：万条",
+            "unitSide": "right",
+            "unitNearHeaderTop": true
+          },
+          {
+            "title": "近 7 天同步量趋势",
+            "unitText": "单位：万条",
+            "unitSide": "left",
+            "unitNearHeaderTop": true
+          },
+          {
+            "title": "今日同步量分时趋势",
+            "unitText": "单位：万条",
+            "unitSide": "left",
+            "unitNearHeaderTop": true
+          }
+        ],
+        "heroNums": [
+          {
+            "text": "1,481.68万条",
+            "title": "14,816,787 条",
+            "unitText": "万条"
+          },
+          {
+            "text": "6,514.20万条",
+            "title": "65,142,029 条",
+            "unitText": "万条"
+          }
+        ],
+        "triple": [
+          "接入机构数241订阅表数9",
+          "探针数量1",
+          "目标库数量16"
+        ],
+        "source": {
+          "rowCount": 241,
+          "scrolling": "true",
+          "paused": "false",
+          "vpClientHeight": 587,
+          "trackScrollHeight": 9634,
+          "zeroCount": 240,
+          "errorDotCount": 0,
+          "firstRowText": "1孝感市第一人民医院1,481.68",
+          "nameColumnWidth": 190,
+          "barTrackWidth": 222,
+          "firstTransform": "translateY(0px)"
+        },
+        "target": {
+          "targetDbCount": "16",
+          "renderedRows": 9,
+          "zeroRenderedRows": 8,
+          "wrapInternalScroll": false,
+          "wrapClientHeight": 411,
+          "wrapScrollHeight": 411,
+          "ids": [
+            "company-target-doris-v4",
+            "1111",
+            "112-target-19c",
+            "5905f1ce83024410836b40ca0ebfc477",
+            "66",
+            "CCFG005-DS-CAT",
+            "S2AC-X02",
+            "a31a1a6e542747ea8bcbfb12bd43b6b9",
+            "company-target-mysql-5"
+          ],
+          "names": [
+            "doirs库",
+            "doirs库",
+            "目标库-oracle",
+            "杭州市第一人民医院",
+            "22",
+            "CCFG005 Target Category Org",
+            "X02 Category Target Org",
+            "台州医院东院区",
+            "mysql库"
+          ]
+        },
+        "emptyPrompts": {
+          "donut": null,
+          "source": null,
+          "target": null
+        }
+      },
+      "rowInfo": {
+        "x": 332,
+        "y": 704.359375,
+        "key": "112-source-19c",
+        "visible": true
+      },
+      "hover": {
+        "paused": "true",
+        "tipText": "孝感市第一人民医院同步量：14,816,787 条成功量：14,816,787 条错误量：0 条",
+        "tipLines": [
+          "同步量：14,816,787 条",
+          "成功量：14,816,787 条",
+          "错误量：0 条"
+        ],
+        "tipName": "孝感市第一人民医院",
+        "transform": "translateY(0px)"
+      },
+      "hoverMatchesApi": true,
+      "afterLeave": {
+        "paused": "false",
+        "tipAbsent": true
+      }
+    }
+  }
+}

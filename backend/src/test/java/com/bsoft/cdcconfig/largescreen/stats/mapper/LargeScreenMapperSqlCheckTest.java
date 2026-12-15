@@ -111,6 +111,20 @@ class LargeScreenMapperSqlCheckTest {
     }
 
     @Test
+    void targetDataSourceListProjectsOrgWithoutActiveFilter() throws Exception {
+        Method method = LargeScreenMapper.class.getDeclaredMethod("selectTargetDataSources");
+        org.apache.ibatis.annotations.Select select =
+                method.getAnnotation(org.apache.ibatis.annotations.Select.class);
+        String sql = select.value()[0].toUpperCase().replaceAll("\\s+", " ");
+        assertTrue(sql.contains("DATA_SOURCE_ID"), sql);
+        assertTrue(sql.contains("DATA_SOURCE_ORG"), sql);
+        assertTrue(sql.contains("LOWER(DATA_SOURCE_CATEGORY) = 'TARGET'"), sql);
+        assertFalse(sql.contains("DATA_SOURCE_NAME"), sql);
+        assertFalse(sql.contains("FG_ACTIVE"), sql);
+        assertFalse(sql.contains("DISTINCT"), sql);
+    }
+
+    @Test
     void noTruncSysdateOrImplicitNlsConversion() throws Exception {
         for (Method method : LargeScreenMapper.class.getDeclaredMethods()) {
             org.apache.ibatis.annotations.Select select =

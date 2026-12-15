@@ -1,0 +1,1377 @@
+{
+  "apiComparison": {
+    "old8080Url": "http://127.0.0.1:8080/api/large-screen/dashboard (HTTP 200, snapshot saved)",
+    "new8081Url": "http://127.0.0.1:8081/api/large-screen/dashboard (HTTP 200, snapshot saved)",
+    "dbSummaryLine": "SUMMARY|target_count=16|blank_org_target=0",
+    "dbTargetCount": 16,
+    "oldTargetRowCount": 16,
+    "newTargetRowCount": 16,
+    "keyOrderEqual": true,
+    "newOrderKeyEqualsDbIdAscForZeroRows": true,
+    "coverageTargetDbCount": {
+      "old": 16,
+      "new": 16
+    },
+    "coverageEqual": true,
+    "topTargetNamesUnchanged": true,
+    "topTargetOldNames": [
+      {
+        "key": "company-target-doris-v4",
+        "name": "mysql-192.168.1.11"
+      },
+      {
+        "key": "112-target-19c",
+        "name": "oracle-业务库33"
+      }
+    ],
+    "dataFlowsUnchanged": true,
+    "restOfPayloadEqualExceptTodayTargetNamesAndTimestamps": true,
+    "namesChangedCount": 16,
+    "allNewNamesMatchOrgElseId": true,
+    "allKeyRankCountsEqual": true,
+    "mixedCaseCategoryIds": [
+      "66",
+      "CCFG005-DS-CAT",
+      "s-dssr1-0906-4"
+    ],
+    "disabledIds": [
+      "1111",
+      "5905f1ce83024410836b40ca0ebfc477",
+      "a31a1a6e542747ea8bcbfb12bd43b6b9",
+      "my-target-doris-v4",
+      "s-dssr1-0906-4",
+      "target-doris-v3",
+      "target-mysql-5",
+      "target-oracle",
+      "target-oracle-WJW"
+    ],
+    "zeroSyncTodayIds": [
+      "1111",
+      "112-target-19c",
+      "5905f1ce83024410836b40ca0ebfc477",
+      "66",
+      "CCFG005-DS-CAT",
+      "S2AC-X02",
+      "a31a1a6e542747ea8bcbfb12bd43b6b9",
+      "company-target-mysql-5",
+      "my-target-doris-v4",
+      "s-dssr1-0906-4",
+      "target-doris-v3",
+      "target-doris-v4",
+      "target-mysql-5",
+      "target-oracle",
+      "target-oracle-WJW"
+    ],
+    "blankOrgTargetCount": 0,
+    "sameOrgGroups": {
+      "22": [
+        "66"
+      ],
+      "doirs库": [
+        "company-target-doris-v4",
+        "1111",
+        "my-target-doris-v4",
+        "target-doris-v3",
+        "target-doris-v4"
+      ],
+      "目标库-oracle": [
+        "112-target-19c"
+      ],
+      "杭州市第一人民医院": [
+        "5905f1ce83024410836b40ca0ebfc477",
+        "target-oracle-WJW"
+      ],
+      "CCFG005 Target Category Org": [
+        "CCFG005-DS-CAT"
+      ],
+      "X02 Category Target Org": [
+        "S2AC-X02"
+      ],
+      "台州医院东院区": [
+        "a31a1a6e542747ea8bcbfb12bd43b6b9"
+      ],
+      "mysql库": [
+        "company-target-mysql-5",
+        "target-mysql-5"
+      ],
+      "SNAPSHOT-TEST-目标侧某中心源库-DONOTUSE": [
+        "s-dssr1-0906-4"
+      ],
+      "oracle库": [
+        "target-oracle"
+      ]
+    },
+    "mapping": [
+      {
+        "orderIndex": 0,
+        "id": "company-target-doris-v4",
+        "dbOrg": "doirs库",
+        "dbName": "mysql-192.168.1.11",
+        "dbCategory": "target",
+        "dbFgActive": "1",
+        "oldApi8080": {
+          "rank": 1,
+          "key": "company-target-doris-v4",
+          "name": "mysql-192.168.1.11",
+          "successCount": 14816787,
+          "errorCount": 0,
+          "totalCount": 14816787
+        },
+        "newApi8081": {
+          "rank": 1,
+          "key": "company-target-doris-v4",
+          "name": "doirs库",
+          "successCount": 14816787,
+          "errorCount": 0,
+          "totalCount": 14816787
+        },
+        "expectedName": "doirs库",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      },
+      {
+        "orderIndex": 1,
+        "id": "1111",
+        "dbOrg": "doirs库",
+        "dbName": "mysql-192.168.1.11",
+        "dbCategory": "target",
+        "dbFgActive": "0",
+        "oldApi8080": {
+          "rank": 2,
+          "key": "1111",
+          "name": "mysql-192.168.1.11",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "newApi8081": {
+          "rank": 2,
+          "key": "1111",
+          "name": "doirs库",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "expectedName": "doirs库",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      },
+      {
+        "orderIndex": 2,
+        "id": "112-target-19c",
+        "dbOrg": "目标库-oracle",
+        "dbName": "oracle-业务库33",
+        "dbCategory": "target",
+        "dbFgActive": "1",
+        "oldApi8080": {
+          "rank": 3,
+          "key": "112-target-19c",
+          "name": "oracle-业务库33",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "newApi8081": {
+          "rank": 3,
+          "key": "112-target-19c",
+          "name": "目标库-oracle",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "expectedName": "目标库-oracle",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      },
+      {
+        "orderIndex": 3,
+        "id": "5905f1ce83024410836b40ca0ebfc477",
+        "dbOrg": "杭州市第一人民医院",
+        "dbName": "oracle-10.19.12.33",
+        "dbCategory": "target",
+        "dbFgActive": "0",
+        "oldApi8080": {
+          "rank": 4,
+          "key": "5905f1ce83024410836b40ca0ebfc477",
+          "name": "oracle-10.19.12.33",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "newApi8081": {
+          "rank": 4,
+          "key": "5905f1ce83024410836b40ca0ebfc477",
+          "name": "杭州市第一人民医院",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "expectedName": "杭州市第一人民医院",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      },
+      {
+        "orderIndex": 4,
+        "id": "66",
+        "dbOrg": "22",
+        "dbName": "77",
+        "dbCategory": "TARGET",
+        "dbFgActive": "1",
+        "oldApi8080": {
+          "rank": 5,
+          "key": "66",
+          "name": "77",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "newApi8081": {
+          "rank": 5,
+          "key": "66",
+          "name": "22",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "expectedName": "22",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      },
+      {
+        "orderIndex": 5,
+        "id": "CCFG005-DS-CAT",
+        "dbOrg": "CCFG005 Target Category Org",
+        "dbName": "CCFG005 Target Category",
+        "dbCategory": "TARGET",
+        "dbFgActive": "1",
+        "oldApi8080": {
+          "rank": 6,
+          "key": "CCFG005-DS-CAT",
+          "name": "CCFG005 Target Category",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "newApi8081": {
+          "rank": 6,
+          "key": "CCFG005-DS-CAT",
+          "name": "CCFG005 Target Category Org",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "expectedName": "CCFG005 Target Category Org",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      },
+      {
+        "orderIndex": 6,
+        "id": "S2AC-X02",
+        "dbOrg": "X02 Category Target Org",
+        "dbName": "S2AC NAME",
+        "dbCategory": "target",
+        "dbFgActive": "1",
+        "oldApi8080": {
+          "rank": 7,
+          "key": "S2AC-X02",
+          "name": "S2AC NAME",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "newApi8081": {
+          "rank": 7,
+          "key": "S2AC-X02",
+          "name": "X02 Category Target Org",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "expectedName": "X02 Category Target Org",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      },
+      {
+        "orderIndex": 7,
+        "id": "a31a1a6e542747ea8bcbfb12bd43b6b9",
+        "dbOrg": "台州医院东院区",
+        "dbName": "mysql-目标库11",
+        "dbCategory": "target",
+        "dbFgActive": "0",
+        "oldApi8080": {
+          "rank": 8,
+          "key": "a31a1a6e542747ea8bcbfb12bd43b6b9",
+          "name": "mysql-目标库11",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "newApi8081": {
+          "rank": 8,
+          "key": "a31a1a6e542747ea8bcbfb12bd43b6b9",
+          "name": "台州医院东院区",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "expectedName": "台州医院东院区",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      },
+      {
+        "orderIndex": 8,
+        "id": "company-target-mysql-5",
+        "dbOrg": "mysql库",
+        "dbName": "mysql-192.168.1.11",
+        "dbCategory": "target",
+        "dbFgActive": "1",
+        "oldApi8080": {
+          "rank": 9,
+          "key": "company-target-mysql-5",
+          "name": "mysql-192.168.1.11",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "newApi8081": {
+          "rank": 9,
+          "key": "company-target-mysql-5",
+          "name": "mysql库",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "expectedName": "mysql库",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      },
+      {
+        "orderIndex": 9,
+        "id": "my-target-doris-v4",
+        "dbOrg": "doirs库",
+        "dbName": "mysql-192.168.1.11",
+        "dbCategory": "target",
+        "dbFgActive": "0",
+        "oldApi8080": {
+          "rank": 10,
+          "key": "my-target-doris-v4",
+          "name": "mysql-192.168.1.11",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "newApi8081": {
+          "rank": 10,
+          "key": "my-target-doris-v4",
+          "name": "doirs库",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "expectedName": "doirs库",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      },
+      {
+        "orderIndex": 10,
+        "id": "s-dssr1-0906-4",
+        "dbOrg": "SNAPSHOT-TEST-目标侧某中心源库-DONOTUSE",
+        "dbName": "dssr1-s4",
+        "dbCategory": "TARGET",
+        "dbFgActive": "0",
+        "oldApi8080": {
+          "rank": 11,
+          "key": "s-dssr1-0906-4",
+          "name": "dssr1-s4",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "newApi8081": {
+          "rank": 11,
+          "key": "s-dssr1-0906-4",
+          "name": "SNAPSHOT-TEST-目标侧某中心源库-DONOTUSE",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "expectedName": "SNAPSHOT-TEST-目标侧某中心源库-DONOTUSE",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      },
+      {
+        "orderIndex": 11,
+        "id": "target-doris-v3",
+        "dbOrg": "doirs库",
+        "dbName": "mysql-192.168.1.11",
+        "dbCategory": "target",
+        "dbFgActive": "0",
+        "oldApi8080": {
+          "rank": 12,
+          "key": "target-doris-v3",
+          "name": "mysql-192.168.1.11",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "newApi8081": {
+          "rank": 12,
+          "key": "target-doris-v3",
+          "name": "doirs库",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "expectedName": "doirs库",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      },
+      {
+        "orderIndex": 12,
+        "id": "target-doris-v4",
+        "dbOrg": "doirs库",
+        "dbName": "mysql-192.168.1.11",
+        "dbCategory": "target",
+        "dbFgActive": "1",
+        "oldApi8080": {
+          "rank": 13,
+          "key": "target-doris-v4",
+          "name": "mysql-192.168.1.11",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "newApi8081": {
+          "rank": 13,
+          "key": "target-doris-v4",
+          "name": "doirs库",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "expectedName": "doirs库",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      },
+      {
+        "orderIndex": 13,
+        "id": "target-mysql-5",
+        "dbOrg": "mysql库",
+        "dbName": "oracle-目标库15",
+        "dbCategory": "target",
+        "dbFgActive": "0",
+        "oldApi8080": {
+          "rank": 14,
+          "key": "target-mysql-5",
+          "name": "oracle-目标库15",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "newApi8081": {
+          "rank": 14,
+          "key": "target-mysql-5",
+          "name": "mysql库",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "expectedName": "mysql库",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      },
+      {
+        "orderIndex": 14,
+        "id": "target-oracle",
+        "dbOrg": "oracle库",
+        "dbName": "oracle-目标库15",
+        "dbCategory": "target",
+        "dbFgActive": "0",
+        "oldApi8080": {
+          "rank": 15,
+          "key": "target-oracle",
+          "name": "oracle-目标库15",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "newApi8081": {
+          "rank": 15,
+          "key": "target-oracle",
+          "name": "oracle库",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "expectedName": "oracle库",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      },
+      {
+        "orderIndex": 15,
+        "id": "target-oracle-WJW",
+        "dbOrg": "杭州市第一人民医院",
+        "dbName": "oracle-10.19.12.33",
+        "dbCategory": "target",
+        "dbFgActive": "0",
+        "oldApi8080": {
+          "rank": 16,
+          "key": "target-oracle-WJW",
+          "name": "oracle-10.19.12.33",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "newApi8081": {
+          "rank": 16,
+          "key": "target-oracle-WJW",
+          "name": "杭州市第一人民医院",
+          "successCount": 0,
+          "errorCount": 0,
+          "totalCount": 0
+        },
+        "expectedName": "杭州市第一人民医院",
+        "nameMatchesDbOrgOrId": true,
+        "keyEqual": true,
+        "rankEqual": true,
+        "countsEqual": true,
+        "nameChangedFromOld": true,
+        "orgDiffersFromName": true
+      }
+    ]
+  },
+  "realDom": {
+    "1k": {
+      "viewport": [
+        1920,
+        947
+      ],
+      "targetDbCount": "16",
+      "targetEmpty": null,
+      "wrap": {
+        "clientHeight": 264,
+        "scrollHeight": 264,
+        "hasInternalScroll": false,
+        "bottom": 914,
+        "overflowY": "hidden"
+      },
+      "nameStyle": {
+        "whiteSpace": "nowrap",
+        "overflow": "hidden",
+        "textOverflow": "ellipsis",
+        "maxWidth": "320px"
+      },
+      "rows": [
+        {
+          "id": "company-target-doris-v4",
+          "name": "doirs库",
+          "title": "doirs库",
+          "nameClientWidth": 301,
+          "nameScrollWidth": 301,
+          "cells": [
+            "doirs库",
+            "1,481.68",
+            "0.00",
+            "1,481.68"
+          ],
+          "cellTitles": [
+            "doirs库",
+            "14,816,787 条",
+            "0 条",
+            "14,816,787 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 730.19,
+          "fullyVisible": true
+        },
+        {
+          "id": "1111",
+          "name": "doirs库",
+          "title": "doirs库",
+          "nameClientWidth": 301,
+          "nameScrollWidth": 301,
+          "cells": [
+            "doirs库",
+            "0.00",
+            "0.00",
+            "0.00"
+          ],
+          "cellTitles": [
+            "doirs库",
+            "0 条",
+            "0 条",
+            "0 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 771.19,
+          "fullyVisible": true
+        },
+        {
+          "id": "112-target-19c",
+          "name": "目标库-oracle",
+          "title": "目标库-oracle",
+          "nameClientWidth": 301,
+          "nameScrollWidth": 301,
+          "cells": [
+            "目标库-oracle",
+            "0.00",
+            "0.00",
+            "0.00"
+          ],
+          "cellTitles": [
+            "目标库-oracle",
+            "0 条",
+            "0 条",
+            "0 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 812.19,
+          "fullyVisible": true
+        },
+        {
+          "id": "5905f1ce83024410836b40ca0ebfc477",
+          "name": "杭州市第一人民医院",
+          "title": "杭州市第一人民医院",
+          "nameClientWidth": 301,
+          "nameScrollWidth": 301,
+          "cells": [
+            "杭州市第一人民医院",
+            "0.00",
+            "0.00",
+            "0.00"
+          ],
+          "cellTitles": [
+            "杭州市第一人民医院",
+            "0 条",
+            "0 条",
+            "0 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 853.19,
+          "fullyVisible": true
+        },
+        {
+          "id": "66",
+          "name": "22",
+          "title": "22",
+          "nameClientWidth": 301,
+          "nameScrollWidth": 301,
+          "cells": [
+            "22",
+            "0.00",
+            "0.00",
+            "0.00"
+          ],
+          "cellTitles": [
+            "22",
+            "0 条",
+            "0 条",
+            "0 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 894.19,
+          "fullyVisible": true
+        }
+      ],
+      "matchesApiPrefixOrder": true,
+      "allTitlesMatchNames": true,
+      "allRowsFullyVisible": true,
+      "titlesMatchDbOrgOrId": true
+    },
+    "2k": {
+      "viewport": [
+        2560,
+        1307
+      ],
+      "targetDbCount": "16",
+      "targetEmpty": null,
+      "wrap": {
+        "clientHeight": 411,
+        "scrollHeight": 411,
+        "hasInternalScroll": false,
+        "bottom": 1273.98,
+        "overflowY": "hidden"
+      },
+      "nameStyle": {
+        "whiteSpace": "nowrap",
+        "overflow": "hidden",
+        "textOverflow": "ellipsis",
+        "maxWidth": "320px"
+      },
+      "rows": [
+        {
+          "id": "company-target-doris-v4",
+          "name": "doirs库",
+          "title": "doirs库",
+          "nameClientWidth": 529,
+          "nameScrollWidth": 529,
+          "cells": [
+            "doirs库",
+            "1,481.68",
+            "0.00",
+            "1,481.68"
+          ],
+          "cellTitles": [
+            "doirs库",
+            "14,816,787 条",
+            "0 条",
+            "14,816,787 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 942.59,
+          "fullyVisible": true
+        },
+        {
+          "id": "1111",
+          "name": "doirs库",
+          "title": "doirs库",
+          "nameClientWidth": 529,
+          "nameScrollWidth": 529,
+          "cells": [
+            "doirs库",
+            "0.00",
+            "0.00",
+            "0.00"
+          ],
+          "cellTitles": [
+            "doirs库",
+            "0 条",
+            "0 条",
+            "0 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 983.59,
+          "fullyVisible": true
+        },
+        {
+          "id": "112-target-19c",
+          "name": "目标库-oracle",
+          "title": "目标库-oracle",
+          "nameClientWidth": 529,
+          "nameScrollWidth": 529,
+          "cells": [
+            "目标库-oracle",
+            "0.00",
+            "0.00",
+            "0.00"
+          ],
+          "cellTitles": [
+            "目标库-oracle",
+            "0 条",
+            "0 条",
+            "0 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 1024.59,
+          "fullyVisible": true
+        },
+        {
+          "id": "5905f1ce83024410836b40ca0ebfc477",
+          "name": "杭州市第一人民医院",
+          "title": "杭州市第一人民医院",
+          "nameClientWidth": 529,
+          "nameScrollWidth": 529,
+          "cells": [
+            "杭州市第一人民医院",
+            "0.00",
+            "0.00",
+            "0.00"
+          ],
+          "cellTitles": [
+            "杭州市第一人民医院",
+            "0 条",
+            "0 条",
+            "0 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 1065.59,
+          "fullyVisible": true
+        },
+        {
+          "id": "66",
+          "name": "22",
+          "title": "22",
+          "nameClientWidth": 529,
+          "nameScrollWidth": 529,
+          "cells": [
+            "22",
+            "0.00",
+            "0.00",
+            "0.00"
+          ],
+          "cellTitles": [
+            "22",
+            "0 条",
+            "0 条",
+            "0 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 1106.59,
+          "fullyVisible": true
+        },
+        {
+          "id": "CCFG005-DS-CAT",
+          "name": "CCFG005 Target Category Org",
+          "title": "CCFG005 Target Category Org",
+          "nameClientWidth": 529,
+          "nameScrollWidth": 529,
+          "cells": [
+            "CCFG005 Target Category Org",
+            "0.00",
+            "0.00",
+            "0.00"
+          ],
+          "cellTitles": [
+            "CCFG005 Target Category Org",
+            "0 条",
+            "0 条",
+            "0 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 1147.59,
+          "fullyVisible": true
+        },
+        {
+          "id": "S2AC-X02",
+          "name": "X02 Category Target Org",
+          "title": "X02 Category Target Org",
+          "nameClientWidth": 529,
+          "nameScrollWidth": 529,
+          "cells": [
+            "X02 Category Target Org",
+            "0.00",
+            "0.00",
+            "0.00"
+          ],
+          "cellTitles": [
+            "X02 Category Target Org",
+            "0 条",
+            "0 条",
+            "0 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 1188.59,
+          "fullyVisible": true
+        },
+        {
+          "id": "a31a1a6e542747ea8bcbfb12bd43b6b9",
+          "name": "台州医院东院区",
+          "title": "台州医院东院区",
+          "nameClientWidth": 529,
+          "nameScrollWidth": 529,
+          "cells": [
+            "台州医院东院区",
+            "0.00",
+            "0.00",
+            "0.00"
+          ],
+          "cellTitles": [
+            "台州医院东院区",
+            "0 条",
+            "0 条",
+            "0 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 1229.59,
+          "fullyVisible": true
+        },
+        {
+          "id": "company-target-mysql-5",
+          "name": "mysql库",
+          "title": "mysql库",
+          "nameClientWidth": 529,
+          "nameScrollWidth": 529,
+          "cells": [
+            "mysql库",
+            "0.00",
+            "0.00",
+            "0.00"
+          ],
+          "cellTitles": [
+            "mysql库",
+            "0 条",
+            "0 条",
+            "0 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 1270.59,
+          "fullyVisible": true
+        }
+      ],
+      "matchesApiPrefixOrder": true,
+      "allTitlesMatchNames": true,
+      "allRowsFullyVisible": true,
+      "titlesMatchDbOrgOrId": true
+    }
+  },
+  "simulated": {
+    "description": "模拟隔离拦截响应：todayTargetDatabases 替换为 5 行样例（SIM-B/SIM-C 同 ORG 同名不同 ID 且同量 4,000,000；SIM-D 同名 1,100,000 含错误 100,000；SIM-LONG 超长名称；SIM-A ORG 为空回退显示 ID 且零同步）。非真实数据。",
+    "sampleRows": [
+      {
+        "rank": 1,
+        "key": "SIM-B",
+        "name": "同名机构",
+        "successCount": 4000000,
+        "errorCount": 0,
+        "totalCount": 4000000
+      },
+      {
+        "rank": 2,
+        "key": "SIM-C",
+        "name": "同名机构",
+        "successCount": 4000000,
+        "errorCount": 0,
+        "totalCount": 4000000
+      },
+      {
+        "rank": 3,
+        "key": "SIM-D",
+        "name": "同名机构",
+        "successCount": 1000000,
+        "errorCount": 100000,
+        "totalCount": 1100000
+      },
+      {
+        "rank": 4,
+        "key": "SIM-LONG",
+        "name": "超长机构名称用于验证目标库名称列省略与悬停完整提示-第一分院第二门诊部第三采集中心",
+        "successCount": 20000,
+        "errorCount": 0,
+        "totalCount": 20000
+      },
+      {
+        "rank": 5,
+        "key": "SIM-A",
+        "name": "SIM-A",
+        "successCount": 0,
+        "errorCount": 0,
+        "totalCount": 0
+      }
+    ],
+    "longName": "超长机构名称用于验证目标库名称列省略与悬停完整提示-第一分院第二门诊部第三采集中心",
+    "1k": {
+      "viewport": [
+        1920,
+        947
+      ],
+      "targetDbCount": "5",
+      "targetEmpty": null,
+      "wrap": {
+        "clientHeight": 264,
+        "scrollHeight": 264,
+        "hasInternalScroll": false,
+        "bottom": 914,
+        "overflowY": "hidden"
+      },
+      "nameStyle": {
+        "whiteSpace": "nowrap",
+        "overflow": "hidden",
+        "textOverflow": "ellipsis",
+        "maxWidth": "320px"
+      },
+      "rows": [
+        {
+          "id": "SIM-B",
+          "name": "同名机构",
+          "title": "同名机构",
+          "nameClientWidth": 458,
+          "nameScrollWidth": 458,
+          "cells": [
+            "同名机构",
+            "400.00",
+            "0.00",
+            "400.00"
+          ],
+          "cellTitles": [
+            "同名机构",
+            "4,000,000 条",
+            "0 条",
+            "4,000,000 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 730.19,
+          "fullyVisible": true
+        },
+        {
+          "id": "SIM-C",
+          "name": "同名机构",
+          "title": "同名机构",
+          "nameClientWidth": 458,
+          "nameScrollWidth": 458,
+          "cells": [
+            "同名机构",
+            "400.00",
+            "0.00",
+            "400.00"
+          ],
+          "cellTitles": [
+            "同名机构",
+            "4,000,000 条",
+            "0 条",
+            "4,000,000 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 771.19,
+          "fullyVisible": true
+        },
+        {
+          "id": "SIM-D",
+          "name": "同名机构",
+          "title": "同名机构",
+          "nameClientWidth": 458,
+          "nameScrollWidth": 458,
+          "cells": [
+            "同名机构",
+            "100.00",
+            "10.00",
+            "110.00"
+          ],
+          "cellTitles": [
+            "同名机构",
+            "1,000,000 条",
+            "100,000 条",
+            "1,100,000 条"
+          ],
+          "errorCellClass": "num lsc-td-error",
+          "rowHeight": 41,
+          "rowBottom": 812.19,
+          "fullyVisible": true
+        },
+        {
+          "id": "SIM-LONG",
+          "name": "超长机构名称用于验证目标库名称列省略与悬停完整提示-第一分院第二门诊部第三采集中心",
+          "title": "超长机构名称用于验证目标库名称列省略与悬停完整提示-第一分院第二门诊部第三采集中心",
+          "nameClientWidth": 458,
+          "nameScrollWidth": 633,
+          "cells": [
+            "超长机构名称用于验证目标库名称列省略与悬停完整提示-第一分院第二门诊部第三采集中心",
+            "2.00",
+            "0.00",
+            "2.00"
+          ],
+          "cellTitles": [
+            "超长机构名称用于验证目标库名称列省略与悬停完整提示-第一分院第二门诊部第三采集中心",
+            "20,000 条",
+            "0 条",
+            "20,000 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 853.19,
+          "fullyVisible": true
+        },
+        {
+          "id": "SIM-A",
+          "name": "SIM-A",
+          "title": "SIM-A",
+          "nameClientWidth": 458,
+          "nameScrollWidth": 458,
+          "cells": [
+            "SIM-A",
+            "0.00",
+            "0.00",
+            "0.00"
+          ],
+          "cellTitles": [
+            "SIM-A",
+            "0 条",
+            "0 条",
+            "0 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 894.19,
+          "fullyVisible": true
+        }
+      ],
+      "allRowsVisible": true,
+      "orderIds": [
+        "SIM-B",
+        "SIM-C",
+        "SIM-D",
+        "SIM-LONG",
+        "SIM-A"
+      ],
+      "names": [
+        "同名机构",
+        "同名机构",
+        "同名机构",
+        "超长机构名称用于验证目标库名称列省略与悬停完整提示-第一分院第二门诊部第三采集中心",
+        "SIM-A"
+      ],
+      "titles": [
+        "同名机构",
+        "同名机构",
+        "同名机构",
+        "超长机构名称用于验证目标库名称列省略与悬停完整提示-第一分院第二门诊部第三采集中心",
+        "SIM-A"
+      ],
+      "blankOrgFallbackShowsId": true,
+      "sameOrgSeparateIds": [
+        "SIM-B",
+        "SIM-C",
+        "SIM-D"
+      ],
+      "longNameFullTitle": true,
+      "longNameTruncatedByCss": true,
+      "errorRowHasErrorClass": true,
+      "zeroRowCells": [
+        "SIM-A",
+        "0.00",
+        "0.00",
+        "0.00"
+      ]
+    },
+    "2k": {
+      "viewport": [
+        2560,
+        1307
+      ],
+      "targetDbCount": "5",
+      "targetEmpty": null,
+      "wrap": {
+        "clientHeight": 411,
+        "scrollHeight": 411,
+        "hasInternalScroll": false,
+        "bottom": 1273.98,
+        "overflowY": "hidden"
+      },
+      "nameStyle": {
+        "whiteSpace": "nowrap",
+        "overflow": "hidden",
+        "textOverflow": "ellipsis",
+        "maxWidth": "320px"
+      },
+      "rows": [
+        {
+          "id": "SIM-B",
+          "name": "同名机构",
+          "title": "同名机构",
+          "nameClientWidth": 625,
+          "nameScrollWidth": 625,
+          "cells": [
+            "同名机构",
+            "400.00",
+            "0.00",
+            "400.00"
+          ],
+          "cellTitles": [
+            "同名机构",
+            "4,000,000 条",
+            "0 条",
+            "4,000,000 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 942.59,
+          "fullyVisible": true
+        },
+        {
+          "id": "SIM-C",
+          "name": "同名机构",
+          "title": "同名机构",
+          "nameClientWidth": 625,
+          "nameScrollWidth": 625,
+          "cells": [
+            "同名机构",
+            "400.00",
+            "0.00",
+            "400.00"
+          ],
+          "cellTitles": [
+            "同名机构",
+            "4,000,000 条",
+            "0 条",
+            "4,000,000 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 983.59,
+          "fullyVisible": true
+        },
+        {
+          "id": "SIM-D",
+          "name": "同名机构",
+          "title": "同名机构",
+          "nameClientWidth": 625,
+          "nameScrollWidth": 625,
+          "cells": [
+            "同名机构",
+            "100.00",
+            "10.00",
+            "110.00"
+          ],
+          "cellTitles": [
+            "同名机构",
+            "1,000,000 条",
+            "100,000 条",
+            "1,100,000 条"
+          ],
+          "errorCellClass": "num lsc-td-error",
+          "rowHeight": 41,
+          "rowBottom": 1024.59,
+          "fullyVisible": true
+        },
+        {
+          "id": "SIM-LONG",
+          "name": "超长机构名称用于验证目标库名称列省略与悬停完整提示-第一分院第二门诊部第三采集中心",
+          "title": "超长机构名称用于验证目标库名称列省略与悬停完整提示-第一分院第二门诊部第三采集中心",
+          "nameClientWidth": 625,
+          "nameScrollWidth": 633,
+          "cells": [
+            "超长机构名称用于验证目标库名称列省略与悬停完整提示-第一分院第二门诊部第三采集中心",
+            "2.00",
+            "0.00",
+            "2.00"
+          ],
+          "cellTitles": [
+            "超长机构名称用于验证目标库名称列省略与悬停完整提示-第一分院第二门诊部第三采集中心",
+            "20,000 条",
+            "0 条",
+            "20,000 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 1065.59,
+          "fullyVisible": true
+        },
+        {
+          "id": "SIM-A",
+          "name": "SIM-A",
+          "title": "SIM-A",
+          "nameClientWidth": 625,
+          "nameScrollWidth": 625,
+          "cells": [
+            "SIM-A",
+            "0.00",
+            "0.00",
+            "0.00"
+          ],
+          "cellTitles": [
+            "SIM-A",
+            "0 条",
+            "0 条",
+            "0 条"
+          ],
+          "errorCellClass": "num",
+          "rowHeight": 41,
+          "rowBottom": 1106.59,
+          "fullyVisible": true
+        }
+      ],
+      "allRowsVisible": true,
+      "orderIds": [
+        "SIM-B",
+        "SIM-C",
+        "SIM-D",
+        "SIM-LONG",
+        "SIM-A"
+      ],
+      "names": [
+        "同名机构",
+        "同名机构",
+        "同名机构",
+        "超长机构名称用于验证目标库名称列省略与悬停完整提示-第一分院第二门诊部第三采集中心",
+        "SIM-A"
+      ],
+      "titles": [
+        "同名机构",
+        "同名机构",
+        "同名机构",
+        "超长机构名称用于验证目标库名称列省略与悬停完整提示-第一分院第二门诊部第三采集中心",
+        "SIM-A"
+      ],
+      "blankOrgFallbackShowsId": true,
+      "sameOrgSeparateIds": [
+        "SIM-B",
+        "SIM-C",
+        "SIM-D"
+      ],
+      "longNameFullTitle": true,
+      "longNameTruncatedByCss": true,
+      "errorRowHasErrorClass": true,
+      "zeroRowCells": [
+        "SIM-A",
+        "0.00",
+        "0.00",
+        "0.00"
+      ]
+    }
+  }
+}

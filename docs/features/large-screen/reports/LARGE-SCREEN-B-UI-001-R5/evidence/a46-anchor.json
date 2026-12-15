@@ -1,0 +1,38 @@
+{
+  "description": "模拟 50 家源库（隔离拦截响应），复核首次溢出顶部停留起点（DOM 首次出现 → 首次位移）",
+  "viewport": [
+    1920,
+    947
+  ],
+  "rec": {
+    "firstVpAt": 8267,
+    "firstScrollingTrueAt": 8267,
+    "firstMoveAt": 11313.099999999627,
+    "eventLog": [
+      [
+        "scrollTrue",
+        8267
+      ],
+      [
+        "scrollingAttr",
+        "true",
+        8267
+      ],
+      [
+        "firstMove",
+        11313.1,
+        0.468
+      ]
+    ]
+  },
+  "dom": {
+    "max": 1609,
+    "rows": 50,
+    "transform": "translateY(-1.8676px)"
+  },
+  "deltasMs": {
+    "firstVpToFirstMove": 3046.1,
+    "firstVpToScrollingTrue": 0,
+    "scrollingTrueToFirstMove": 3046.1
+  }
+}

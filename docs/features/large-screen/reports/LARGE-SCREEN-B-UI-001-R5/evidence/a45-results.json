@@ -1,0 +1,371 @@
+{
+  "real": {
+    "1k": {
+      "viewport": [
+        1920,
+        947
+      ],
+      "pctText": "100.00%",
+      "pctFontSize": "27px",
+      "pctFontWeight": "700",
+      "pctColor": "rgb(0, 230, 118)",
+      "pctBox": {
+        "left": 186.38,
+        "top": 223.09,
+        "width": 131.25,
+        "height": 43.19,
+        "centerX": 252,
+        "centerY": 244.68
+      },
+      "wrapBox": {
+        "left": 41,
+        "top": 157,
+        "width": 422,
+        "height": 200.17,
+        "centerX": 252,
+        "centerY": 257.09
+      },
+      "pctWithinWrap": true,
+      "subText": "成功率",
+      "emptyText": null,
+      "kpis": [
+        "成功量14,816,787",
+        "错误量0",
+        "出错机构数0"
+      ],
+      "errorDots": 0
+    },
+    "2k": {
+      "viewport": [
+        2560,
+        1307
+      ],
+      "pctText": "100.00%",
+      "pctFontSize": "27px",
+      "pctFontWeight": "700",
+      "pctColor": "rgb(0, 230, 118)",
+      "pctBox": {
+        "left": 266.38,
+        "top": 302.29,
+        "width": 131.25,
+        "height": 43.19,
+        "centerX": 332,
+        "centerY": 323.88
+      },
+      "wrapBox": {
+        "left": 41,
+        "top": 157,
+        "width": 582,
+        "height": 358.58,
+        "centerX": 332,
+        "centerY": 336.29
+      },
+      "pctWithinWrap": true,
+      "subText": "成功率",
+      "emptyText": null,
+      "kpis": [
+        "成功量14,816,787",
+        "错误量0",
+        "出错机构数0"
+      ],
+      "errorDots": 0
+    }
+  },
+  "before5173": {
+    "1k": {
+      "viewport": [
+        1920,
+        947
+      ],
+      "pctText": "100.00%",
+      "pctFontSize": "30px",
+      "pctFontWeight": "700",
+      "pctColor": "rgb(0, 230, 118)",
+      "pctBox": {
+        "left": 179.09,
+        "top": 220.68,
+        "width": 145.83,
+        "height": 48,
+        "centerX": 252,
+        "centerY": 244.68
+      },
+      "wrapBox": {
+        "left": 41,
+        "top": 157,
+        "width": 422,
+        "height": 200.17,
+        "centerX": 252,
+        "centerY": 257.09
+      },
+      "pctWithinWrap": true,
+      "subText": "成功率",
+      "emptyText": null,
+      "kpis": [
+        "成功量14,816,787",
+        "错误量0",
+        "出错机构数0"
+      ],
+      "errorDots": 0
+    },
+    "2k": {
+      "viewport": [
+        2560,
+        1307
+      ],
+      "pctText": "100.00%",
+      "pctFontSize": "30px",
+      "pctFontWeight": "700",
+      "pctColor": "rgb(0, 230, 118)",
+      "pctBox": {
+        "left": 259.09,
+        "top": 299.88,
+        "width": 145.83,
+        "height": 48,
+        "centerX": 332,
+        "centerY": 323.88
+      },
+      "wrapBox": {
+        "left": 41,
+        "top": 157,
+        "width": 582,
+        "height": 358.58,
+        "centerX": 332,
+        "centerY": 336.29
+      },
+      "pctWithinWrap": true,
+      "subText": "成功率",
+      "emptyText": null,
+      "kpis": [
+        "成功量14,816,787",
+        "错误量0",
+        "出错机构数0"
+      ],
+      "errorDots": 0
+    }
+  },
+  "simulated": {
+    "partial": {
+      "samplePayload": {
+        "todaySync": 3,
+        "cumulativeSync": 65142029,
+        "todaySuccess": 2,
+        "todayError": 1,
+        "todaySuccessRate": 66.67
+      },
+      "1k": {
+        "viewport": [
+          1920,
+          947
+        ],
+        "pctText": "66.67%",
+        "pctFontSize": "27px",
+        "pctFontWeight": "700",
+        "pctColor": "rgb(0, 230, 118)",
+        "pctBox": {
+          "left": 195.77,
+          "top": 223.09,
+          "width": 112.47,
+          "height": 43.19,
+          "centerX": 252,
+          "centerY": 244.68
+        },
+        "wrapBox": {
+          "left": 41,
+          "top": 157,
+          "width": 422,
+          "height": 200.17,
+          "centerX": 252,
+          "centerY": 257.09
+        },
+        "pctWithinWrap": true,
+        "subText": "成功率",
+        "emptyText": null,
+        "kpis": [
+          "成功量2",
+          "错误量1",
+          "出错机构数1"
+        ],
+        "errorDots": 1
+      },
+      "2k": {
+        "viewport": [
+          2560,
+          1307
+        ],
+        "pctText": "66.67%",
+        "pctFontSize": "27px",
+        "pctFontWeight": "700",
+        "pctColor": "rgb(0, 230, 118)",
+        "pctBox": {
+          "left": 275.77,
+          "top": 302.29,
+          "width": 112.47,
+          "height": 43.19,
+          "centerX": 332,
+          "centerY": 323.88
+        },
+        "wrapBox": {
+          "left": 41,
+          "top": 157,
+          "width": 582,
+          "height": 358.58,
+          "centerX": 332,
+          "centerY": 336.29
+        },
+        "pctWithinWrap": true,
+        "subText": "成功率",
+        "emptyText": null,
+        "kpis": [
+          "成功量2",
+          "错误量1",
+          "出错机构数1"
+        ],
+        "errorDots": 1
+      }
+    },
+    "exact": {
+      "samplePayload": {
+        "todaySync": 12346,
+        "cumulativeSync": 65142029,
+        "todaySuccess": 12345,
+        "todayError": 1,
+        "todaySuccessRate": 99.99
+      },
+      "1k": {
+        "viewport": [
+          1920,
+          947
+        ],
+        "pctText": "99.99%",
+        "pctFontSize": "27px",
+        "pctFontWeight": "700",
+        "pctColor": "rgb(0, 230, 118)",
+        "pctBox": {
+          "left": 195.77,
+          "top": 223.09,
+          "width": 112.47,
+          "height": 43.19,
+          "centerX": 252,
+          "centerY": 244.68
+        },
+        "wrapBox": {
+          "left": 41,
+          "top": 157,
+          "width": 422,
+          "height": 200.17,
+          "centerX": 252,
+          "centerY": 257.09
+        },
+        "pctWithinWrap": true,
+        "subText": "成功率",
+        "emptyText": null,
+        "kpis": [
+          "成功量12,345",
+          "错误量1",
+          "出错机构数1"
+        ],
+        "errorDots": 1
+      },
+      "2k": {
+        "viewport": [
+          2560,
+          1307
+        ],
+        "pctText": "99.99%",
+        "pctFontSize": "27px",
+        "pctFontWeight": "700",
+        "pctColor": "rgb(0, 230, 118)",
+        "pctBox": {
+          "left": 275.77,
+          "top": 302.29,
+          "width": 112.47,
+          "height": 43.19,
+          "centerX": 332,
+          "centerY": 323.88
+        },
+        "wrapBox": {
+          "left": 41,
+          "top": 157,
+          "width": 582,
+          "height": 358.58,
+          "centerX": 332,
+          "centerY": 336.29
+        },
+        "pctWithinWrap": true,
+        "subText": "成功率",
+        "emptyText": null,
+        "kpis": [
+          "成功量12,345",
+          "错误量1",
+          "出错机构数1"
+        ],
+        "errorDots": 1
+      }
+    },
+    "zero": {
+      "samplePayload": {
+        "todaySync": 0,
+        "cumulativeSync": 65142029,
+        "todaySuccess": 0,
+        "todayError": 0,
+        "todaySuccessRate": 0
+      },
+      "1k": {
+        "viewport": [
+          1920,
+          947
+        ],
+        "pctText": null,
+        "pctFontSize": null,
+        "pctFontWeight": null,
+        "pctColor": null,
+        "pctBox": null,
+        "wrapBox": {
+          "left": 41,
+          "top": 157,
+          "width": 422,
+          "height": 200.17,
+          "centerX": 252,
+          "centerY": 257.09
+        },
+        "pctWithinWrap": false,
+        "subText": null,
+        "emptyText": "暂无今日数据",
+        "kpis": [
+          "成功量0",
+          "错误量0",
+          "出错机构数0"
+        ],
+        "errorDots": 0
+      },
+      "2k": {
+        "viewport": [
+          2560,
+          1307
+        ],
+        "pctText": null,
+        "pctFontSize": null,
+        "pctFontWeight": null,
+        "pctColor": null,
+        "pctBox": null,
+        "wrapBox": {
+          "left": 41,
+          "top": 157,
+          "width": 582,
+          "height": 358.58,
+          "centerX": 332,
+          "centerY": 336.29
+        },
+        "pctWithinWrap": false,
+        "subText": null,
+        "emptyText": "暂无今日数据",
+        "kpis": [
+          "成功量0",
+          "错误量0",
+          "出错机构数0"
+        ],
+        "errorDots": 0
+      }
+    }
+  }
+}

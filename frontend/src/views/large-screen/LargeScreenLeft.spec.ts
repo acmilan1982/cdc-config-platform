@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { mount, flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import LargeScreenLeft from './LargeScreenLeft.vue'
@@ -75,6 +77,26 @@ function defineSizes(wrapper: ReturnType<typeof mountLeft>, clientH: number, scr
   return { vp, track }
 }
 
+function offsetOf(track: HTMLElement): number {
+  const m = /translateY\((-?[\d.]+)px\)/.exec(track.style.transform)
+  if (!m) return 0
+  const v = Number(m[1])
+  return v === 0 ? 0 : -v
+}
+
+async function mountOverflow(count: number, clientH: number, scrollH: number) {
+  const list = Array.from({ length: count }, (_, i) =>
+    item('S' + (i + 1), '机构' + (i + 1), 100 - i, 0),
+  )
+  const wrapper = mountLeft({ sourceDatabases: list })
+  await flushPromises()
+  const sizes = defineSizes(wrapper, clientH, scrollH)
+  await wrapper.setProps({ sourceDatabases: list.map((x) => ({ ...x })) })
+  await nextTick()
+  await flushPromises()
+  return { wrapper, list, ...sizes }
+}
+
 beforeEach(() => {
   rafCb = null
   rafSeq = 0
@@ -130,6 +152,39 @@ describe('LargeScreenLeft 今日同步概况（R06）', () => {
     const kpis = wrapper.findAll('.lsl-stat-value')
     expect(kpis.some((k) => k.text() === '1')).toBe(true)
     wrapper.unmount()
+  })
+
+  it('成功率字号 27px、字重 700，保留两位小数与零值提示（R37）', async () => {
+    const source = readFileSync(
+      resolve(process.cwd(), 'src/views/large-screen/LargeScreenLeft.vue'),
+      'utf8',
+    )
+    expect(source).toMatch(/\.lsl-center-pct\s*\{[^}]*font-size:\s*27px/)
+    expect(source).not.toMatch(/\.lsl-center-pct\s*\{[^}]*font-size:\s*30px/)
+    expect(source).toMatch(/\.lsl-center-pct\s*\{[^}]*font-weight:\s*700/)
+
+    const full = mountLeft({
+      coreMetrics: metrics({ todaySync: 100, todaySuccess: 100, todayError: 0, todaySuccessRate: 100 }),
+      todayRatio: ratio(100, 0),
+    })
+    await flushPromises()
+    expect(full.find('.lsl-center-pct').text()).toBe('100.00%')
+    expect(full.find('.lsl-center-sub').text()).toBe('成功率')
+    full.unmount()
+
+    const partial = mountLeft({
+      coreMetrics: metrics({ todaySync: 3, todaySuccess: 2, todayError: 1, todaySuccessRate: 66.67 }),
+      todayRatio: ratio(2, 1),
+    })
+    await flushPromises()
+    expect(partial.find('.lsl-center-pct').text()).toBe('66.67%')
+    partial.unmount()
+
+    const zero = mountLeft({})
+    await flushPromises()
+    expect(zero.find('[data-testid="donut-empty"]').text()).toBe('暂无今日数据')
+    expect(zero.find('.lsl-center-pct').exists()).toBe(false)
+    zero.unmount()
   })
 })
 
@@ -275,9 +330,10 @@ describe('LargeScreenLeft 今日源库同步量（R08）', () => {
 
     const track = viewport().element.querySelector('.lsl-source-track') as HTMLElement
     const before = track.style.transform
-    driveFrame(100)
-    driveFrame(200)
+    driveFrame(0)
+    for (let ts = 100; ts <= 4000; ts += 100) driveFrame(ts)
     expect(track.style.transform).not.toBe(before)
+    expect(offsetOf(track)).toBeGreaterThan(0)
     wrapper.unmount()
   })
 
@@ -311,10 +367,16 @@ describe('LargeScreenLeft 今日源库同步量（R08）', () => {
     await nextTick()
     await flushPromises()
     expect(wrapper.find('[data-testid="source-list"]').attributes('data-scrolling')).toBe('true')
+    const track = wrapper.find('[data-testid="source-list"] .lsl-source-track').element as HTMLElement
+    driveFrame(0)
+    for (let ts = 100; ts <= 3000; ts += 100) driveFrame(ts)
+    expect(offsetOf(track)).toBe(0)
+    driveFrame(3100)
+    expect(offsetOf(track)).toBeCloseTo(2.8, 5)
     wrapper.unmount()
   })
 
-  it('40 行完整滚动周期：触底停留使末行完整出现后再回到开头', async () => {
+  it('40 行完整滚动周期：首次/回顶停留 3 秒、28px/秒、触底停留 1.5 秒后回顶', async () => {
     const forty = Array.from({ length: 40 }, (_, i) =>
       item('S' + (i + 1), '机构' + (i + 1), 100 - i, 0),
     )
@@ -326,22 +388,38 @@ describe('LargeScreenLeft 今日源库同步量（R08）', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="source-list"]').attributes('data-scrolling')).toBe('true')
 
-    const seq: string[] = []
-    let ts = 0
-    for (let i = 0; i < 120 && rafCb; i++) {
-      ts += 100
+    const samples = new Map<number, number>()
+    driveFrame(0)
+    samples.set(0, offsetOf(track))
+    for (let ts = 100; ts <= 12000; ts += 100) {
       driveFrame(ts)
-      seq.push(track.style.transform)
+      samples.set(ts, offsetOf(track))
     }
 
-    // 曾到达末行完整位置
-    const bottom = seq.indexOf('translateY(-100px)')
-    expect(bottom).toBeGreaterThanOrEqual(0)
-    // 触底后连续停留若干帧，使末行完整出现后再回到开头
-    let hold = 0
-    for (let i = bottom; i < seq.length && seq[i] === 'translateY(-100px)'; i++) hold++
-    expect(hold).toBeGreaterThanOrEqual(5)
-    expect(seq.slice(bottom)).toContain('translateY(0px)')
+    // 首次溢出顶部停留 3000ms
+    for (let ts = 0; ts <= 3000; ts += 100) expect(samples.get(ts)).toBe(0)
+    expect(samples.get(3100)).toBeCloseTo(2.8, 5)
+
+    let bottomTs = -1
+    for (let ts = 3000; ts <= 12000; ts += 100) {
+      if ((samples.get(ts) ?? 0) >= 100) {
+        bottomTs = ts
+        break
+      }
+    }
+    expect(bottomTs).toBeGreaterThan(0)
+    expect(samples.get(bottomTs)).toBe(100)
+    // 触底停留 1500ms 后回到顶部
+    for (let ts = bottomTs; ts <= bottomTs + 1400; ts += 100) {
+      expect(samples.get(ts)).toBe(100)
+    }
+    expect(samples.get(bottomTs + 1500)).toBe(0)
+    // 回顶后再次停留 3000ms 再开始下一轮
+    const backTop = bottomTs + 1500
+    for (let ts = backTop; ts <= backTop + 3000; ts += 100) {
+      expect(samples.get(ts)).toBe(0)
+    }
+    expect(samples.get(backTop + 3100)).toBeCloseTo(2.8, 5)
     wrapper.unmount()
   })
 
@@ -357,9 +435,11 @@ describe('LargeScreenLeft 今日源库同步量（R08）', () => {
     await flushPromises()
 
     let ts = 0
-    for (let i = 0; i < 10; i++) { ts += 100; driveFrame(ts) }
+    driveFrame(0)
+    for (let t = 100; t <= 4000; t += 100) { ts = t; driveFrame(t) }
     const before = track.style.transform
     expect(before).not.toBe('translateY(0px)')
+    expect(ts).toBe(4000)
 
     // 悬停第 8 行
     await wrapper.findAll('[data-source-id]')[7].trigger('mouseenter')
@@ -450,5 +530,186 @@ describe('LargeScreenLeft 今日源库同步量（R08）', () => {
     await nextTick()
     expect(wrapper.find('[data-testid="source-list"]').attributes('data-scrolling')).toBe('false')
     wrapper.unmount()
+  })
+})
+
+describe('LargeScreenLeft 机构清单滚动时序（R38）', () => {
+  it('5 家或等高可容纳时静止，不启动滚动动画', async () => {
+    const five = Array.from({ length: 5 }, (_, i) =>
+      item('S' + (i + 1), '机构' + (i + 1), 100 - i, 0),
+    )
+    const wrapper = mountLeft({ sourceDatabases: five })
+    await flushPromises()
+    defineSizes(wrapper, 500, 200)
+    await wrapper.setProps({ sourceDatabases: five.map((x) => ({ ...x })) })
+    await nextTick()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="source-list"]').attributes('data-scrolling')).toBe('false')
+    expect(rafCb).toBeNull()
+
+    defineSizes(wrapper, 200, 200)
+    await wrapper.setProps({ sourceDatabases: five.map((x) => ({ ...x })) })
+    await nextTick()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="source-list"]').attributes('data-scrolling')).toBe('false')
+    expect(rafCb).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('首次溢出顶部停留 3000ms，随后以 28px/s 连续上滚', async () => {
+    const { wrapper, track } = await mountOverflow(50, 300, 600)
+    expect(wrapper.find('[data-testid="source-list"]').attributes('data-scrolling')).toBe('true')
+    driveFrame(0)
+    for (let ts = 100; ts <= 3000; ts += 100) {
+      driveFrame(ts)
+      expect(offsetOf(track)).toBe(0)
+    }
+    driveFrame(3100)
+    const p1 = offsetOf(track)
+    expect(p1).toBeCloseTo(2.8, 5)
+    for (let ts = 3200; ts <= 4100; ts += 100) driveFrame(ts)
+    const p2 = offsetOf(track)
+    expect(p2 - p1).toBeCloseTo(28, 5)
+    wrapper.unmount()
+  })
+
+  it('触底停留 1500ms 后回顶，再次停留 3000ms 后开始下一轮', async () => {
+    const { wrapper, track } = await mountOverflow(50, 300, 328) // 最大滚动 28px
+    driveFrame(0)
+    const offs = new Map<number, number>()
+    offs.set(0, offsetOf(track))
+    for (let ts = 100; ts <= 9000; ts += 100) {
+      driveFrame(ts)
+      offs.set(ts, offsetOf(track))
+    }
+    expect(offs.get(4000)).toBe(28)
+    for (let ts = 4000; ts <= 5400; ts += 100) expect(offs.get(ts)).toBe(28)
+    expect(offs.get(5500)).toBe(0)
+    for (let ts = 5500; ts <= 8500; ts += 100) expect(offs.get(ts)).toBe(0)
+    expect(offs.get(8600)).toBeCloseTo(2.8, 5)
+    wrapper.unmount()
+  })
+
+  it('顶部停留时悬停冻结剩余时长，移出后按剩余时长续接，不重复计时', async () => {
+    const { wrapper, track } = await mountOverflow(50, 300, 328)
+    driveFrame(0)
+    for (let ts = 100; ts <= 1000; ts += 100) driveFrame(ts)
+    await wrapper.findAll('[data-source-id]')[0].trigger('mouseenter')
+    expect(wrapper.find('[data-testid="source-list"]').attributes('data-paused')).toBe('true')
+    for (let ts = 1100; ts <= 9000; ts += 100) {
+      driveFrame(ts)
+      expect(offsetOf(track)).toBe(0)
+    }
+    await wrapper.findAll('[data-source-id]')[0].trigger('mouseleave')
+    expect(wrapper.find('[data-testid="source-list"]').attributes('data-paused')).toBe('false')
+    for (let ts = 9100; ts <= 11000; ts += 100) {
+      driveFrame(ts)
+      expect(offsetOf(track)).toBe(0)
+    }
+    driveFrame(11100)
+    expect(offsetOf(track)).toBeCloseTo(2.8, 5)
+    wrapper.unmount()
+  })
+
+  it('触底停留时悬停冻结剩余时长，移出后按时回顶', async () => {
+    const { wrapper, track } = await mountOverflow(50, 300, 328)
+    driveFrame(0)
+    for (let ts = 100; ts <= 4000; ts += 100) driveFrame(ts)
+    expect(offsetOf(track)).toBe(28)
+    await wrapper.findAll('[data-source-id]')[0].trigger('mouseenter')
+    for (let ts = 4100; ts <= 10000; ts += 100) {
+      driveFrame(ts)
+      expect(offsetOf(track)).toBe(28)
+    }
+    await wrapper.findAll('[data-source-id]')[0].trigger('mouseleave')
+    for (let ts = 10100; ts <= 11400; ts += 100) {
+      driveFrame(ts)
+      expect(offsetOf(track)).toBe(28)
+    }
+    driveFrame(11500)
+    expect(offsetOf(track)).toBe(0)
+    wrapper.unmount()
+  })
+
+  it('上滚时悬停冻结位移，移出后从原位移继续，无跳变', async () => {
+    const { wrapper, track } = await mountOverflow(50, 300, 600)
+    driveFrame(0)
+    for (let ts = 100; ts <= 4000; ts += 100) driveFrame(ts)
+    const before = offsetOf(track)
+    expect(before).toBeCloseTo(28, 5)
+    await wrapper.findAll('[data-source-id]')[0].trigger('mouseenter')
+    expect(wrapper.find('[data-testid="source-list"]').attributes('data-paused')).toBe('true')
+    for (let ts = 4100; ts <= 9000; ts += 100) {
+      driveFrame(ts)
+      expect(offsetOf(track)).toBe(before)
+    }
+    await wrapper.findAll('[data-source-id]')[0].trigger('mouseleave')
+    driveFrame(9100)
+    expect(offsetOf(track)).toBeCloseTo(before + 2.8, 5)
+    wrapper.unmount()
+  })
+
+  it('刷新保留有效位置与剩余计时，不跳回也不重置停留', async () => {
+    const { wrapper, track, list } = await mountOverflow(50, 300, 600)
+    driveFrame(0)
+    for (let ts = 100; ts <= 1000; ts += 100) driveFrame(ts)
+    // 顶部停留阶段刷新：剩余 2 秒不重置
+    await wrapper.setProps({ sourceDatabases: list.map((x) => ({ ...x })) })
+    await nextTick()
+    await flushPromises()
+    for (let ts = 1100; ts <= 3000; ts += 100) {
+      driveFrame(ts)
+      expect(offsetOf(track)).toBe(0)
+    }
+    driveFrame(3100)
+    expect(offsetOf(track)).toBeCloseTo(2.8, 5)
+
+    // 上滚阶段刷新：位置保留且继续滚动
+    for (let ts = 3200; ts <= 4000; ts += 100) driveFrame(ts)
+    const before = offsetOf(track)
+    expect(before).toBeCloseTo(28, 5)
+    await wrapper.setProps({ sourceDatabases: list.map((x) => ({ ...x })) })
+    await nextTick()
+    await flushPromises()
+    expect(offsetOf(track)).toBe(before)
+    driveFrame(4100)
+    expect(offsetOf(track)).toBeCloseTo(before + 2.8, 5)
+    wrapper.unmount()
+  })
+
+  it('位置超出新的最大滚动高度时归零并重新从顶部停留 3 秒', async () => {
+    const { wrapper, track } = await mountOverflow(50, 300, 600)
+    driveFrame(0)
+    for (let ts = 100; ts <= 4000; ts += 100) driveFrame(ts)
+    expect(offsetOf(track)).toBeCloseTo(28, 5)
+
+    Object.defineProperty(track, 'scrollHeight', { configurable: true, value: 320 })
+    const ro = MockResizeObserver.instances[0]
+    ro.trigger()
+    await nextTick()
+    expect(offsetOf(track)).toBe(0)
+    expect(wrapper.find('[data-testid="source-list"]').attributes('data-scrolling')).toBe('true')
+    for (let ts = 4100; ts <= 7000; ts += 100) {
+      driveFrame(ts)
+      expect(offsetOf(track)).toBe(0)
+    }
+    driveFrame(7100)
+    expect(offsetOf(track)).toBeCloseTo(2.8, 5)
+    wrapper.unmount()
+  })
+
+  it('重复测量不启动第二套循环，卸载释放观察器与动画', async () => {
+    const { wrapper, list } = await mountOverflow(50, 300, 600)
+    expect(rafSeq).toBe(1)
+    await wrapper.setProps({ sourceDatabases: list.map((x) => ({ ...x })) })
+    await nextTick()
+    await flushPromises()
+    MockResizeObserver.instances[0].trigger()
+    window.dispatchEvent(new Event('resize'))
+    await nextTick()
+    expect(rafSeq).toBe(1)
+    wrapper.unmount()
+    expect(rafCb).toBeNull()
+    expect(MockResizeObserver.instances[0].targets.size).toBe(0)
   })
 })

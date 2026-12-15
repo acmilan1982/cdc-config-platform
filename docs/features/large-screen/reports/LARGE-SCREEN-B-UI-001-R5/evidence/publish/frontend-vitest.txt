@@ -1,0 +1,14 @@
+
+ RUN  v1.6.1 /agent/cdc-config-platform/frontend
+
+ ✓ src/views/large-screen/LargeScreenRight.spec.ts  (14 tests) 290ms
+ ✓ src/views/large-screen/LargeScreenPage.spec.ts  (14 tests) 825ms
+ ✓ src/views/large-screen/LargeScreenLeft.spec.ts  (25 tests) 1010ms
+ ✓ src/views/large-screen/format.spec.ts  (27 tests) 14ms
+ ✓ src/views/large-screen/peakLabel.spec.ts  (5 tests) 4ms
+ ✓ src/views/large-screen/LargeScreenCenter.spec.ts  (3 tests) 119ms
+
+ Test Files  6 passed (6)
+      Tests  88 passed (88)
+   Start at  15:24:15
+   Duration  3.95s (transform 1.31s, setup 88ms, collect 2.50s, tests 2.26s, environment 4.17s, prepare 707ms)

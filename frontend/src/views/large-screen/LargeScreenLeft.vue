@@ -216,11 +216,13 @@ const scrolling = ref(false)
 const hovered = ref<TopItemVO | null>(null)
 
 const SCROLL_SPEED = 28 // px / 秒
-// 到达末行后停留，确保末行完整出现再回到开头，而不是刚触底就跳转。
-const BOTTOM_HOLD_MS = 700
+const TOP_HOLD_MS = 3000
+const BOTTOM_HOLD_MS = 1500
+type ScrollPhase = 'top' | 'scroll' | 'bottom'
 let rafId = 0
-let lastTs = 0
-let holdUntil = 0
+let lastTs: number | null = null
+let scrollPhase: ScrollPhase = 'top'
+let remainingHoldMs = 0
 let resizeObserver: ResizeObserver | null = null
 
 function canAnimate(): boolean {
@@ -242,31 +244,44 @@ function maxScroll(): number {
 function stopAnim() {
   if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId)
   rafId = 0
-  lastTs = 0
-  holdUntil = 0
+  lastTs = null
+}
+
+function enterTopHold() {
+  offset.value = 0
+  scrollPhase = 'top'
+  remainingHoldMs = TOP_HOLD_MS
 }
 
 function tick(ts: number) {
   if (!rafId) return
-  if (!lastTs) lastTs = ts
-  const dt = Math.min(0.1, Math.max(0, (ts - lastTs) / 1000))
+  if (lastTs === null) lastTs = ts
+  const rawDtMs = Math.max(0, ts - lastTs)
+  const dt = Math.min(0.1, rawDtMs / 1000)
   lastTs = ts
   if (!paused.value && scrolling.value) {
     const max = maxScroll()
     if (max > 0) {
-      if (holdUntil) {
-        if (ts >= holdUntil) {
-          holdUntil = 0
-          offset.value = 0
-          applyOffset()
-        }
-      } else {
+      if (scrollPhase === 'scroll') {
         offset.value += SCROLL_SPEED * dt
         if (offset.value >= max) {
           offset.value = max
-          holdUntil = ts + BOTTOM_HOLD_MS
+          scrollPhase = 'bottom'
+          remainingHoldMs = BOTTOM_HOLD_MS
         }
         applyOffset()
+      } else {
+        // 顶部/底部停留：悬停时不递减，移出后从剩余时长续接。
+        remainingHoldMs -= rawDtMs
+        if (remainingHoldMs <= 0) {
+          if (scrollPhase === 'top') {
+            scrollPhase = 'scroll'
+            remainingHoldMs = 0
+          } else {
+            enterTopHold()
+            applyOffset()
+          }
+        }
       }
     }
   }
@@ -275,7 +290,7 @@ function tick(ts: number) {
 
 function startAnim() {
   if (rafId || !canAnimate()) return
-  lastTs = 0
+  lastTs = null
   rafId = requestAnimationFrame(tick)
 }
 
@@ -284,14 +299,30 @@ function measure() {
   const tr = trackRef.value
   if (!vp || !tr) return
   const max = maxScroll()
-  scrolling.value = max > 0 && sourceList.value.length > 0
-  if (max === 0 || offset.value > max) {
+  const shouldScroll = max > 0 && sourceList.value.length > 0
+  if (!shouldScroll) {
+    scrolling.value = false
     offset.value = 0
-    holdUntil = 0
+    scrollPhase = 'top'
+    remainingHoldMs = 0
+    applyOffset()
+    stopAnim()
+    return
   }
-  applyOffset()
-  if (scrolling.value) startAnim()
-  else stopAnim()
+  if (!scrolling.value) {
+    // 首次溢出或静止/清空后的再次溢出：从顶部开始，先停留 3 秒。
+    scrolling.value = true
+    enterTopHold()
+    applyOffset()
+    startAnim()
+    return
+  }
+  // 已滚动时位置仍有效则不重置位移与剩余计时；位置失效才从顶部重新计时。
+  if (offset.value > max) {
+    enterTopHold()
+    applyOffset()
+  }
+  startAnim()
 }
 
 function resetScrollState() {
@@ -299,7 +330,8 @@ function resetScrollState() {
   paused.value = false
   scrolling.value = false
   offset.value = 0
-  holdUntil = 0
+  scrollPhase = 'top'
+  remainingHoldMs = 0
   stopAnim()
   applyOffset()
 }
@@ -361,7 +393,7 @@ onBeforeUnmount(() => {
 .lsl-chart-wrap { position: relative; flex: 1; min-height: 0; }
 .lsl-chart { width: 100%; height: 100%; }
 .lsl-chart-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; }
-.lsl-center-pct { font-size: 30px; font-weight: 700; color: var(--ls-status-ok); text-shadow: 0 0 14px var(--ls-primary-soft); font-variant-numeric: tabular-nums; }
+.lsl-center-pct { font-size: 27px; font-weight: 700; color: var(--ls-status-ok); text-shadow: 0 0 14px var(--ls-primary-soft); font-variant-numeric: tabular-nums; }
 .lsl-center-sub { font-size: 13px; color: var(--ls-text-sub); margin-top: 4px; }
 .lsl-center-empty { font-size: 16px; font-weight: 600; color: var(--ls-text-sub); white-space: nowrap; text-shadow: 0 0 12px var(--ls-primary-soft); }
 

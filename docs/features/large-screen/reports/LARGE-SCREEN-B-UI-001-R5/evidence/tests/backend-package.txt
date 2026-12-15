@@ -1,0 +1,41 @@
+[INFO] Scanning for projects...
+[INFO]
+[INFO] ---------------< com.bsoft:cdc-config-platform-backend >----------------
+[INFO] Building cdc-config-platform-backend 1.0.0-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO]
+[INFO] --- maven-resources-plugin:3.2.0:resources (default-resources) @ cdc-config-platform-backend ---
+[INFO] Using 'UTF-8' encoding to copy filtered resources.
+[INFO] Using 'UTF-8' encoding to copy filtered properties files.
+[INFO] Copying 2 resources
+[INFO] Copying 34 resources
+[INFO]
+[INFO] --- maven-compiler-plugin:3.10.1:compile (default-compile) @ cdc-config-platform-backend ---
+[INFO] Nothing to compile - all classes are up to date
+[INFO]
+[INFO] --- animal-sniffer-maven-plugin:1.23:check (default) @ cdc-config-platform-backend ---
+[INFO] Checking unresolved references to org.codehaus.mojo.signature:java18:1.0
+[INFO]
+[INFO] --- maven-resources-plugin:3.2.0:testResources (default-testResources) @ cdc-config-platform-backend ---
+[INFO] Using 'UTF-8' encoding to copy filtered resources.
+[INFO] Using 'UTF-8' encoding to copy filtered properties files.
+[INFO] skip non existing resourceDirectory /agent/cdc-config-platform-r5-isolated/backend/src/test/resources
+[INFO]
+[INFO] --- maven-compiler-plugin:3.10.1:testCompile (default-testCompile) @ cdc-config-platform-backend ---
+[INFO] Nothing to compile - all classes are up to date
+[INFO]
+[INFO] --- maven-surefire-plugin:2.22.2:test (default-test) @ cdc-config-platform-backend ---
+[INFO] Tests are skipped.
+[INFO]
+[INFO] --- maven-jar-plugin:3.2.2:jar (default-jar) @ cdc-config-platform-backend ---
+[INFO] Building jar: /agent/cdc-config-platform-r5-isolated/backend/target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar
+[INFO]
+[INFO] --- spring-boot-maven-plugin:2.7.18:repackage (repackage) @ cdc-config-platform-backend ---
+[INFO] Replacing main artifact with repackaged archive
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  4.451 s
+[INFO] Finished at: 2026-12-15T14:42:15+08:00
+[INFO] ------------------------------------------------------------------------

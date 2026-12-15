@@ -1,0 +1,529 @@
+{
+  "samplesDescription": {
+    "static5": "模拟 5 家源库（来自隔离拦截响应，非真实数据）",
+    "cycle50": "模拟 50 家源库（来自隔离拦截响应，非真实数据）",
+    "hoverTopScroll50": "模拟 50 家源库，顶部停留及上滚中悬停（隔离拦截响应）",
+    "hoverBottom12": "模拟 12 家源库，触底停留悬停（隔离拦截响应）"
+  },
+  "static5": {
+    "1k": {
+      "description": "模拟 5 家源库（来自隔离拦截响应，非真实数据）",
+      "viewport": [
+        1920,
+        947
+      ],
+      "atStart": {
+        "t": 9129.5,
+        "y": 0,
+        "max": 0,
+        "scrolling": "false",
+        "paused": "false",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 194,
+        "rowCount": 5,
+        "transform": "translateY(0px)"
+      },
+      "after3500ms": {
+        "t": 12639,
+        "y": 0,
+        "max": 0,
+        "scrolling": "false",
+        "paused": "false",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 194,
+        "rowCount": 5,
+        "transform": "translateY(0px)"
+      },
+      "stayedStatic": true,
+      "transformUnchanged": true,
+      "rowCount": 5,
+      "errorDotCount": 1,
+      "nameColumnWidth": 144,
+      "barTrackWidth": 114,
+      "bars": [
+        {
+          "id": "sim-src-a",
+          "inlineWidth": "100%",
+          "barPx": 114,
+          "trackPx": 114,
+          "text": "1样例源库-甲800.00"
+        },
+        {
+          "id": "sim-src-b",
+          "inlineWidth": "37.5%",
+          "barPx": 42.75,
+          "trackPx": 114,
+          "text": "2样例源库-乙300.00"
+        },
+        {
+          "id": "sim-src-c",
+          "inlineWidth": "12.5%",
+          "barPx": 14.25,
+          "trackPx": 114,
+          "text": "3样例源库-丙100.00"
+        },
+        {
+          "id": "sim-src-d",
+          "inlineWidth": "0%",
+          "barPx": 0,
+          "trackPx": 114,
+          "text": "4样例源库-丁0.00"
+        },
+        {
+          "id": "sim-src-e",
+          "inlineWidth": "0%",
+          "barPx": 0,
+          "trackPx": 114,
+          "text": "5样例源库-戊0.00"
+        }
+      ],
+      "hoverTipAbsent": true
+    },
+    "2k": {
+      "description": "模拟 5 家源库（来自隔离拦截响应，非真实数据）",
+      "viewport": [
+        2560,
+        1307
+      ],
+      "atStart": {
+        "t": 1640.7,
+        "y": 0,
+        "max": 0,
+        "scrolling": "false",
+        "paused": "false",
+        "vpClientHeight": 587,
+        "trackScrollHeight": 194,
+        "rowCount": 5,
+        "transform": "translateY(0px)"
+      },
+      "after3500ms": {
+        "t": 5146.2,
+        "y": 0,
+        "max": 0,
+        "scrolling": "false",
+        "paused": "false",
+        "vpClientHeight": 587,
+        "trackScrollHeight": 194,
+        "rowCount": 5,
+        "transform": "translateY(0px)"
+      },
+      "stayedStatic": true,
+      "transformUnchanged": true,
+      "rowCount": 5,
+      "errorDotCount": 1,
+      "nameColumnWidth": 190,
+      "barTrackWidth": 222,
+      "bars": [
+        {
+          "id": "sim-src-a",
+          "inlineWidth": "100%",
+          "barPx": 222,
+          "trackPx": 222,
+          "text": "1样例源库-甲800.00"
+        },
+        {
+          "id": "sim-src-b",
+          "inlineWidth": "37.5%",
+          "barPx": 83.25,
+          "trackPx": 222,
+          "text": "2样例源库-乙300.00"
+        },
+        {
+          "id": "sim-src-c",
+          "inlineWidth": "12.5%",
+          "barPx": 27.75,
+          "trackPx": 222,
+          "text": "3样例源库-丙100.00"
+        },
+        {
+          "id": "sim-src-d",
+          "inlineWidth": "0%",
+          "barPx": 0,
+          "trackPx": 222,
+          "text": "4样例源库-丁0.00"
+        },
+        {
+          "id": "sim-src-e",
+          "inlineWidth": "0%",
+          "barPx": 0,
+          "trackPx": 222,
+          "text": "5样例源库-戊0.00"
+        }
+      ],
+      "hoverTipAbsent": true
+    }
+  },
+  "cycle50": {
+    "description": "模拟 50 家源库（来自隔离拦截响应，非真实数据）",
+    "viewport": [
+      1920,
+      947
+    ],
+    "max": 1609,
+    "vpClientHeight": 385,
+    "trackScrollHeight": 1994,
+    "snapshots": {
+      "initial": {
+        "t": 1450.8,
+        "y": 0,
+        "max": 1609,
+        "scrolling": "true",
+        "paused": "false",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 1994,
+        "rowCount": 50,
+        "transform": "translateY(0px)"
+      },
+      "mid": {
+        "t": 32310.9,
+        "y": 804.5,
+        "max": 1609,
+        "scrolling": "true",
+        "paused": "false",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 1994,
+        "rowCount": 50,
+        "transform": "translateY(-804.502px)"
+      },
+      "bottom": {
+        "t": 61047.5,
+        "y": 1609,
+        "max": 1609,
+        "scrolling": "true",
+        "paused": "false",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 1994,
+        "rowCount": 50,
+        "transform": "translateY(-1609px)"
+      },
+      "topReturned": {
+        "t": 62557.2,
+        "y": 0,
+        "max": 1609,
+        "scrolling": "true",
+        "paused": "false",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 1994,
+        "rowCount": 50,
+        "transform": "translateY(0px)"
+      },
+      "secondStart": {
+        "t": 65575.7,
+        "y": 0.47,
+        "max": 1609,
+        "scrolling": "true",
+        "paused": "false",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 1994,
+        "rowCount": 50,
+        "transform": "translateY(-0.4676px)"
+      }
+    },
+    "analysis": {
+      "max": 1609,
+      "vpClientHeight": 385,
+      "trackScrollHeight": 1994,
+      "scrollTrueAt": 756.6,
+      "firstMoveAt": 3603.3,
+      "initialHoldMs": 2846.7,
+      "speedPxPerSec": 27.972,
+      "speedWindow": {
+        "fromMs": 3903,
+        "toMs": 6103,
+        "samples": 129,
+        "deltaY": 60.66,
+        "deltaSec": 2.167
+      },
+      "bottomArrivalAt": 61034.4,
+      "returnTopAt": 62550.2,
+      "bottomHoldMs": 1515.8,
+      "secondStartAt": 65583.4,
+      "secondTopHoldMs": 3033.2,
+      "pausedSpans": [],
+      "sampleCount": 3824
+    },
+    "listInfo": {
+      "rowCount": 50,
+      "errorDotCount": 1,
+      "zeroRows": [
+        "49样例源库-490.00",
+        "50样例源库-500.00"
+      ],
+      "lastText": "50样例源库-500.00",
+      "firstText": "1样例源库-015,000.00"
+    }
+  },
+  "hoverTopScroll50": {
+    "description": "模拟 50 家源库，顶部停留及上滚中悬停（隔离拦截响应）",
+    "viewport": [
+      1920,
+      947
+    ],
+    "hoveredRowTop": {
+      "key": "sim-many-02",
+      "name": "样例源库-02",
+      "x": 252,
+      "y": 585.953125
+    },
+    "hoveredRowScroll": {
+      "key": "sim-many-03",
+      "name": "样例源库-03",
+      "x": 252,
+      "y": 585.8207397460938
+    },
+    "states": {
+      "hoverTopStart": {
+        "t": 1783.9,
+        "y": 0,
+        "max": 1609,
+        "scrolling": "true",
+        "paused": "true",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 1994,
+        "rowCount": 50,
+        "transform": "translateY(0px)"
+      },
+      "hoverTopHeld": {
+        "t": 4385.7,
+        "y": 0,
+        "max": 1609,
+        "scrolling": "true",
+        "paused": "true",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 1994,
+        "rowCount": 50,
+        "transform": "translateY(0px)"
+      },
+      "afterLeaveTop": {
+        "t": 4680.8,
+        "y": 0,
+        "max": 1609,
+        "scrolling": "true",
+        "paused": "false",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 1994,
+        "rowCount": 50,
+        "transform": "translateY(0px)"
+      },
+      "afterResumeTop": {
+        "t": 6572.6,
+        "y": 0.47,
+        "max": 1609,
+        "scrolling": "true",
+        "paused": "false",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 1994,
+        "rowCount": 50,
+        "transform": "translateY(-0.4676px)"
+      },
+      "beforeHoverScroll": {
+        "t": 7999.3,
+        "y": 40.13,
+        "max": 1609,
+        "scrolling": "true",
+        "paused": "false",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 1994,
+        "rowCount": 50,
+        "transform": "translateY(-40.1324px)"
+      },
+      "hoverScrollStart": {
+        "t": 8025.5,
+        "y": 40.6,
+        "max": 1609,
+        "scrolling": "true",
+        "paused": "true",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 1994,
+        "rowCount": 50,
+        "transform": "translateY(-40.5972px)"
+      },
+      "hoverScrollHeld": {
+        "t": 9232.8,
+        "y": 40.6,
+        "max": 1609,
+        "scrolling": "true",
+        "paused": "true",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 1994,
+        "rowCount": 50,
+        "transform": "translateY(-40.5972px)"
+      },
+      "afterLeaveScroll": {
+        "t": 9693.4,
+        "y": 41.06,
+        "max": 1609,
+        "scrolling": "true",
+        "paused": "false",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 1994,
+        "rowCount": 50,
+        "transform": "translateY(-41.062px)"
+      },
+      "afterResumeScroll": {
+        "t": 10334.9,
+        "y": 57.39,
+        "max": 1609,
+        "scrolling": "true",
+        "paused": "false",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 1994,
+        "rowCount": 50,
+        "transform": "translateY(-57.3944px)"
+      }
+    },
+    "checks": {
+      "topHoldFrozen": true,
+      "topResumedToScroll": true,
+      "scrollFrozen": true,
+      "scrollResumeDelta": 16.79,
+      "scrollNoJumpOnResume": true
+    },
+    "analysis": {
+      "max": 1609,
+      "vpClientHeight": 385,
+      "trackScrollHeight": 1994,
+      "scrollTrueAt": 839.3,
+      "firstMoveAt": 6584.6,
+      "initialHoldMs": 5745.3,
+      "speedPxPerSec": 27.943,
+      "speedWindow": {
+        "fromMs": 6885,
+        "toMs": 9085,
+        "samples": 63,
+        "deltaY": 31.26,
+        "deltaSec": 1.117
+      },
+      "bottomArrivalAt": null,
+      "returnTopAt": null,
+      "bottomHoldMs": null,
+      "secondStartAt": null,
+      "secondTopHoldMs": null,
+      "pausedSpans": [
+        {
+          "startT": 1766.1,
+          "endT": 4672.3,
+          "durationMs": 2906.2,
+          "yStart": 0,
+          "yEnd": 0,
+          "maxAbsDeltaY": 0
+        },
+        {
+          "startT": 8021.4,
+          "endT": 9688.1,
+          "durationMs": 1666.7,
+          "yStart": 40.6,
+          "yEnd": 40.6,
+          "maxAbsDeltaY": 0
+        }
+      ],
+      "sampleCount": 530
+    }
+  },
+  "hoverBottom12": {
+    "description": "模拟 12 家源库，触底停留悬停（隔离拦截响应）",
+    "viewport": [
+      1920,
+      947
+    ],
+    "hoveredRow": {
+      "key": "sim-many-04",
+      "name": "样例源库-04",
+      "x": 252,
+      "y": 576.953125
+    },
+    "states": {
+      "bottomArrived": {
+        "t": 7020,
+        "y": 89,
+        "max": 89,
+        "scrolling": "true",
+        "paused": "false",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 474,
+        "rowCount": 12,
+        "transform": "translateY(-89px)"
+      },
+      "hoverBottomStart": {
+        "t": 7060.7,
+        "y": 89,
+        "max": 89,
+        "scrolling": "true",
+        "paused": "true",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 474,
+        "rowCount": 12,
+        "transform": "translateY(-89px)"
+      },
+      "hoverBottomHeld": {
+        "t": 9268.2,
+        "y": 89,
+        "max": 89,
+        "scrolling": "true",
+        "paused": "true",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 474,
+        "rowCount": 12,
+        "transform": "translateY(-89px)"
+      },
+      "afterLeaveBottom": {
+        "t": 9622.1,
+        "y": 89,
+        "max": 89,
+        "scrolling": "true",
+        "paused": "false",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 474,
+        "rowCount": 12,
+        "transform": "translateY(-89px)"
+      },
+      "returnedTop": {
+        "t": 11074.9,
+        "y": 0,
+        "max": 89,
+        "scrolling": "true",
+        "paused": "false",
+        "vpClientHeight": 385,
+        "trackScrollHeight": 474,
+        "rowCount": 12,
+        "transform": "translateY(0px)"
+      }
+    },
+    "checks": {
+      "bottomFrozenPastHold": true,
+      "returnedTopAfterLeave": true
+    },
+    "analysis": {
+      "max": 89,
+      "vpClientHeight": 385,
+      "trackScrollHeight": 474,
+      "scrollTrueAt": 1063.6,
+      "firstMoveAt": 3855,
+      "initialHoldMs": 2791.4,
+      "speedPxPerSec": 28.014,
+      "speedWindow": {
+        "fromMs": 4155,
+        "toMs": 6355,
+        "samples": 131,
+        "deltaY": 61.6,
+        "deltaSec": 2.2
+      },
+      "bottomArrivalAt": 7005.1,
+      "returnTopAt": null,
+      "bottomHoldMs": null,
+      "secondStartAt": null,
+      "secondTopHoldMs": null,
+      "pausedSpans": [
+        {
+          "startT": 7050.3,
+          "endT": 9603.8,
+          "durationMs": 2553.5,
+          "yStart": 89,
+          "yEnd": 89,
+          "maxAbsDeltaY": 0
+        }
+      ],
+      "sampleCount": 568
+    }
+  }
+}
