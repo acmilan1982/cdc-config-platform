@@ -19,7 +19,7 @@ GET /api/large-screen/dashboard，无请求参数、无请求体。沿用平台�
 | todaySourceDatabases、todayTargetDatabases | TopItemVO[] | 新增，全量今日列表。复用 rank、key、name、successCount、errorCount、totalCount；key 为数据源 ID。总量降序、同量按 ID 升序；rank 从 1 起。 |
 | todayHourlyTrend | 对象数组 | 新增，固定 24 点，按 hour 从 0 到 23 升序。每项包含 hour（整数）、count（非负整数或 null）、isCurrent（布尔）。当前小时仅一项为 true。过去及当前无数据填 0，未来填 null。 |
 
-机构名优先 DATA_SOURCE_ORG，缺失回退 ID；目标名优先 DATA_SOURCE_NAME，缺失回退 ID。先确定配置清单再填充计数，数组始终存在，配置清单为空返回 []。所有统计使用条为单位，沿用项目 JSON 数值类型。当前及未来小时由服务端一次取时确定，页面无需从浏览器时区推断。日期与累计、当日与小时均以同一查询快照为准。
+机构名优先 DATA_SOURCE_ORG，缺失回退 ID；R5（R39）将 `todayTargetDatabases[].name` 改为优先使用 `CDC_DATA_SOURCE.DATA_SOURCE_ORG`，为 null、空串或纯空白时直接回退 `DATA_SOURCE_ID`，不用 `DATA_SOURCE_NAME`。`key` 和统计关联仍使用 ID，同名不同 ID 分行返回。此变更仅适用于今日目标库列表，累计排行和 `dataFlows` 沿用原规则。先确定配置清单再填充计数，数组始终存在，配置清单为空返回 []。所有统计使用条为单位，沿用项目 JSON 数值类型。当前及未来小时由服务端一次取时确定，页面无需从浏览器时区推断。日期与累计、当日与小时均以同一查询快照为准。
 
 例如当前为上海时间 10:20，09 点无消息、10 点已统计 18 条，接口中相邻点依次为 `{"hour":9,"count":0,"isCurrent":false}`、`{"hour":10,"count":18,"isCurrent":true}`、`{"hour":11,"count":null,"isCurrent":false}`。页面按 24 个点画出时间轴，未来点保留空位。
 

@@ -137,3 +137,9 @@ cdc:
 工作线程退出时释放消费者，覆盖打开中途失败、正常停机、认证和授权终止路径。关闭可重复调用，停机中断优先退出。异常日志使用安全字段和固定原因，不直接输出可能含凭据的异常文本、堆栈或配置对象。异常只影响消费，不影响管理平台及历史查询。
 
 五表与位点 CAS 同一事务、事件时间归属、坏消息处理、统计口径、Oracle 日志查询、Dashboard API 及 B 版页面不变。无表结构变更或初始化 SQL。001 仅用隔离测试，002 只读验证鉴权、分区边界和库内位点，003 另获批准后方可恢复真实消费及非零对账。
+
+## B 版 R5 设计
+
+- R37 仅修改 LargeScreenLeft.vue 的 `.lsl-center-pct` 字号。成功率计算、精度、零值分支和图表半径不变。
+- R38 在现有动画循环内区分静止、顶部停留、上滚、底部停留。按实际可滚动高度判断溢出。悬停冻结位移和剩余停留时间，移出续接。刷新仍按 key 续用悬停，当前 ID 消失则解除暂停。位置仍有效时不因刷新或重复测量重置计时。空列表或不再溢出时归零并停止动画，再次溢出从顶部开始。保留 ResizeObserver、窗口变化重测及卸载清理，避免多个动画循环。
+- R39 变更 LargeScreenMapper.selectTargetDataSources 的投影为 DATA_SOURCE_ID、DATA_SOURCE_ORG，保留原类别筛选。LargeScreenServiceImpl.buildTodayTargetItems 将非空白 ORG 写入 name，缺失时用 ID。统计映射与 key 仍用 ID，排序、排名、零值补齐不变。沿用前端 item.name 及 title。不得全局替换 resolveDataSourceName 或改变累计排行、dataFlows、其他模块的名称解析。无表结构、统计写入或 Kafka 配置变更。
