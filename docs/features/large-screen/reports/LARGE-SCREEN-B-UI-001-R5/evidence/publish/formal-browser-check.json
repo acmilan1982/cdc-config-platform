@@ -1,0 +1,44 @@
+{
+  "verifiedAt": "2026-12-15T07:31:05.997Z",
+  "first": {
+    "url": "http://127.0.0.1:5173/large-screen",
+    "centerPct": {
+      "text": "100.00%",
+      "fontSize": "27px",
+      "fontWeight": "700"
+    },
+    "source": {
+      "rowCount": 241,
+      "scrolling": "true",
+      "paused": "false",
+      "transform": "translateY(0px)",
+      "scrollHeight": 9634,
+      "clientHeight": 385
+    },
+    "target": {
+      "countText": "16",
+      "rowCount": 5,
+      "names": [
+        "10.19.16.105-doris库",
+        "doirs库",
+        "目标库-oracle",
+        "杭州市第一人民医院",
+        "22"
+      ]
+    }
+  },
+  "scrollStartedWithin6s": true,
+  "second": {
+    "scrolling": "true",
+    "paused": "false",
+    "transform": "translateY(-1.4028px)",
+    "targetZeroNames": [
+      "doirs库",
+      "目标库-oracle",
+      "杭州市第一人民医院",
+      "22"
+    ]
+  },
+  "consoleErrors": [],
+  "pageErrors": []
+}

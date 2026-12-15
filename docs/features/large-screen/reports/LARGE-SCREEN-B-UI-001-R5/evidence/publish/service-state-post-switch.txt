@@ -1,0 +1,55 @@
+CAPTURE_TIME=2026-12-15 15:31:40 CST
+--- listeners ---
+LISTEN 0      511          0.0.0.0:5173       0.0.0.0:*    users:(("MainThread",pid=25143,fd=19))
+LISTEN 0      100                *:8080             *:*    users:(("java",pid=25071,fd=23))
+--- process details ---
+PID=25071 PPID=1 CWD=/agent/cdc-config-platform CMD=java -jar backend/target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar --spring.config.additional-location=file:/agent/cdc-config-platform-config/application.yml --server.address=0.0.0.0 --server.port=8080
+PID=25128 PPID=1 CWD=/agent/cdc-config-platform/frontend CMD=/bin/bash -c source /root/.claude/shell-snapshots/snapshot-bash-1797308006514-zb0e4c.sh 2>/dev/null || true && shopt -u extglob 2>/dev/null || true && eval 'source /agent/cdc-config-platform/agent-env.sh >/dev/null 2>&1; cd /agent/cdc-confi
+PID=25131 PPID=25128 CWD=/agent/cdc-config-platform/frontend CMD=npm run dev --host 0.0.0.0 --port 5173 --strictPort
+PID=25143 PPID=25131 CWD=/agent/cdc-config-platform/frontend CMD=node /agent/cdc-config-platform/frontend/node_modules/.bin/vite --host 0.0.0.0 --port 5173 --strictPort
+--- children of frontend vite ---
+    PID    PPID COMMAND
+  25151   25143 /agent/cdc-config-platform/frontend/node_modules/@esbuild/linux-x64/bin/esbuild --service=0.21.5 --ping
+--- java process list ---
+25071 java -jar backend/target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar --spring.config.additional-location=file:/agent/cdc-config-platform-config/application.yml --server.address=0.0.0.0 --server.port=8080
+--- log files ---
+total 144
+drwx------.  2 root root    84 Dec 15 15:30 .
+drwxr-xr-x. 16 root root  4096 Dec 15 15:29 ..
+-rw-------.  1 root root 75184 Dec 15 15:31 backend.log
+-rw-------.  1 root root     6 Dec 15 15:29 backend.pid
+-rw-------.  1 root root   207 Dec 15 15:30 frontend.log
+-rw-------.  1 root root     6 Dec 15 15:30 frontend.pid
+--- backend log key lines ---
+2026-12-15 15:30:06.100  INFO 25071 --- [           main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port(s): 8080 (http) with context path ''
+2026-12-15 15:30:06.213  INFO 25071 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Starting...
+2026-12-15 15:30:06.723  INFO 25071 --- [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Start completed.
+2026-12-15 15:30:07.155  INFO 25071 --- [           main] c.b.c.l.s.k.c.KafkaStatsConsumerStartup  : 大屏 Kafka 消费线程已启动：task=LARGE_SCREEN_KAFKA_STATS topic=cdc.sync.server.logs.v1 partition=0 batchSize=1000
+2026-12-15 15:30:07.222  INFO 25071 --- [een-kafka-stats] o.a.k.c.s.authenticator.AbstractLogin    : Successfully logged in.
+2026-12-15 15:30:07.278  INFO 25071 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Subscribed to partition(s): cdc.sync.server.logs.v1-0
+2026-12-15 15:30:07.683  INFO 25071 --- [een-kafka-stats] c.b.c.l.s.k.c.KafkaStatsConsumerEngine   : Kafka 认证及分区边界读取成功：task=LARGE_SCREEN_KAFKA_STATS topic=cdc.sync.server.logs.v1 partition=0 beginning=3267597 end=65142029
+2026-12-15 15:30:07.703  INFO 25071 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:30:07.704  INFO 25071 --- [een-kafka-stats] c.b.c.l.s.k.c.KafkaStatsConsumerEngine   : Kafka 消费位点就绪：task=LARGE_SCREEN_KAFKA_STATS topic=cdc.sync.server.logs.v1 partition=0 state=WAITING_END offset=65142029
+2026-12-15 15:30:07.707  INFO 25071 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:30:08.714  INFO 25071 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:30:09.719  INFO 25071 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:30:10.725  INFO 25071 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:30:11.730  INFO 25071 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:30:12.734  INFO 25071 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:30:13.737  INFO 25071 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:30:14.742  INFO 25071 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:30:15.748  INFO 25071 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:30:16.754  INFO 25071 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+2026-12-15 15:30:17.760  INFO 25071 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0
+--- backend ERROR count ---
+0
+--- frontend log ---
+
+> cdc-config-platform-frontend@1.0.0 dev
+> vite --host 0.0.0.0 --port 5173 --strictPort
+
+
+  VITE v5.4.21  ready in 430 ms
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: http://192.168.174.70:5173/

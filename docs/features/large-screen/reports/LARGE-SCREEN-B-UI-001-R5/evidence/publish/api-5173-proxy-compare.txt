@@ -1,0 +1,5 @@
+source=8080 api/large-screen/dashboard
+proxy=5173 api/large-screen/dashboard
+http_both=200
+json_semantically_identical=true
+diff_fields=/timestamp only (2026-12-15T15:31:35.820 vs 2026-12-15T15:31:35.926)

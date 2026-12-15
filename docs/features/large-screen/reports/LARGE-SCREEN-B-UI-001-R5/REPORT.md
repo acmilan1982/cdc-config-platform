@@ -3,9 +3,10 @@
 ## 0. 当前状态
 
 - 任务编号：`LARGE-SCREEN-B-UI-001-R5`（实施、隔离验证）；`LARGE-SCREEN-B-UI-001-R5-PUBLISH`（正式发布、运行环境切换及消费续跑验证）。
-- R5 实现：**完成**；定向测试、构建及隔离只读验证通过；6 个正式代码/测试文件已按 PUBLISH 授权合入主工作区。
+- R5 实现：**完成**；定向测试、构建及隔离只读验证通过；6 个正式代码/测试文件已按 PUBLISH 授权合入主工作区并提交推送（`73be6ccb24a083b1f0d896b32ffeafc38707120c`，父提交 `25612dd123a987da4602363ca0880affa0a449df`，`origin/develop` 与 `git ls-remote` 一致）。
+- 运行环境切换：已按授权优雅停止旧正式与隔离服务（8080/8081/5173/5174 均无监听、无残留消费者），主仓库最终后端构建成功后以最新正式发布重新启动 8080 后端与 5173 前端；启动前只读核对 `beginningOffset=3267597 <= NEXT_OFFSET=65142029 <= endOffset=65142029`。启动后 Kafka SASL 认证、分区访问、位点恢复及 `WAITING_END` 状态已验证，三个采样周期位点与五表统计无异常变化，详见 §8.5～§8.8。
 - A45～A47 实际验收结果：自动化测试与浏览器隔离验证均为 **PASS**，详见 §5；完整原始证据保留在仓库外备份。
-- 相关回归测试结果：前端 88 项定向测试、后端 40 项定向测试、Kafka 认证/消费/Spring 装配 111 项回归测试全部通过，前后端构建成功，详见 §4 与 §8.3。
+- 相关回归测试结果：前端 88 项定向测试、后端 40 项定向测试、Kafka 认证/消费/Spring 装配 111 项回归测试全部通过，前后端构建成功，主仓库最终后端打包成功，详见 §4 与 §8.3、§8.6。
 - 2026-12-15 项目负责人完成 R5 真实非零数据页面人工目测，确认页面效果符合预期，**人工视觉验收通过，当前 B 版 UI 设计冻结**。该项为负责人人工验收结论（在 PUBLISH 任务提示词中确认），与自动化测试分开记录；未将未实际执行的人工操作写成已执行。
 - SASL-003：写入审批已获批准并完成真实消费恢复；**SASL-003 实时增量验证仍待执行**（待负责人手动启动 sync-server 后核对真实新增消息续跑）。
 - **整体功能正式验收尚未收口**；历史 A03「提交失败/结果未知」子项仍为 **BLOCKED**。
@@ -154,8 +155,9 @@
 - 测试与构建日志：R5 隔离阶段 [tests/](evidence/tests/)；PUBLISH 预切换阶段 [publish/](evidence/publish/)
 - 服务状态：隔离预览阶段 [services/service-state.txt](evidence/services/service-state.txt)，PUBLISH 切换前快照 [publish/service-state-pre-switch.txt](evidence/publish/service-state-pre-switch.txt)
 - 切换前消费现场：[kafka-pre-switch.txt](evidence/publish/kafka-pre-switch.txt)、[oracle-pre-switch.txt](evidence/publish/oracle-pre-switch.txt)
+- 切换停机与重启后证据：停机后最终位点 [kafka-post-stop.txt](evidence/publish/kafka-post-stop.txt)、[oracle-post-stop.txt](evidence/publish/oracle-post-stop.txt)；启动前只读核对 [kafka-pre-start.txt](evidence/publish/kafka-pre-start.txt)、[oracle-pre-start.txt](evidence/publish/oracle-pre-start.txt)；启动后三个采样周期 [kafka-post-S1.txt](evidence/publish/kafka-post-S1.txt)/[oracle-post-S1.txt](evidence/publish/oracle-post-S1.txt)、[kafka-post-S2.txt](evidence/publish/kafka-post-S2.txt)/[oracle-post-S2.txt](evidence/publish/oracle-post-S2.txt)、[kafka-post-S3.txt](evidence/publish/kafka-post-S3.txt)/[oracle-post-S3.txt](evidence/publish/oracle-post-S3.txt)；服务状态 [service-state-post-switch.txt](evidence/publish/service-state-post-switch.txt)；正式 API [api-8080-post-start.json](evidence/publish/api-8080-post-start.json) 与 5173 代理对比 [api-5173-proxy-compare.txt](evidence/publish/api-5173-proxy-compare.txt)；页面浏览器复核 [formal-browser-check.json](evidence/publish/formal-browser-check.json)；主仓库最终打包 [backend-package-final.txt](evidence/publish/backend-package-final.txt)；最新正式页面截图 [screenshots/formal-post-start-1k.png](evidence/screenshots/formal-post-start-1k.png)
 - 验证脚本：[scripts/](evidence/scripts/)
-- 代表截图：`screenshots/`（`before-1k.png`、`real-1k.png`、`real-2k.png`、`sim-partial-1k.png`、`sim-zero-1k.png`、`sim-50-mid.png`、`sim-12-hover-bottom.png`、`real-target-table-1k.png`、`real-target-table-2k.png`、`sim-target-table-1k.png`）
+- 代表截图：`screenshots/`（`before-1k.png`、`real-1k.png`、`real-2k.png`、`sim-partial-1k.png`、`sim-zero-1k.png`、`sim-50-mid.png`、`sim-12-hover-bottom.png`、`real-target-table-1k.png`、`real-target-table-2k.png`、`sim-target-table-1k.png`、`formal-post-start-1k.png`）
 
 ## 8. LARGE-SCREEN-B-UI-001-R5-PUBLISH 正式发布与运行环境切换
 
@@ -183,3 +185,50 @@
 
 - 切换前只读现场证据（2026-12-15 15:23～15:24 +0800）：Kafka SASL 认证与元数据读取成功，`beginningOffset=3267597`、`endOffset=65142029`（见 [publish/kafka-pre-switch.txt](evidence/publish/kafka-pre-switch.txt)）；Oracle `NEXT_OFFSET=65142029`，五表累计/每日摘要见 [publish/oracle-pre-switch.txt](evidence/publish/oracle-pre-switch.txt)；服务进程与端口快照见 [publish/service-state-pre-switch.txt](evidence/publish/service-state-pre-switch.txt)。
 - 切换前五表摘要（`CDC_STATS_*`）：累计概览 1 行，成功 `65,071,629` / 错误 `70,400` / 总量 `65,142,029`；每日概览 7 行，合计同累计概览；小时概览 25 行，合计总量 `65,142,029`；维度累计 3 行（`SOURCE_DATA_SOURCE` 1 + `TARGET_DB` 2），维度每日 16 行，维度合计成功 `130,143,258` / 错误 `140,800` / 总量 `130,284,058`（为累计口径两倍）；`MIN/MAX UPDATE_TIME=2026-12-15 14:06:42`（日概览最早 `2026-12-09 16:33:03`）。
+
+### 8.4 正式发布提交与远端一致性
+
+- 正式提交：`73be6ccb24a083b1f0d896b32ffeafc38707120c`，父提交 `25612dd123a987da4602363ca0880affa0a449df`，分支 `develop`；提交范围包含 6 个 R5 正式代码/测试文件、功能 README、本报告及 evidence 精选证据，共 45 files changed, 5558 insertions(+), 59 deletions(-)。
+- 提交前 `git diff --cached --check` 无输出；逐文件暂存，未使用 `git add .`/`git add -A`，未纳入 `.claude/settings.local.json`、SASL-003 报告与证据、外置认证配置、原始日志、补丁副本、隔离预览配置、`target`、`dist`、`node_modules` 及其他任务文件。
+- 推送：`25612dd..73be6cc develop -> develop` 正常快进推送至 `origin/develop`；推送后核对 `HEAD`、`origin/develop` 与 `git ls-remote origin refs/heads/develop` 一致，ahead/behind 为 `0/0`。使用常规推送，未使用 force、force-with-lease、amend、rebase、reset --hard、clean 或 stash。
+
+### 8.5 停机核对与优雅停止
+
+- 切换前通过端口、`cmdline`、`cwd` 及进程树重新核实归属（2026-12-15 15:28:26 CST）：8080→java PID 12545（cwd 主仓库）、8081→java PID 18452（cwd 隔离仓库 backend）、5173→vite PID 12716（cwd 主仓库 frontend）、5174→vite PID 18496（cwd 隔离仓库 frontend），均与预期一致，未仅凭历史 PID 终止进程。
+- 依次对隔离服务 5174（PID 18496）、8081（PID 18452）及正式服务 5173（PID 12716）、8080（PID 12545）发送 `SIGTERM` 优雅停止；相关 bash/npm 包装进程（18449、18494、12539、12702）及 esbuild 子进程（18504、12724）均退出。
+- 正式后端日志确认优雅关闭：Kafka 消费指标调度关闭、reporter 关闭、`App info kafka.consumer for cdc-config-large-screen-stats unregistered`、Curator/ZooKeeper 会话关闭、`HikariPool-1 - Shutdown initiated...` 与 `Shutdown completed.`；隔离后端同样确认 Hikari 关闭。原始日志保留未删除（正式历史日志 `/agent/cdc-config-platform-sasl003-logs/`，隔离日志 `/agent/cdc-config-platform-r5-isolated/logs/`）。
+- 停后核对 8080、8081、5173、5174、5201 均无监听，无残留大屏消费者进程（`pgrep -a java` 无结果）。
+- 停机后只读最终核对：Kafka `beginningOffset=3267597`、`endOffset=65142029`（[publish/kafka-post-stop.txt](evidence/publish/kafka-post-stop.txt)）；Oracle `NEXT_OFFSET=65142029`，lag=0，五表摘要与切换前完全一致（[publish/oracle-post-stop.txt](evidence/publish/oracle-post-stop.txt)）。
+
+### 8.6 主仓库最终后端构建
+
+- 旧 8080 停止后在主仓库执行 `cd /agent/cdc-config-platform/backend && mvn -DskipTests clean package`：**BUILD SUCCESS**，总耗时 11.046s，完成时间 `2026-12-15 15:29:48 +0800`，生成 `backend/target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar`（62,131,606 字节），未覆盖运行中 JAR。证据：[publish/backend-package-final.txt](evidence/publish/backend-package-final.txt)。
+
+### 8.7 启动前 SASL-003 只读核对与重新启动
+
+- 启动前（2026-12-15 15:29:53～15:30:54 +0800）再次只读核对：外部 Kafka 配置加载成功，SASL 认证与元数据读取成功，`beginningOffset=3267597`、`endOffset=65142029`；Oracle `NEXT_OFFSET=65142029`，满足 `beginningOffset <= NEXT_OFFSET <= endOffset`（P=end 属正常等待状态，允许启动）；任务启用、Topic 配置一致、无其他消费者进程。证据：[publish/kafka-pre-start.txt](evidence/publish/kafka-pre-start.txt)、[publish/oracle-pre-start.txt](evidence/publish/oracle-pre-start.txt)。
+- 使用主仓库真实启动命令重启，新日志目录 `/agent/cdc-config-platform-r5-publish-logs/`（目录 700、文件 600）：
+  - 后端（cwd `/agent/cdc-config-platform`）：`java -jar backend/target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar --spring.config.additional-location=file:/agent/cdc-config-platform-config/application.yml --server.address=0.0.0.0 --server.port=8080`，PID **25071**，日志 `backend.log`。
+  - 前端（cwd `/agent/cdc-config-platform/frontend`）：`npm run dev -- --host 0.0.0.0 --port 5173 --strictPort`，包装 PID 25128、npm PID 25131、vite PID **25143**（esbuild 子进程 25151），日志 `frontend.log`。
+- 重启后 8080 为唯一 Java 进程及唯一 Kafka 消费实例；未启动 5201 或第二个消费者，未启动 sync-server。服务状态证据：[publish/service-state-post-switch.txt](evidence/publish/service-state-post-switch.txt)。
+
+### 8.8 重启后 11 项核对与采样观察
+
+1. **正常启动**：日志确认 `Started CdcConfigPlatformApplication in 6.439 seconds`，`Tomcat started on port(s): 8080 (http)`，HikariPool 启动完成。
+2. **外部 Kafka 配置加载**：启动命令显式附加外置 `file:/agent/cdc-config-platform-config/application.yml`（profile `dev`），Kafka 客户端生效配置为 `SASL_PLAINTEXT` + `PLAIN`，`sasl.jaas.config=[hidden]`；未打印任何凭据值。
+3. **SASL 认证与分区访问**：`Successfully logged in.`；`Subscribed to partition(s): cdc.sync.server.logs.v1-0`；`Kafka 认证及分区边界读取成功：... beginning=3267597 end=65142029`。
+4. **从 Oracle 位点恢复**：日志 `selectNextOffset` 返回 1 行，随后 `Seeking to offset 65142029 for partition cdc.sync.server.logs.v1-0`，与 Oracle `CDC_STATS_KAFKA_OFFSET.NEXT_OFFSET=65142029` 一致。
+5. **P=end 进入等待**：日志明确 `state=WAITING_END offset=65142029`；因无新增消息，仅记录为正常等待状态，**不记为已完成新增消息 Fetch 验证**。
+6. **无重复历史消费/异常统计增长**：启动后三个采样周期（S1 2026-12-15 15:30:17～15:31:18、S2 15:30:44～15:31:45、S3 15:31:34～15:32:36，+0800）Kafka `endOffset` 恒为 `65142029`，Oracle `NEXT_OFFSET` 恒为 `65142029`，五表行数/合计/`UPDATE_TIME` 均保持不变（累计概览成功 `65,071,629` / 错误 `70,400` / 总量 `65,142,029`；每日 7 行、小时 25 行、维度累计 3 行、维度每日 16 行，合计均与切换前一致）；后端日志 `ERROR` 计数为 0，未出现 Fetch、统计 MERGE 或位点 UPDATE 记录。证据：[publish/kafka-post-S1.txt](evidence/publish/kafka-post-S1.txt)～[publish/kafka-post-S3.txt](evidence/publish/kafka-post-S3.txt)、[publish/oracle-post-S1.txt](evidence/publish/oracle-post-S1.txt)～[publish/oracle-post-S3.txt](evidence/publish/oracle-post-S3.txt)。
+7. **8080 API**：`http://127.0.0.1:8080/api/large-screen/dashboard` 返回 HTTP 200（31,220 字节，约 0.41s），`code=200`、`dataStatus=PARTIAL`、`dataUpdateTime=2026-12-15 14:06:42`；证据：[publish/api-8080-post-start.json](evidence/publish/api-8080-post-start.json)。
+8. **5173 代理**：`http://127.0.0.1:5173/api/large-screen/dashboard` 返回 HTTP 200（31,220 字节），与 8080 响应语义一致，仅 `timestamp` 毫秒值不同（[publish/api-5173-proxy-compare.txt](evidence/publish/api-5173-proxy-compare.txt)）；本机使用 `http://192.168.174.70:5173/large-screen` 与 `http://192.168.174.70:8080/api/large-screen/dashboard` 请求均返回 HTTP 200。
+9. **正式页面包含 R5 改动**：Playwright 于 1920×947 打开正式页（`http://127.0.0.1:5173/large-screen`），中心成功率 `100.00%` 计算样式为 `font-size: 27px; font-weight: 700`；机构列表 `data-scrolling=true`、`paused=false`，6 秒内启动位移（`translateY(-1.4028px)`）；无 console error / page error。截图：[screenshots/formal-post-start-1k.png](evidence/screenshots/formal-post-start-1k.png)，机读结果：[publish/formal-browser-check.json](evidence/publish/formal-browser-check.json)。
+10. **最新正式页目标库名称使用 `DATA_SOURCE_ORG`**：API 返回 16 条今日目标库记录，非零行为 `10.19.16.105-doris库`（`totalCount=14816787`）；页面渲染首屏 5 行名称为 `10.19.16.105-doris库`、`doirs库`、`目标库-oracle`、`杭州市第一人民医院`、`22`，完整清单中可见 `SNAPSHOT-TEST-目标侧某中心源库-DONOTUSE` 等 ORG 名称，非 ID 展示；目标库数量显示 `16`。
+11. **唯一消费者**：`pgrep -a java` 仅 PID 25071；8080/5173 正常监听，8081/5174/5201 无监听；正式日志仅出现单一 `cdc-config-large-screen-stats` 消费者（`groupId=null`），无第二消费实例。
+
+### 8.9 工作区残留、SASL-003 完整性与后续
+
+- 正式发布后主工作区保留任务开始前既有状态：`.claude/settings.local.json` 为既有修改（未修改、未暂存、未提交），`docs/features/large-screen/reports/LARGE-SCREEN-KAFKA-SASL-003/` 为未跟踪目录（完整保留、未暂存、未提交）。切换后补充的 README/报告/证据由独立文档提交入库，不包含上述两项。
+- SASL-003 未提交报告、审批材料、证据及原仓库外快照/日志均完整保留、未改动；仓库外备份 `SHA256SUMS` 143 个文件校验全部 OK（备份未包含外置认证配置及真实凭据）。
+- 依据 PUBLISH 授权，本任务仅执行 SASL-003 已批准的正式产品增量 MERGE/位点 CAS UPDATE 逻辑范围内续跑观察；本轮未发生任何手工数据库写入、DDL、位点修改、Kafka 写入、ZooKeeper 写入或配置修改，也未启动 sync-server、40/41/43 脚本或 5201。
+- 当前 8080（PID 25071）与 5173（PID 25143，npm 25131）保持运行，等待负责人手动启动 sync-server 并核对真实新增消息的实时增量消费；整体功能正式验收尚未收口，历史 A03「提交失败/结果未知」子项仍为 `BLOCKED`。
