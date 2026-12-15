@@ -1,5 +1,7 @@
 package com.bsoft.cdcconfig.largescreen.stats.kafka.consumer;
 
+import com.bsoft.cdcconfig.common.kafka.KafkaClientPropertiesBuilder;
+import com.bsoft.cdcconfig.common.kafka.KafkaConnectionProperties;
 import com.bsoft.cdcconfig.largescreen.stats.kafka.algorithm.KafkaBatchAggregationResult;
 import com.bsoft.cdcconfig.largescreen.stats.kafka.algorithm.KafkaBatchAggregator;
 import com.bsoft.cdcconfig.largescreen.stats.kafka.config.KafkaStatsProperties;
@@ -7,14 +9,20 @@ import com.bsoft.cdcconfig.largescreen.stats.kafka.message.KafkaLogMessageParser
 import com.bsoft.cdcconfig.largescreen.stats.kafka.progress.KafkaOffsetConflictException;
 import com.bsoft.cdcconfig.largescreen.stats.kafka.progress.KafkaStatsBatchCommitter;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.kafka.clients.CommonClientConfigs;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.config.SaslConfigs;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -62,13 +70,60 @@ class KafkaStatsConsumerEngineTest {
                                             long retryBackoffMs,
                                             KafkaStatsConsumerEngine.Sleeper sleeper) {
         KafkaStatsProperties props = new KafkaStatsProperties();
-        props.setBootstrapServers("mock:9092");
         props.setPollTimeoutMs(10L);
         props.setAlarmIntervalSeconds(0L);
         props.setRetryBackoffMs(retryBackoffMs);
-        return new KafkaStatsConsumerEngine(TASK, TOPIC, batchSize, props,
+        KafkaConnectionProperties connectionProperties = KafkaConnectionProperties.of(
+                "mock:9092", "SASL_PLAINTEXT", "PLAIN", "test-user", "test-pass");
+        Map<String, Object> clientProperties =
+                new KafkaClientPropertiesBuilder().build(connectionProperties);
+        return new KafkaStatsConsumerEngine(TASK, TOPIC, batchSize, clientProperties, props,
                 configs -> c, committer, new KafkaLogMessageParser(new ObjectMapper()),
                 new KafkaBatchAggregator(), Clock.systemDefaultZone(), sleeper);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void copiesClientPropertiesAndAppendsDedicatedSettings() {
+        RetainingMockConsumer c = consumer(0, 0);
+        FakeCommitter committer = new FakeCommitter(0L);
+        KafkaStatsProperties props = new KafkaStatsProperties();
+        props.setClientId("client-x");
+        props.setPollTimeoutMs(10L);
+        props.setRetryBackoffMs(3L);
+        Map<String, Object> supplied = new HashMap<>();
+        supplied.put(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG, "mock:9092");
+        supplied.put(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG, "SASL_PLAINTEXT");
+        supplied.put(SaslConfigs.SASL_MECHANISM, "PLAIN");
+        supplied.put(SaslConfigs.SASL_JAAS_CONFIG, "jaas");
+        Map<String, Object>[] captured = new Map[1];
+        KafkaStatsConsumerEngine engine = new KafkaStatsConsumerEngine(
+                TASK, TOPIC, 7, supplied, props,
+                configs -> { captured[0] = configs; return c; },
+                committer, new KafkaLogMessageParser(new ObjectMapper()),
+                new KafkaBatchAggregator(), Clock.systemUTC());
+        supplied.put("post-construction", "mutated");
+        supplied.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, 999);
+
+        engine.open();
+
+        assertNotNull(captured[0]);
+        assertNotSame(supplied, captured[0]);
+        assertFalse(captured[0].containsKey("post-construction"));
+        assertEquals("mock:9092", captured[0].get(CommonClientConfigs.BOOTSTRAP_SERVERS_CONFIG));
+        assertEquals("SASL_PLAINTEXT",
+                captured[0].get(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG));
+        assertEquals("PLAIN", captured[0].get(SaslConfigs.SASL_MECHANISM));
+        assertEquals("jaas", captured[0].get(SaslConfigs.SASL_JAAS_CONFIG));
+        assertEquals("client-x", captured[0].get(ConsumerConfig.CLIENT_ID_CONFIG));
+        assertEquals(Boolean.FALSE, captured[0].get(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG));
+        assertEquals("none", captured[0].get(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG));
+        assertEquals(StringDeserializer.class.getName(),
+                captured[0].get(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG));
+        assertEquals(StringDeserializer.class.getName(),
+                captured[0].get(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG));
+        assertEquals(7, captured[0].get(ConsumerConfig.MAX_POLL_RECORDS_CONFIG));
+        engine.close();
     }
 
     @Test

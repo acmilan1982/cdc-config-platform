@@ -29,10 +29,15 @@ springdoc:
   packages-to-scan: com.bsoft.cdcconfig
 
 cdc:
+  kafka:
+    # 在服务器运行目录外置 config/application.yml 中覆盖；地址为空时暂停大屏消费，不连接默认 broker。
+    bootstrap-servers: ""
+    security-protocol: SASL_PLAINTEXT
+    sasl-mechanism: PLAIN
+    username: ""
+    password: ""
   large-screen:
     kafka:
-      # 为空时只记录原因并暂停大屏消费，不连接任何默认 broker。
-      bootstrap-servers: ${CDC_KAFKA_BOOTSTRAP_SERVERS:}
       client-id: ${CDC_KAFKA_CLIENT_ID:cdc-config-large-screen-stats}
       poll-timeout-ms: ${CDC_KAFKA_POLL_TIMEOUT_MS:1000}
       alarm-interval-seconds: ${CDC_KAFKA_ALARM_INTERVAL_SECONDS:60}

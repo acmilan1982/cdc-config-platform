@@ -1,5 +1,6 @@
 package com.bsoft.cdcconfig.largescreen.stats.kafka.consumer;
 
+import com.bsoft.cdcconfig.common.kafka.KafkaClientConfigurationException;
 import com.bsoft.cdcconfig.largescreen.stats.kafka.algorithm.KafkaBatchAggregationResult;
 import com.bsoft.cdcconfig.largescreen.stats.kafka.algorithm.KafkaBatchAggregator;
 import com.bsoft.cdcconfig.largescreen.stats.kafka.config.KafkaStatsProperties;
@@ -51,7 +52,7 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
     private final String taskCode;
     private final String topic;
     private final int batchSize;
-    private final String bootstrapServers;
+    private final Map<String, Object> clientProperties;
     private final String clientId;
     private final long pollTimeoutMs;
     private final long alarmIntervalSeconds;
@@ -73,19 +74,21 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
     public KafkaStatsConsumerEngine(String taskCode,
                                     String topic,
                                     int batchSize,
+                                    Map<String, Object> clientProperties,
                                     KafkaStatsProperties properties,
                                     KafkaConsumerFactory consumerFactory,
                                     KafkaStatsBatchCommitter committer,
                                     KafkaLogMessageParser parser,
                                     KafkaBatchAggregator aggregator,
                                     Clock clock) {
-        this(taskCode, topic, batchSize, properties, consumerFactory, committer,
-                parser, aggregator, clock, Thread::sleep);
+        this(taskCode, topic, batchSize, clientProperties, properties, consumerFactory,
+                committer, parser, aggregator, clock, Thread::sleep);
     }
 
     public KafkaStatsConsumerEngine(String taskCode,
                                     String topic,
                                     int batchSize,
+                                    Map<String, Object> clientProperties,
                                     KafkaStatsProperties properties,
                                     KafkaConsumerFactory consumerFactory,
                                     KafkaStatsBatchCommitter committer,
@@ -93,10 +96,14 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
                                     KafkaBatchAggregator aggregator,
                                     Clock clock,
                                     Sleeper sleeper) {
+        if (clientProperties == null || clientProperties.isEmpty()) {
+            throw new KafkaClientConfigurationException(
+                    "Kafka 客户端连接属性缺失，请检查 cdc.kafka 配置后重启");
+        }
         this.taskCode = taskCode;
         this.topic = topic;
         this.batchSize = batchSize;
-        this.bootstrapServers = properties.getBootstrapServers();
+        this.clientProperties = Collections.unmodifiableMap(new HashMap<>(clientProperties));
         this.clientId = properties.getClientId();
         this.pollTimeoutMs = properties.getPollTimeoutMs();
         this.alarmIntervalSeconds = properties.getAlarmIntervalSeconds();
@@ -124,6 +131,8 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
 
             long beginning = beginningOffset(created);
             long end = endOffset(created);
+            log.info("Kafka 认证及分区边界读取成功：task={} topic={} partition={} beginning={} end={}",
+                    taskCode, topic, PARTITION, beginning, end);
             Long stored = committer.readNextOffset(taskCode, topic, PARTITION);
             long start;
             if (stored == null) {
@@ -142,14 +151,17 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
                 currentOffset = beginning;
                 state = State.READY;
                 created.seek(topicPartition, beginning);
+                logOffsetReady();
             } else if (start > end) {
                 enterOutOfRange(start, end);
             } else if (start == end) {
                 state = State.WAITING_END;
                 created.seek(topicPartition, start);
+                logOffsetReady();
             } else {
                 state = State.READY;
                 created.seek(topicPartition, start);
+                logOffsetReady();
             }
             this.consumer = created;
         } catch (RuntimeException e) {
@@ -213,7 +225,8 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
                 committer.commitBatch(taskCode, topic, PARTITION, base, beginning,
                         new KafkaBatchAggregationResult());
             } catch (RuntimeException e) {
-                log.warn("越界推进冲突，按库内已提交位置恢复: {}", e.toString());
+                log.warn("越界推进冲突，按库内已提交位置恢复，异常类型：{}",
+                        e.getClass().getSimpleName());
                 enterRecovery(e);
                 return;
             }
@@ -287,8 +300,8 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
      * 重读库内位点成功前不 poll、不解析、不重提批次。
      */
     private void enterRecovery(RuntimeException cause) {
-        log.warn("Kafka 批次提交结果未知或失败，丢弃内存批次并重新读取库内已提交进度: {}",
-                cause.toString());
+        log.warn("Kafka 批次提交结果未知或失败，丢弃内存批次并重新读取库内已提交进度，异常类型：{}",
+                cause.getClass().getSimpleName());
         recovering = true;
         state = State.RECOVERING;
         attemptRecovery();
@@ -302,8 +315,8 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
         try {
             stored = committer.readNextOffset(taskCode, topic, PARTITION);
         } catch (RuntimeException readError) {
-            log.error("重新读取 Kafka 进度失败，保持恢复状态，{}ms 后重试: {}",
-                    retryBackoffMs, readError.toString());
+            log.error("重新读取 Kafka 进度失败，保持恢复状态，{}ms 后重试，异常类型：{}",
+                    retryBackoffMs, readError.getClass().getSimpleName());
             pause(retryBackoffMs);
             return;
         }
@@ -358,9 +371,13 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
         return value != null ? value : 0L;
     }
 
+    private void logOffsetReady() {
+        log.info("Kafka 消费位点就绪：task={} topic={} partition={} state={} offset={}",
+                taskCode, topic, PARTITION, state, currentOffset);
+    }
+
     private Map<String, Object> buildConsumerProperties() {
-        Map<String, Object> props = new HashMap<>();
-        props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
+        Map<String, Object> props = new HashMap<>(clientProperties);
         props.put(ConsumerConfig.CLIENT_ID_CONFIG, clientId);
         props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "none");
@@ -374,7 +391,7 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
         try {
             target.close();
         } catch (Exception e) {
-            log.debug("关闭 Kafka 消费者失败: {}", e.toString());
+            log.debug("关闭 Kafka 消费者失败，异常类型：{}", e.getClass().getSimpleName());
         }
     }
 
