@@ -57,7 +57,7 @@ BEGIN
   IF v_db <> 'PROD' THEN
     RAISE_APPLICATION_ERROR(-20003, 'ABORT_O1_A: database mismatch: ' || v_db);
   END IF;
-  IF UPPER(v_user) <> UPPER('&&expected_admin_user') THEN
+  IF TRIM('&&expected_admin_user') IS NULL OR v_user <> TRIM('&&expected_admin_user') THEN
     RAISE_APPLICATION_ERROR(-20004, 'ABORT_O1_A: admin identity mismatch: ' || v_user);
   END IF;
   IF v_user = 'LSA03TR01' THEN
@@ -455,13 +455,14 @@ SET VERIFY OFF
 
 -- 管理员段 C 身份/数据库硬校验
 DECLARE
+  v_cnt  NUMBER;
   v_db   VARCHAR2(128) := UPPER(SYS_CONTEXT('USERENV', 'DB_NAME'));
   v_user VARCHAR2(128) := SYS_CONTEXT('USERENV', 'SESSION_USER');
 BEGIN
   IF v_db <> 'PROD' THEN
     RAISE_APPLICATION_ERROR(-20040, 'ABORT_O1_C: database mismatch: ' || v_db);
   END IF;
-  IF UPPER(v_user) <> UPPER('&&expected_admin_user') THEN
+  IF TRIM('&&expected_admin_user') IS NULL OR v_user <> TRIM('&&expected_admin_user') THEN
     RAISE_APPLICATION_ERROR(-20041, 'ABORT_O1_C: admin identity mismatch: ' || v_user);
   END IF;
   IF v_user = 'LSA03TR01' THEN
@@ -842,7 +843,7 @@ SELECT TABLESPACE_NAME, MAX_BYTES, BYTES
 SELECT GRANTEE, PRIVILEGE, ADMIN_OPTION
   FROM DBA_SYS_PRIVS WHERE GRANTEE = 'LSA03TR01' ORDER BY PRIVILEGE;
 
-SELECT TABLE_NAME, TO_CHAR(CREATED, 'YYYY-MM-DD HH24:MI:SS') AS TABLE_CREATED
+SELECT OBJECT_NAME AS TABLE_NAME, TO_CHAR(CREATED, 'YYYY-MM-DD HH24:MI:SS') AS TABLE_CREATED
   FROM DBA_OBJECTS
  WHERE OWNER = 'LSA03TR01' AND OBJECT_TYPE = 'TABLE'
  ORDER BY TABLE_NAME;

@@ -29,7 +29,7 @@
 - **K1 单独授权 Topic 创建**；K1 获批不等于 K2/K3 获批。**K2 单独授权合成消息写入/真实消费（首轮限 31 条）**；K2 获批不等于 K3 获批。
 - **运行真实事务恢复 IT（`A03TransactionRecoveryIT`）必须同时满足：O1 建后复核通过 + O2-A 已完成 + K1 创建复核通过 + O2-B 明确获批 + K2 明确获批。**
 - **清理阶段必须满足 O3 单独获批（Oracle）与 K3 单独获批（Kafka），两者互不推定。** 任一包/子项未批准，不执行对应操作并保持现场。
-- **建议执行顺序：`O1 → O2-A → K1 → O2-B 与 K2 → O3 与 K3`**（其中 O2-A 可在 O1 获批后独立完成；O2-B 与 K2 可并行报批/执行；O3 与 K3 互不推定）。
+- **建议执行顺序：`O1 → O2-A → K1 → O2-B 与 K2 → O3 与 K3`**（其中 O2-A 可在 O1 获批后独立完成；O2-B 与 K2 可并行报批，真实事务测试必须满足上述全部前置条件后统一执行；O3 与 K3 互不推定）。
 **本文件所有 SQL/PLSQL 的完整可审阅正文在 `SETUP.sql`、`TEST-WRITES.sql`、`CLEANUP.sql` 同目录文件中逐条列出；Kafka 完整消息样例、计数、命令与范围在本文件 §6 逐条列出，不以路径或伪代码代替。**
 
 ## 2. 测试标识、资源与数据设计
@@ -37,7 +37,7 @@
 ### 2.1 隔离资源
 
 - 短名称 Schema / 用户：`LSA03TR01`（已核实不存在；不复用历史 LSACC/LSA03* 账号）。
-- 数据库：使用已确认开发库 `192.168.174.65:1521/prod.enmotech.com`；`SETUP.sql`/`CLEANUP.sql` 严格分段：管理员段 A/段 C 以 `&&expected_admin_user` 明确核对身份、`DB_NAME` 与所需系统权限；建表/删表段 B 必须以 `LSA03TR01` 新连接执行，并在每次建表/建索引/删表前断言 `DB_NAME=PROD`、`SESSION_USER=LSA03TR01`、`CURRENT_SCHEMA=LSA03TR01`、`CURRENT_USER=LSA03TR01`；禁止以单一账号执行整份脚本。测试运行连接断言 `SESSION_USER=LSA03TR01`、`CURRENT_SCHEMA=LSA03TR01`、六表 OWNER=`LSA03TR01`、无同义词/DB 链接/触发器。
+- 数据库：使用已确认开发库 `192.168.174.65:1521/prod.enmotech.com`；`SETUP.sql`/`CLEANUP.sql` 严格分段：管理员段 A/段 C 以 `&&expected_admin_user` 按字典中的精确用户名核对身份（不能为空，普通用户名使用大写）、`DB_NAME` 与所需系统权限；建表/删表段 B 必须以 `LSA03TR01` 新连接执行，并在每次建表/建索引/删表前断言 `DB_NAME=PROD`、`SESSION_USER=LSA03TR01`、`CURRENT_SCHEMA=LSA03TR01`、`CURRENT_USER=LSA03TR01`；禁止以单一账号执行整份脚本。测试运行连接断言 `SESSION_USER=LSA03TR01`、`CURRENT_SCHEMA=LSA03TR01`、六表 OWNER=`LSA03TR01`、无同义词/DB 链接/触发器。
 - 隔离表：6 张与生产 CDC 同构的表，全部为 `LSA03TR01` 自身拥有；无额外任务配置表（测试不加载 `KafkaStatsConsumerStartup`，不读取正式任务配置）。
 - 运行标识：`A03TR01`；所有专用 Topic、TASK_CODE、DIM_VALUE、client.id、证据文件名均带该标识。
 - 专用 Topic（共 8 个，单分区 `partition 0`，副本因子 `1`，无自定义配置覆盖，创建需 K1 单独批准）：
@@ -86,7 +86,7 @@
    - 第 1 条有效成功：`{"resultCode":0,"targetTime":"2026-12-17 09:10:00","sourceDataSourceId":"A03TR01-SRC-F","targetDataSourceId":"A03TR01-TGT-F","businessOffset":<用例前缀>001}`
    - 第 2 条有效错误：`{"resultCode":1,"targetTime":"2026-12-17 09:25:00","sourceDataSourceId":"A03TR01-SRC-F","targetDataSourceId":"A03TR01-TGT-F","businessOffset":<用例前缀>002}`
    - 第 3 条无效消息（最后一条无效）：`{"businessOffset":<用例前缀>003,"note":"A03TR01 invalid missing resultCode"}`
-   - 前缀取值：T02=912、T03=913、T04=914、T07=917、T08A=9181（即 918101/918102/918103）、T08B=9182（918201/918202/918203）；均仅作标记。
+   - T08A/B 使用以下明确列举的 6 位值（四位前缀接 01、02、03），其余前缀接 001、002、003。前缀取值：T02=912、T03=913、T04=914、T07=917、T08A=9181（即 918101/918102/918103）、T08B=9182（918201/918202/918203）；均仅作标记。
    - 预期有效成功 1、有效错误 1、总有效 2；有效时间 2026-12-17 09 时；Q=P+3（若一次轮询切片完整，见实际切片核算）。
 
 3) T05（Topic `cdc.a03tr01.t05`，4 条）：
