@@ -3,8 +3,8 @@
 日期：2026-12-17（UTC+8）
 阶段：第一阶段（只读预检与审批材料准备）；**本文件仅供负责人复审，不构成执行授权。**
 审批状态：**O1、O2-A、O2-B、O3、K1、K2、K3 共七个审批包/子项当前均为 `PENDING_APPROVAL`，均未获批。本材料的 GitHub 发布仅用于远程复审，不构成任何包的执行授权。**
-修订状态：R1（`LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001-APPROVAL-R1`，静态修订，未连接 Oracle/Kafka/ZooKeeper、未执行任何 SQL/命令）。
-分支/版本：`develop` / 当前基准提交 `25fa325abd532aa587601e86cd95eaa4d98f4ffb`（原审批材料首版发布 `35e4259c79e61717608bced393d99face460d9bd`）
+修订状态：首轮审批修订 `LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001-APPROVAL-R1`（静态修订）；本任务 `LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001-R1` 补入 2026-12-17 只读权限核查结论并区分“具备权限”与“获准执行”（静态修订，未连接 Oracle/Kafka/ZooKeeper、未执行任何 SQL/命令）。
+分支/版本：`develop` / 原审批材料首版发布 `35e4259c79e61717608bced393d99face460d9bd`（首轮修订基准 `25fa325abd532aa587601e86cd95eaa4d98f4ffb`，本任务 R1 补充核查基准 `5986684cfd181f5636b2a3e3a39ca0d8237e9b9c`）
 伴审文件（同为新增审阅材料，未执行）：
 - `PRECHECK.md`：环境、Git、代码调用链、Oracle/Kafka 只读预检结论；
 - `SETUP.sql`：审批包 O1 完整 DDL/PLSQL（含管理员/所有者分段与失败即停止）；
@@ -210,7 +210,7 @@
 ### 5.1 O1 · 环境创建（完整 SQL/PLSQL 见 `SETUP.sql`）
 
 - 目标数据库与对象：`192.168.174.65:1521/prod.enmotech.com`；新建用户/Schema `LSA03TR01`；默认表空间 `USERS`、临时 `TEMP`、配额 `64M ON USERS`；仅 `CREATE SESSION`、`CREATE TABLE`；在 `LSA03TR01` 自身 Schema 创建 6 张同构表、7 个索引（6 主键唯一索引 + `IDX_CDS_DIM_DA_TYPE_DATE` 非唯一索引）、68 个启用且校验的 P/C 约束（6 主键 + 22 命名检查 + 40 非空自动检查）。
-- 账号/用途/范围：执行用户/授权/清理等 DDL 的账号须具备相应管理权限（或由 DBA/负责人明确授权的管理员执行）；`LSA03TR01` 仅执行自身建表 DDL；不触碰 `CDC` 业务 Schema、正式位点或任何既有对象；不接管历史账号。当前开发库查询账号 `CDC` 的既有证据仅直接证明角色 `CONNECT`/`DBA`/`RESOURCE`，具体 `CREATE USER`/`GRANT`/`DROP USER`/`DROP ANY TABLE` 等系统权限**未确认（UNKNOWN）**，详见 §5.4。
+- 账号/用途/范围：执行用户/授权/清理等 DDL 的账号须具备相应管理权限（或由 DBA/负责人明确授权的管理员执行）；`LSA03TR01` 仅执行自身建表 DDL；不触碰 `CDC` 业务 Schema、正式位点或任何既有对象；不接管历史账号。当前开发库查询账号 `CDC` 经 2026-12-17 补充只读核查确认：直接系统权限仅 `UNLIMITED TABLESPACE`，已启用角色 `CONNECT`/`DBA`/`RESOURCE`（无 `ADMIN_OPTION`）提供 `CREATE USER`、`GRANT ANY PRIVILEGE`、`DROP USER`、`SELECT ANY DICTIONARY`、`SELECT ANY TABLE` 等会话有效权限；按已启用角色静态判断可作为 O1 管理员段 A/C 的候选账号，但具备权限不等于获准执行，O1 仍为 `PENDING_APPROVAL`（详见 §5.4）。
 - 影响量：1 用户 + 6 空表 + 7 索引；预计占用 USERS < 1 MB（配额 64 MB）；无数据行。
 - 完整语句与分段执行：`SETUP.sql` 严格分三段，禁止以单一账号执行整份脚本：
   - 段 A（管理员新连接，传入 `&&expected_admin_user`、`&&lsa03tr01_password`）：数据库 `DB_NAME=PROD`、管理员 `SESSION_USER`、非 `LSA03TR01`、`SESSION_PRIVS` 含 `CREATE USER`/`GRANT ANY PRIVILEGE` 硬校验；前置不存在断言；`CREATE USER LSA03TR01 ... QUOTA 64M ON USERS`、`GRANT CREATE SESSION`/`GRANT CREATE TABLE`；输出并记录 `USER_CREATED_YYYYMMDD_HH24MISS`（供 O3 归属校验）；
@@ -250,12 +250,21 @@
 - 影响量：删除 6 表/7 索引/全部约束 + 1 用户；仅隔离合成测试数据；不触碰 CDC 业务对象与历史证据。
 - 风险与不可回滚：DROP 为 DDL 隐式提交不可回滚；对象名/数量/归属/创建时间不符立即中止，不删除；中途失败保留残留并报告，不扩大范围、不用通配/CASCADE；无 SQL 回滚，恢复只能按 O1 重新审批创建；不得在第三阶段前执行。
 
-### 5.4 开发库账号权限现状与未知项
+### 5.4 开发库账号权限现状与授权边界
 
-- 已有只读证据直接证明：`CDC` 账号连接成功、用户状态 OPEN、默认表空间 `USERS`/临时 `TEMP`，角色为 `CONNECT`、`DBA`、`RESOURCE`，且 CDC 在 `USERS` 配额为 unlimited（`MAX_BYTES=-1`）。
-- 已有证据**未包含** `SESSION_PRIVS`/`USER_SYS_PRIVS` 查询输出；因此 `CDC` 是否实际具备以下权限**记录为未知（UNKNOWN/未确认）**：`CREATE USER`、`ALTER USER`、`DROP USER`、`GRANT`/`GRANT ANY`、`CREATE ANY TABLE`、`DROP ANY TABLE`、`UNLIMITED TABLESPACE` 等。`DBA` 角色通常包含创建/删除用户与对象的管理能力，但这只是角色名义含义，现有证据未直接证明，也未执行验证。
-- O1 所需权限：创建用户 `LSA03TR01`、设置配额、授予 `CREATE SESSION`/`CREATE TABLE`；O3 所需权限：删除 `LSA03TR01` 自身精确 6 表（可由对象所有者 `LSA03TR01` 执行自身 DROP TABLE，或由具备 `DROP ANY TABLE`/DBA 权限的管理员执行）并删除用户 `LSA03TR01`。
-- 执行前处理：由负责人决定先以另行批准的只读权限查询确认 `CDC` 的实际系统权限，或由 DBA/明确授权的管理员执行 `SETUP.sql` 与 `CLEANUP.sql`；执行身份严格分段：管理员执行 O1 段 A/段 C 与 O3 段 A/段 C（`&&expected_admin_user` 硬校验），O1 段 B 建表/建索引与 O3 段 B 删除自身表必须以 `LSA03TR01` 新连接执行（每步身份硬校验）；禁止以单一账号执行整份脚本；不得自行提权、修改角色、切换其他账号或复用历史账号。本次材料发布阶段不连接 Oracle、不执行任何 SQL。
+- 权限核查来源：2026-12-17 Agent 在基准 `5986684` 回传、经负责人转交的只读核查摘要（本轮未重新采集原始查询输出，不伪造原始输出、时间戳或证据路径）；结论仅代表核查时点。执行时仍须在获批的 O1/O3 范围内核对已批准开发库端点、会话身份与角色，不能只凭库名辨别环境。
+- 已核实权限（`CDC` 账号）：
+  - 身份：`DB_NAME=PROD`、实例 `prod`、服务 `prod.enmotech.com`、Oracle 19c、`OPEN READ WRITE`，`USER`/`SESSION_USER`/`CURRENT_SCHEMA`/`CURRENT_USER` 均为 `CDC`。
+  - 直接系统权限（`USER_SYS_PRIVS`）：仅 `UNLIMITED TABLESPACE`（`ADMIN_OPTION=NO`）；该项为直接授权，不归为角色派生。
+  - 角色与角色来源权限：默认启用角色 `CONNECT`、`DBA`、`RESOURCE`，`ADMIN_OPTION=NO`。`DBA` 提供 `CREATE USER`、`ALTER USER`、`DROP USER`、`GRANT ANY PRIVILEGE`、`GRANT ANY OBJECT PRIVILEGE`、`CREATE SESSION`、`CREATE TABLE`、`SELECT ANY DICTIONARY`、`SELECT ANY TABLE`；`CONNECT` 另提供 `CREATE SESSION`；`RESOURCE` 另提供 `CREATE TABLE`。上述系统权限均在 `SESSION_PRIVS` 中有效（当前会话有效权限为角色派生）；未核实的 ANY 权限不写作已证实。
+  - 数据字典与跨 Schema 读取：`DBA_*` 访问依据为角色提供的 `SELECT ANY DICTIONARY`，跨 Schema 读取依据为角色提供的 `SELECT ANY TABLE`；`CDC` 无直接字典授权（PUBLIC 仅对 `SESSION_PRIVS`/`USER_SYS_PRIVS`/`USER_USERS` 可读）。隔离用户尚不存在，未实测读取其六表。
+- 已核实权限与脚本实际使用权限的对应关系：
+  - O1 管理员段 A/C（`SETUP.sql`）：脚本在 `SESSION_PRIVS` 硬校验 `CREATE USER` 与 `GRANT ANY PRIVILEGE`；段 A 创建用户、配额并授予 `CREATE SESSION`/`CREATE TABLE`，段 C 查询 `DBA_*` 及跨 Schema 只读六表；`CDC` 会话有效权限覆盖上述系统权限与字典/跨 Schema 只读权限。段 B 的 6 表/7 索引 DDL 必须由 `LSA03TR01` 独立新连接执行（使用其自身 `CREATE SESSION`/`CREATE TABLE` 权限建表及在自身表上建索引），不得由管理员代为建表。
+  - O3 管理员段 A/C（`CLEANUP.sql`）：脚本在 `SESSION_PRIVS` 硬校验 `DROP USER`，并查询 `DBA_*`/跨 Schema 执行归属与残留硬断言；`CDC` 会话有效权限覆盖。段 B 的 `DROP TABLE ... PURGE` 必须由 `LSA03TR01` 独立新连接执行自身对象删除，不使用 `DROP ANY TABLE` 代删。
+  - 结论边界：按已启用角色静态判断，`CDC` 可作为 O1、O3 管理员段 A/C 的候选账号，按静态判断无需 DBA 介入，也无需追加直接授权（角色提供的权限已覆盖脚本实际使用的权限；`CDC` 无直接字典授权，访问依据为角色提供的 `SELECT ANY DICTIONARY`/`SELECT ANY TABLE`）。管理员段 A/C 在匿名 PL/SQL 块内访问角色权限，本轮禁止执行匿名块，未经实测，需在获批执行时验证。
+- 具备权限不等于获准执行：O1、O2-A、O2-B、O3、K1、K2、K3 七个审批包/子项仍全部为 `PENDING_APPROVAL`；任何执行都必须先取得负责人的逐包明确批准并在授权有效期内进行，具备权限或材料发布均不能替代执行授权。
+- 保留的执行限制：严格分段执行（管理员段 A/C 与 `LSA03TR01` 段 B 分连接），每段及每次 DDL 前做数据库/身份/归属硬校验，失败即停止并保留现场；DDL 隐式提交不可回滚；创建阶段部分成功时不得直接套用完整 `CLEANUP.sql`，须保留现场并另行申请精确清理授权；清理使用非 CASCADE 的 `DROP USER` 与精确表名 `DROP TABLE ... PURGE`，无通配；不得自行提权、修改角色、切换其他账号或复用历史账号。本次材料修订阶段不连接 Oracle、不执行任何 SQL。
+- 未证实事项：Kafka Topic 创建/删除权限及生产/消费权限只读检查不能证明（见 §6）；O1 建后实际对象状态、匿名 PL/SQL 块内角色访问、表空间实际配额行为须在执行时验证。
 
 ## 6. Kafka 审批包详情（与 Oracle 包分别审批）
 
@@ -343,6 +352,7 @@
 
 - 本阶段已完成只读预检、方案设计与全部审批材料；**未执行 `SETUP.sql`/`TEST-WRITES.sql`/`CLEANUP.sql`，未创建 Schema/Topic，未写入数据库/Kafka/ZooKeeper，未启动服务/消费者，未运行构建或集成测试，未修改产品代码/既有测试/既有文档。**
 - R1 修订仅对同目录五份已有审批材料做静态修订（失败即停止、执行身份分段强制保护、最小权限/隔离与归属硬断言、O2-A/O2-B 拆分与授权依赖、K2 首轮 31 条及复跑限制），未连接 Oracle/Kafka/ZooKeeper，未执行任何 SQL/管理命令/构建/测试，未修改代码/基线/功能 README/正式提示词/历史证据；R1 修订后 Git 暂存/提交/推送等待负责人另行授权。
+- 本任务 R1（`LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001-R1`）按负责人转交的只读权限核查摘要更新 PRECHECK/APPROVAL 的权限与容量结论、三份 SQL 的过期权限注释与 `SETUP.sql` 管理员段 A 的输出设置，并更新功能 README 任务登记；未连接 Oracle/Kafka/ZooKeeper，未执行任何 SQL/管理命令/构建/测试，七包仍为 `PENDING_APPROVAL`；修订材料待负责人远程复审。
 - 仓库外受限目录保留预检证据与探针源/输出（0700/0600，无凭据）；仓库内仅本任务报告目录下 5 个文件。
 - 当前七个审批包/子项 O1、O2-A、O2-B、O3、K1、K2、K3 状态均为 `PENDING_APPROVAL`；此前 GitHub 发布仅用于远程复审，不构成任何审批包的执行授权。
 - 请负责人分别审阅并逐项批复；在收到对应包/子项明确授权前，不执行第二阶段任何操作，保持停止状态。

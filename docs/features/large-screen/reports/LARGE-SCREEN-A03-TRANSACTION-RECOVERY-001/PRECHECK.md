@@ -6,7 +6,7 @@
 分支：`develop`
 任务状态：第一阶段完成只读预检与设计；**未执行任何数据库写入、Kafka 写入、ZooKeeper 写入、服务启动、消费者运行、集成测试、构建或 Git 暂存/提交/推送。到此停止等待负责人复审。**
 材料发布状态：**O1、O2-A、O2-B、O3、K1、K2、K3 共七个审批包/子项当前均为 `PENDING_APPROVAL`；此前仅将本目录 5 个审阅材料发布至 GitHub 供远程复审的文档发布授权，不构成任何审批包的执行授权。**
-修订状态：R1（`LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001-APPROVAL-R1`，静态修订，未连接 Oracle/Kafka/ZooKeeper、未执行任何 SQL/命令/构建/测试）。
+修订状态：首轮审批修订 `LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001-APPROVAL-R1`；本任务 `LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001-R1` 补入 2026-12-17 负责人转交的只读权限核查摘要（基准 `5986684`）并更新容量与过期说明，静态修订，未连接 Oracle/Kafka/ZooKeeper、未执行任何 SQL/命令/构建/测试。
 
 ## 1. 阶段边界与结论
 
@@ -113,16 +113,20 @@
 | 数据库版本 | Oracle 19c Enterprise `19.0.0.0.0`；DB_NAME/INSTANCE_NAME `prod`；host `snoopy-linux` |
 | 数据库字符集 | `AL32UTF8`；NLS_NCHAR `AL16UTF16` |
 | 角色 | `CONNECT`、`DBA`、`RESOURCE`（来自已保存 `ROLE_PRIVS` 只读查询输出；本任务未授予/回收/切换） |
-| 直接系统权限证据 | 已保存证据未包含 `SESSION_PRIVS`/`USER_SYS_PRIVS` 查询输出；`UNLIMITED TABLESPACE`、`CREATE USER`、`ALTER USER`、`DROP USER`、`CREATE ANY TABLE`、`DROP ANY TABLE` 等直接系统权限**未确认（UNKNOWN）**——现有证据未直接证明，也未证明不存在 |
-| 建库/建表权限结论 | 现有证据仅能确认 `CDC` 账号具有 `CONNECT`/`DBA`/`RESOURCE` 角色；其是否实际具备创建隔离用户、授予权限、删除隔离用户/表所需系统权限**未知（UNKNOWN）**（`DBA` 角色通常包含管理权限，但现有证据未直接证明，且本阶段未连接验证、未执行任何 DDL）。O1/O3 执行前须由负责人确认：先经授权的只读权限查询确认，或由 DBA/负责人明确授权的管理员执行；不自行提权、不切换连接、不复用历史账号 |
+| 历史直接系统权限证据（第一阶段预检快照） | 第一阶段预检证据未包含 `SESSION_PRIVS`/`USER_SYS_PRIVS` 查询输出，当时将 `UNLIMITED TABLESPACE`、`CREATE USER`、`ALTER USER`、`DROP USER`、`CREATE ANY TABLE`、`DROP ANY TABLE` 等直接系统权限记为**未确认（UNKNOWN）**；该结论仅为历史快照，已被下方 2026-12-17 补充只读核查更新 |
+| 2026-12-17 补充只读核查摘要（基准 `5986684`，经负责人转交） | 本轮未重新采集原始查询输出，不伪造原始输出、时间戳或证据路径；以下仅代表核查时点。已确认开发库 `DB_NAME=PROD`、实例 `prod`、服务 `prod.enmotech.com`、Oracle 19c、`OPEN READ WRITE`，`USER`/`SESSION_USER`/`CURRENT_SCHEMA`/`CURRENT_USER` 均为 `CDC`。执行时仍须核对已批准开发库端点、身份与角色，不能只凭库名辨别环境 |
+| 直接系统权限（`USER_SYS_PRIVS`，补充核查） | 仅 `UNLIMITED TABLESPACE` 直接授予，`ADMIN_OPTION=NO`；该项为直接授权，**不归为角色派生** |
+| 已启用角色与角色来源权限（补充核查） | 默认启用角色 `CONNECT`、`DBA`、`RESOURCE`，`ADMIN_OPTION=NO`。`DBA` 提供 `CREATE USER`、`ALTER USER`、`DROP USER`、`GRANT ANY PRIVILEGE`、`GRANT ANY OBJECT PRIVILEGE`、`CREATE SESSION`、`CREATE TABLE`、`SELECT ANY DICTIONARY`、`SELECT ANY TABLE`；`CONNECT` 另提供 `CREATE SESSION`；`RESOURCE` 另提供 `CREATE TABLE`。上述系统权限均在 `SESSION_PRIVS` 中有效（当前会话有效权限为角色派生）；未核实的 ANY 权限不写作已证实 |
+| 数据字典与跨 Schema 读取依据（补充核查） | `CDC` 访问 `DBA_*` 与跨 Schema 数据的权限依据分别为角色提供的 `SELECT ANY DICTIONARY`、`SELECT ANY TABLE`（无直接字典授权；PUBLIC 仅对 `SESSION_PRIVS`/`USER_SYS_PRIVS`/`USER_USERS` 可读）。隔离用户尚不存在，未实测读取其六表 |
+| 建库/建表权限结论（补充核查更新） | 按已启用角色与 `SESSION_PRIVS` 静态判断，`CDC` 当前会话有效具备 `CREATE USER`、`ALTER USER`、`DROP USER`、`GRANT ANY PRIVILEGE` 及向隔离用户授予 `CREATE SESSION`、`CREATE TABLE` 的权限，并具备 SETUP/CLEANUP 管理员段所需字典与跨 Schema 只读权限；管理员段 A/C 匿名 PL/SQL 块内角色访问本轮未实测（禁止执行匿名块），需在执行时确认。比照原结论，按已启用角色静态判断无需 DBA 介入；具备权限不等于获准执行，O1/O3 仍为 `PENDING_APPROVAL`，须负责人逐包明确批准。不自行提权、不切换连接、不复用历史账号 |
 
 ### 5.2 隔离对象与既有对象核查
 
 | 检查 | 结果 |
 | --- | --- |
-| 拟用短名称用户 `LSA03TR01` | 不存在（`DBA_USERS` 查询无记录） |
-| 类似 `LSA03%`/`LSACC%` 用户 | 0 行（历史 LSACC 账号当前不存在，不复用） |
-| 拟用 Schema 表/对象 | 无；无冲突对象需接管 |
+| 拟用短名称用户 `LSA03TR01` | 不存在（`DBA_USERS` 查询无记录）；2026-12-17 补充只读核查（基准 `5986684`）时点仍为 0 行，仅代表核查时点 |
+| 类似 `LSA03%`/`LSACC%` 用户 | 0 行（历史 LSACC 账号当前不存在，不复用）；补充核查时点 `LSA03%` 与 `LSACC%` 计数同为 0 |
+| 拟用 Schema 表/对象 | 无；补充核查时点目标用户对象数为 0，仅代表核查时点；无冲突对象需接管 |
 | 正式六表所有者 | 全部为 `CDC`，表空间 `USERS`，状态 VALID |
 | 同义词 | 六表无同义词 |
 | 数据库链路 | 无 DB_LINK |
@@ -132,7 +136,7 @@
 
 ### 5.3 六表精确元数据（用于同构复制）
 
-表空间与容量：`USERS` 数据文件当前 30 MB，可自动扩展，最大 32767.9844 MB，增量约 160 KB；已用比例约 0.068%；`TEMP` 131 MB 可自动扩展至 32767.9844 MB。CDC 在 USERS 配额 `-1`（unlimited）。`LSA03TR01` 计划配额 64 MB 足够（预计总量 < 1 MB）。
+表空间与容量（2026-12-17 补充只读核查，基准 `5986684`）：`USERS` 在线，数据文件 30 MB，块大小 8192 字节，已用约 65%，自动扩展增量约 1.25 MB，最大约 32 GB；`TEMP` 在线，131 MB，可扩至约 32 GB。旧值 `0.068%` 与 `160 KB` 已过时，不再作为当前值。64 MB 是隔离用户配额上限；表空间文件当前空闲量与可扩展上限分列，不承诺底层磁盘可用量。CDC 在 USERS 配额 `-1`（unlimited）。`LSA03TR01` 计划配额 64 MB 足够（预计总量 < 1 MB）。
 
 1) `CDC_STATS_KAFKA_OFFSET`
 
@@ -186,8 +190,8 @@
 
 - 拟建隔离账号 `LSA03TR01` 最小权限：`CREATE SESSION`、`CREATE TABLE`、默认表空间 `USERS`、临时表空间 `TEMP`、`QUOTA 64M ON USERS`；不授予 `DBA`、`RESOURCE`、`CREATE ANY TABLE`、`CREATE ANY PROCEDURE`、`UNLIMITED TABLESPACE` 等。
 - 测试运行账号直接以 `LSA03TR01` 连接，使用自身 Schema 对象；不访问 `CDC` 业务 Schema，不使用同义词/跨库链接/触发器/对象授权。
-- 执行 `SETUP.sql`（`CREATE USER`、`ALTER USER`、`GRANT`、`CREATE TABLE`）与 `CLEANUP.sql`（`DROP TABLE`、`DROP USER`）需要 `CREATE USER`、`DROP USER`、`GRANT`、`DROP ANY TABLE`（或由对象所有者执行）等管理权限；**现有证据只证明 `CDC` 拥有 `CONNECT`/`DBA`/`RESOURCE` 角色，未直接证明上述具体系统权限，记录为未知（UNKNOWN）**。
-- 执行前处理：由负责人决定先执行只读权限查询确认（如 `SESSION_PRIVS`/`USER_SYS_PRIVS`，需另行授权），或由 DBA/明确授权的管理员执行 `SETUP.sql` 与 `CLEANUP.sql`；两脚本均严格分段、禁止以单一账号执行整份脚本：管理员段 A/段 C 以 `&&expected_admin_user` 校验 `DB_NAME=PROD`、执行身份与所需系统权限；建表/删表段 B 必须以 `LSA03TR01` 新连接执行，并在每次 DDL 前校验 `DB_NAME=PROD`、`SESSION_USER/CURRENT_SCHEMA/CURRENT_USER=LSA03TR01`；各段启用 `WHENEVER OSERROR/SQLERROR EXIT FAILURE ROLLBACK` 失败即停止，且 DDL 隐式提交不可回滚；不自行提权、改角色或切换连接，不退回 CDC 业务表实验。
+- 执行 `SETUP.sql`（`CREATE USER`、`GRANT`、`CREATE TABLE`）与 `CLEANUP.sql`（`DROP TABLE`、`DROP USER`）需要 `CREATE USER`、`GRANT ANY PRIVILEGE`、`DROP USER` 及字典/跨 Schema 只读权限等管理权限；第一阶段历史预检仅证明 `CDC` 拥有 `CONNECT`/`DBA`/`RESOURCE` 角色，曾将具体系统权限记为 `UNKNOWN`。2026-12-17 补充只读核查（见 §5.1）已确认：上述所需权限在 `SESSION_PRIVS` 中有效（角色派生，无 `ADMIN_OPTION`），`DBA` 角色提供 `CREATE USER`、`GRANT ANY PRIVILEGE`、`DROP USER`、`SELECT ANY DICTIONARY`、`SELECT ANY TABLE` 等；`CDC` 唯一直接系统权限为 `UNLIMITED TABLESPACE`。按已启用角色静态判断，无需 DBA 介入，`CDC` 可作为 O1/O3 管理员段 A/C 候选账号；管理员段匿名 PL/SQL 块内角色访问未实测，需执行时确认。
+- 执行前处理：仍需负责人对 O1、O3 分别明确批准（具备权限不等于获准执行）；执行时仍须核对已批准开发库端点、身份与角色，不能只凭库名辨别环境。两脚本均严格分段、禁止以单一账号执行整份脚本：管理员段 A/段 C 以 `&&expected_admin_user` 校验 `DB_NAME=PROD`、执行身份与所需系统权限；建表/删表段 B 必须以 `LSA03TR01` 新连接执行，并在每次 DDL 前校验 `DB_NAME=PROD`、`SESSION_USER/CURRENT_SCHEMA/CURRENT_USER=LSA03TR01`；各段启用 `WHENEVER OSERROR/SQLERROR EXIT FAILURE ROLLBACK` 失败即停止，且 DDL 隐式提交不可回滚；不自行提权、改角色或切换连接，不退回 CDC 业务表实验。
 - 尚未创建项（建后硬断言与复核清单，`SETUP.sql` 已逐项硬断言）：`LSA03TR01` 用户存在且 OPEN；默认/临时表空间；**系统权限总数恰好为 2 且仅 `CREATE SESSION`/`CREATE TABLE`、无 `ADMIN_OPTION`**；无角色/对象授权/列授权；仅 USERS 64M 配额；精确 6 张表、7 个索引（6 主键唯一索引 + 1 非唯一索引）、68 个启用且校验 P/C 约束；无同义词/DB 链接/触发器/视图/序列/过程；`SESSION_USER`/`CURRENT_SCHEMA` 校验通过；六表初始为空；位点与五表同构差异核对；原 STEP 4 可选检查已调整为强制检查。
 - 只读局限/未知项：未执行任何 DDL/DML，因此建库可行性仅在权限元数据层面确认；实际创建结果、对象编译/约束状态、账号登录会话身份须在 O1 获批创建后只读复核；表空间自动扩展上限与配额行为以实际创建结果为准。
 

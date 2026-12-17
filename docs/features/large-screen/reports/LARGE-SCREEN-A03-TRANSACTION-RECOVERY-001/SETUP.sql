@@ -10,9 +10,14 @@
 --   不写入仓库；未设置或与 SESSION_USER 不符时硬断言立即中止）。
 -- 影响对象：仅新建用户 LSA03TR01 及其自身 Schema 内 6 张表/7 个索引/全部约束。
 -- 影响量：新建 1 个用户、6 张表、7 个索引；表初始 0 行；预计占用 USERS < 1 MB（配额 64 MB）。
--- 权限未知项：既有只读证据仅确认 CDC 具备 CONNECT/DBA/RESOURCE 角色，未直接证明
---   CREATE USER/ALTER USER/GRANT/DROP USER 等具体系统权限（记录为 UNKNOWN）；
---   执行前须先以另行批准的只读权限查询确认，或由 DBA/明确授权的管理员执行。
+-- 权限核查（2026-12-17 补充只读核查摘要，基准 5986684）：CDC 直接系统权限仅
+--   UNLIMITED TABLESPACE（ADMIN_OPTION=NO）；已启用角色 CONNECT/DBA/RESOURCE
+--   （ADMIN_OPTION=NO）提供 CREATE USER、GRANT ANY PRIVILEGE 等会话有效权限
+--   （角色派生），并按角色具备 SELECT ANY DICTIONARY/SELECT ANY TABLE 字典与
+--   跨 Schema 只读权限。管理员段 A/C 仍须在 SESSION_PRIVS 中硬校验 CREATE USER/
+--   GRANT ANY PRIVILEGE；具备权限不等于获准执行，O1 仍为 PENDING_APPROVAL，
+--   须负责人单独明确批准；执行时仍须核对已批准开发库端点、身份与角色，不能只凭
+--   库名辨别环境（详见 PRECHECK.md §5.1、APPROVAL.md §5.4）。
 --
 -- 执行分段（禁止以单一账号连续执行整份 SETUP.sql）：
 --   * 管理员段 A（STEP 1）：由负责人明确批准的管理员账号执行创建用户与授权；
@@ -47,6 +52,7 @@ WHENEVER OSERROR EXIT FAILURE ROLLBACK
 WHENEVER SQLERROR EXIT FAILURE ROLLBACK
 SET ECHO OFF
 SET VERIFY OFF
+SET SERVEROUTPUT ON
 
 -- 管理员段 A 强制身份/数据库/授权范围校验与创建前只读校验（任一不符立即中止，不创建）
 DECLARE

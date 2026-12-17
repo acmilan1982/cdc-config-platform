@@ -13,10 +13,14 @@
 --     CURRENT_SCHEMA、CURRENT_USER 及用户创建时间归属；
 --   * 段 C：管理员新连接，传入 &&expected_admin_user；执行删除表后残留硬断言、DROP USER、
 --     最终归零硬断言。
--- 权限未知项：既有只读证据仅确认 CDC 具备 CONNECT/DBA/RESOURCE 角色，未直接证明
---   DROP USER/DROP ANY TABLE 等具体系统权限（记录为 UNKNOWN）；执行前须先以另行批准的
---   只读权限查询确认，或由 DBA/明确授权的管理员执行；若管理员不满足段 A/段 C 身份与权限
---   校验，脚本立即终止，不得自行提权、切换账号或扩大权限。
+-- 权限核查（2026-12-17 补充只读核查摘要，基准 5986684）：CDC 直接系统权限仅
+--   UNLIMITED TABLESPACE（ADMIN_OPTION=NO）；已启用角色 CONNECT/DBA/RESOURCE
+--   （ADMIN_OPTION=NO）提供 DROP USER 等会话有效权限（角色派生），并按角色具备
+--   SELECT ANY DICTIONARY/SELECT ANY TABLE 字典与跨 Schema 只读权限。管理员段 A/C
+--   仍须在 SESSION_PRIVS 中硬校验 DROP USER；具备权限不等于获准执行，O3 仍为
+--   PENDING_APPROVAL，须负责人单独明确批准；执行时仍须核对已批准开发库端点、身份与
+--   角色，不能只凭库名辨别环境（详见 PRECHECK.md §5.1、APPROVAL.md §5.4）；若管理员
+--   不满足段 A/段 C 身份与权限校验，脚本立即终止，不得自行提权、切换账号或扩大权限。
 -- 凭据占位：无口令内嵌；仅删除精确用户名 LSA03TR01 及其自身 6 张精确表。
 -- 归属校验占位：
 --   * &&expected_o1_user_created：O1 建后复核证据中 DBA_USERS.CREATED 的精确值
