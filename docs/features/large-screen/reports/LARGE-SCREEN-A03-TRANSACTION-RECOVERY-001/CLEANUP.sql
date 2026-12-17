@@ -126,7 +126,21 @@ BEGIN
     RAISE_APPLICATION_ERROR(-20109, 'ABORT_O3_A: unexpected role grants=' || v_cnt);
   END IF;
 
-  SELECT COUNT(*) INTO v_cnt
+  -- 对象授权（双向）。例外：Oracle 19c 新用户默认自动生成一条面向 PUBLIC 的
+  -- INHERIT PRIVILEGES ON USER 授权（七列精确匹配见 CASE），保留不撤销；仅允许该精确行
+  -- 出现 0 或 1 次，范围总数减去精确匹配数与 1 的较小值后仍须为 0。
+  -- 段 C 删除用户后的 ORA-20166 不适用本例外，保持严格零残留。
+  SELECT COUNT(*)
+         - LEAST(COUNT(CASE
+                         WHEN GRANTEE = 'PUBLIC'
+                          AND OWNER = 'SYS'
+                          AND TABLE_NAME = 'LSA03TR01'
+                          AND GRANTOR = 'LSA03TR01'
+                          AND PRIVILEGE = 'INHERIT PRIVILEGES'
+                          AND GRANTABLE = 'NO'
+                          AND TYPE = 'USER'
+                         THEN 1 END), 1)
+    INTO v_cnt
     FROM DBA_TAB_PRIVS
    WHERE GRANTEE = 'LSA03TR01' OR GRANTOR = 'LSA03TR01' OR OWNER = 'LSA03TR01';
   IF v_cnt <> 0 THEN

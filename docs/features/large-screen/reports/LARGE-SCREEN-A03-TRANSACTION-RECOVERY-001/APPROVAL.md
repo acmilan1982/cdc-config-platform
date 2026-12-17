@@ -2,9 +2,9 @@
 
 日期：2026-12-17（UTC+8）
 阶段：第一阶段（只读预检与审批材料准备）；**本文件仅供负责人复审，不构成执行授权。**
-审批状态：**O1、O2-A、O2-B、O3、K1、K2、K3 共七个审批包/子项当前均为 `PENDING_APPROVAL`，均未获批。本材料的 GitHub 发布仅用于远程复审，不构成任何包的执行授权。**
-修订状态：首轮审批修订 `LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001-APPROVAL-R1`（静态修订）；本任务 `LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001-R1` 补入 2026-12-17 只读权限核查结论并区分“具备权限”与“获准执行”（静态修订，未连接 Oracle/Kafka/ZooKeeper、未执行任何 SQL/命令）。
-分支/版本：`develop` / 原审批材料首版发布 `35e4259c79e61717608bced393d99face460d9bd`（首轮修订基准 `25fa325abd532aa587601e86cd95eaa4d98f4ffb`，本任务 R1 补充核查基准 `5986684cfd181f5636b2a3e3a39ca0d8237e9b9c`）
+审批状态：**首版/R1 发布时 O1、O2-A、O2-B、O3、K1、K2、K3 共七个审批包/子项均为 `PENDING_APPROVAL`（历史快照）；其后 O1 经负责人批准（批准版本 `140d87f96df8ec322971fa2ee1cb552aedf01b17`，授权窗口截至 2026-12-19 18:00），2026-12-17 首次执行结果为 FAILED（段 A、B 成功，段 C 因 ORA-20015 中止，资源保留，见 §5.1/§5.4）；O2-A、O2-B、O3、K1、K2、K3 仍未获批；O1 段 C 只读复核须在 R2 远程复审后另行明确授权。材料的 GitHub 发布与远程复审仅用于审阅，不构成任何包的执行授权。**
+修订状态：首轮审批修订 `LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001-APPROVAL-R1`（静态修订）；`LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001-R1` 补入 2026-12-17 只读权限核查结论并区分“具备权限”与“获准执行”；本任务 `LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001-R2` 同步 O1/O3 对 Oracle 19c 默认用户继承授权的授权断言（三处 `DBA_TAB_PRIVS` 检查仅允许精确行出现 0 或 1 次，删除用户后仍严格零残留）、O1 实际执行结果与复核待批状态，并记录修订历史（静态修订，未连接 Oracle/Kafka/ZooKeeper、未执行任何 SQL/命令）。
+分支/版本：`develop` / 原审批材料首版发布 `35e4259c79e61717608bced393d99face460d9bd`（首轮修订基准 `25fa325abd532aa587601e86cd95eaa4d98f4ffb`，R1 补充核查基准 `5986684cfd181f5636b2a3e3a39ca0d8237e9b9c`，R2 静态修订基准 `140d87f96df8ec322971fa2ee1cb552aedf01b17`，SETUP.sql blob `b9269973da382df9c33de3f9cc613a7693ee1ad9`）
 伴审文件（同为新增审阅材料，未执行）：
 - `PRECHECK.md`：环境、Git、代码调用链、Oracle/Kafka 只读预检结论；
 - `SETUP.sql`：审批包 O1 完整 DDL/PLSQL（含管理员/所有者分段与失败即停止）；
@@ -15,10 +15,10 @@
 
 | 包 | 性质 | 目标 | 主要操作 | 审阅材料 | 单独授权要求 | 当前状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| O1 | Oracle 环境创建 | 开发库 `192.168.174.65:1521/prod.enmotech.com`，新建 Schema `LSA03TR01` | 管理员段 A：CREATE USER/GRANT；`LSA03TR01` 段 B：CREATE TABLE×6/CREATE INDEX×1；管理员段 C：建后强制只读复核 | `SETUP.sql` | 必须单独明确批准 O1；未批准不得执行任何 DDL | `PENDING_APPROVAL` |
+| O1 | Oracle 环境创建 | 开发库 `192.168.174.65:1521/prod.enmotech.com`，新建 Schema `LSA03TR01` | 管理员段 A：CREATE USER/GRANT；`LSA03TR01` 段 B：CREATE TABLE×6/CREATE INDEX×1；管理员段 C：建后强制只读复核 | `SETUP.sql` | 必须单独明确批准 O1；未批准不得执行任何 DDL | 经负责人批准（2026-12-17 20:20 首次执行，批准版本 `140d87f`）；结果 **FAILED**：段 A/B 成功、段 C 因 ORA-20015 中止，资源保留；R2 已静态修订段 C 授权断言（见 §5.1/§5.4）；段 C 只读复核待 R2 远程复审后另行授权 |
 | O2-A | 测试代码与离线构建 | 仅在隔离副本与测试源码范围 | 新增 §3.1 所列测试代码（含 Kafka 管理辅助程序 `A03KafkaTopicAdmin`/`A03KafkaAdminIT`）、隔离编译、默认禁用检查、无外部依赖定向回归；**不授权真实 Oracle/Kafka 连接或写入** | 本文件 §3.1/§3.3/§6.1 | 必须单独明确批准 O2-A；不授权任何真实数据库/Kafka 连接、SQL 执行、Topic 或消息操作 | `PENDING_APPROVAL` |
 | O2-B | Oracle 测试写入与真实事务 IT | 同上，账号 `LSA03TR01` 自身六表 | 夹具精确 DELETE、预置 INSERT、事务内 CAS UPDATE、五表 MERGE；运行真实事务恢复 IT（与 A03KafkaAdminIT 的 Kafka 管理操作分离） | `TEST-WRITES.sql` + 本文件 §3–§4 | 必须单独明确批准 O2-B；O1/O2-A 获批不等于 O2-B 获批；真实 IT 还须满足 §1 运行前置 | `PENDING_APPROVAL` |
-| O3 | Oracle 清理 | 同上，精确 `LSA03TR01` 及其 6 表 | 管理员段 A 前置硬断言、`LSA03TR01` 段 B 自身 DROP TABLE×6 PURGE、管理员段 C 残留硬断言 + DROP USER + 最终硬断言 | `CLEANUP.sql` | 必须单独明确批准 O3；O1/O2-A/O2-B 批准不得推定 O3 获批 | `PENDING_APPROVAL` |
+| O3 | Oracle 清理 | 同上，精确 `LSA03TR01` 及其 6 表 | 管理员段 A 前置硬断言、`LSA03TR01` 段 B 自身 DROP TABLE×6 PURGE、管理员段 C 残留硬断言 + DROP USER + 最终硬断言 | `CLEANUP.sql` | 必须单独明确批准 O3；O1/O2-A/O2-B 批准不得推定 O3 获批 | `PENDING_APPROVAL`；R2 已静态修订段 A ORA-20110 授权断言（允许精确自动继承授权行 0 或 1 次），段 C 删除后 ORA-20166 保持严格零残留（见 §5.3） |
 | K1 | Kafka Topic 创建 | 开发 Kafka `10.19.16.111:9092`（SASL_PLAINTEXT/PLAIN），Cluster ID `SlUPye50Q9i7z5QndLMe9A` | 仅创建 8 个精确专用单分区 Topic（若不存在）；创建前 describe 复核白名单 | 本文件 §6.2 | 必须单独明确批准 K1；且须 O2-A 已完成（代码已新增并编译）；任何同名冲突停止 | `PENDING_APPROVAL` |
 | K2 | Kafka 合成消息写入与消费 | 仅上述 8 个专用 Topic | 首轮授权范围仅 31 条合成消息（含 T05/T06 后续追加及 T08A/T08B 全部）、真实 SASL Consumer 消费；不提交 Kafka 位点、不设消费组；禁止自动复跑或追加新消息 | 本文件 §6.3 | 必须单独明确批准 K2；K1 获批不等于 K2 获批；复跑须先报告并按新授权执行 | `PENDING_APPROVAL` |
 | K3 | Kafka 清理（删除） | 仅上述 8 个精确专用 Topic | 精确删除 8 个 Topic 及其内全部本任务消息；不动其他 Topic/正式 Topic | 本文件 §6.5 | 必须单独明确批准 K3；且须 O2-A 已完成（AdminClient 辅助程序已编译）；K1/K2 批准不得推定 K3 获批 | `PENDING_APPROVAL` |
@@ -210,13 +210,14 @@
 ### 5.1 O1 · 环境创建（完整 SQL/PLSQL 见 `SETUP.sql`）
 
 - 目标数据库与对象：`192.168.174.65:1521/prod.enmotech.com`；新建用户/Schema `LSA03TR01`；默认表空间 `USERS`、临时 `TEMP`、配额 `64M ON USERS`；仅 `CREATE SESSION`、`CREATE TABLE`；在 `LSA03TR01` 自身 Schema 创建 6 张同构表、7 个索引（6 主键唯一索引 + `IDX_CDS_DIM_DA_TYPE_DATE` 非唯一索引）、68 个启用且校验的 P/C 约束（6 主键 + 22 命名检查 + 40 非空自动检查）。
-- 账号/用途/范围：执行用户/授权/清理等 DDL 的账号须具备相应管理权限（或由 DBA/负责人明确授权的管理员执行）；`LSA03TR01` 仅执行自身建表 DDL；不触碰 `CDC` 业务 Schema、正式位点或任何既有对象；不接管历史账号。当前开发库查询账号 `CDC` 经 2026-12-17 补充只读核查确认：直接系统权限仅 `UNLIMITED TABLESPACE`，已启用角色 `CONNECT`/`DBA`/`RESOURCE`（无 `ADMIN_OPTION`）提供 `CREATE USER`、`GRANT ANY PRIVILEGE`、`DROP USER`、`SELECT ANY DICTIONARY`、`SELECT ANY TABLE` 等会话有效权限；按已启用角色静态判断可作为 O1 管理员段 A/C 的候选账号，但具备权限不等于获准执行，O1 仍为 `PENDING_APPROVAL`（详见 §5.4）。
+- 账号/用途/范围：执行用户/授权/清理等 DDL 的账号须具备相应管理权限（或由 DBA/负责人明确授权的管理员执行）；`LSA03TR01` 仅执行自身建表 DDL；不触碰 `CDC` 业务 Schema、正式位点或任何既有对象；不接管历史账号。当前开发库查询账号 `CDC` 经 2026-12-17 补充只读核查确认：直接系统权限仅 `UNLIMITED TABLESPACE`，已启用角色 `CONNECT`/`DBA`/`RESOURCE`（无 `ADMIN_OPTION`）提供 `CREATE USER`、`GRANT ANY PRIVILEGE`、`DROP USER`、`SELECT ANY DICTIONARY`、`SELECT ANY TABLE` 等会话有效权限；按已启用角色静态判断可作为 O1 管理员段 A/C 的候选账号。该核查为执行前快照；O1 其后经负责人批准并于 2026-12-17 首次执行（结果 FAILED，段 A/B 成功、段 C 因 ORA-20015 中止，见本节“实际执行结果”），本次 R2 材料修订不构成任何执行授权（详见 §5.4）。
 - 影响量：1 用户 + 6 空表 + 7 索引；预计占用 USERS < 1 MB（配额 64 MB）；无数据行。
 - 完整语句与分段执行：`SETUP.sql` 严格分三段，禁止以单一账号执行整份脚本：
   - 段 A（管理员新连接，传入 `&&expected_admin_user`、`&&lsa03tr01_password`）：数据库 `DB_NAME=PROD`、管理员 `SESSION_USER`、非 `LSA03TR01`、`SESSION_PRIVS` 含 `CREATE USER`/`GRANT ANY PRIVILEGE` 硬校验；前置不存在断言；`CREATE USER LSA03TR01 ... QUOTA 64M ON USERS`、`GRANT CREATE SESSION`/`GRANT CREATE TABLE`；输出并记录 `USER_CREATED_YYYYMMDD_HH24MISS`（供 O3 归属校验）；
   - 段 B（`LSA03TR01` 新连接）：每次 CREATE TABLE/CREATE INDEX 前强制校验 `DB_NAME=PROD`、`SESSION_USER=LSA03TR01`、`CURRENT_SCHEMA=LSA03TR01`、`CURRENT_USER=LSA03TR01`，随后执行六表完整 CREATE TABLE 与检查约束、CREATE INDEX；建后硬断言六表初始为空、精确 6 表/7 索引/68 启用校验 P/C 约束/无非预期对象；
   - 段 C（管理员新连接）：管理员身份/数据库硬校验，建后强制只读复核；`SETUP.sql` 原 STEP 4（同义词/DB 链接/触发器/对象授权等）已调整为强制硬断言，不满足即失败退出。
-  - 建后复核硬断言包括：系统权限总数恰好为 2 且仅 `CREATE SESSION`/`CREATE TABLE`、无 `ADMIN OPTION`；无角色、对象授权、列授权；仅 `USERS` 存在 64M 配额；精确六表七索引及 68 约束符合预期；六表初始为空；无非预期对象、触发器、同义词、数据库链接及跨 Schema 授权路径；并输出只读证据。所有列类型/长度/默认值/非空/约束表达式/索引与 PRECHECK §5.3 生产元数据一致。
+  - 建后复核硬断言包括：系统权限总数恰好为 2 且仅 `CREATE SESSION`/`CREATE TABLE`、无 `ADMIN OPTION`；无角色、无列授权；对象授权检查保留原 `DBA_TAB_PRIVS` 范围（`GRANTEE`/`GRANTOR`/`OWNER` 命中 `LSA03TR01`），仅允许 Oracle 19c 新用户默认自动生成的公开继承授权精确行（`PUBLIC`/`SYS`/`LSA03TR01`/`LSA03TR01`/`INHERIT PRIVILEGES`/`NO`/`USER`）出现 0 或 1 次，其余任何范围内记录（含重复精确行、字段不符或 NULL）均失败，使用同一聚合查询 `COUNT(*) - LEAST(COUNT(CASE 七列全等 THEN 1 END), 1)` 写入原 `v_cnt`，保留 ORA-20015/ORA-20055；仅 `USERS` 存在 64M 配额；精确六表七索引及 68 约束符合预期；六表初始为空；无非预期对象、触发器、同义词、数据库链接及跨 Schema 授权路径；并输出只读证据。所有列类型/长度/默认值/非空/约束表达式/索引与 PRECHECK §5.3 生产元数据一致。
+- 实际执行结果（2026-12-17，负责人转交 O1 执行报告）：批准版本 `140d87f96df8ec322971fa2ee1cb552aedf01b17`、批准时 `SETUP.sql` blob `b9269973da382df9c33de3f9cc613a7693ee1ad9`、授权窗口截至 2026-12-19 18:00；段 A（CDC 管理员）退出 0，用户 `LSA03TR01` 创建于 `2026-12-17 20:20:37`；段 B（`LSA03TR01`）退出 0，六表为空、7 索引、68 约束已创建；段 C 退出 1，`ORA-20015 unexpected object grants=1`（现场原因：Oracle 19c 新用户默认自动生成一条面向 PUBLIC 的 `INHERIT PRIVILEGES ON USER` 授权，七列精确值见上），其后断言未完整执行；O1 本次执行结果 **FAILED**，A03 历史子项保持 `BLOCKED`。段 A/B 已执行 DDL 隐式提交，用户、六表、索引、约束及仓库外凭据保留现场，未做 `GRANT`/`REVOKE`/清理/重建。只读诊断不能替代段 C；本轮 R2 仅离线修订脚本与材料，未连接 Oracle/Kafka/ZooKeeper、未执行任何 SQL、未重跑 O1 任何段；段 C 只读复核须在 R2 远程复审后另行明确授权。修订后的脚本不视为已获执行授权。
 - SQL*Plus 失败即停止：各段开头均设置 `WHENEVER OSERROR EXIT FAILURE ROLLBACK`、`WHENEVER SQLERROR EXIT FAILURE ROLLBACK`、`SET ECHO OFF`、`SET VERIFY OFF`；任何 SQL/PLSQL 错误立即失败退出且不继续执行后续语句；执行者必须核对 SQL*Plus 输出与退出码（SQL*Plus 自身客户端命令错误并非全部由 SQLERROR 捕获）。**Oracle DDL 隐式提交，SQL*Plus 的 ROLLBACK 无法回滚已执行 DDL**。
 - 风险与不可回滚：DDL 隐式提交，执行后不可 ROLLBACK；密码使用占位 `&&lsa03tr01_password`，执行时从仓库外 0600 文件注入，不回显、不写入仓库；建表/建索引失败即停止。
 - 失败处理与恢复：前置断言失败/中途失败停止并保留现场；任何残留仅经 O3 单独批准后按 `CLEANUP.sql` 精确删除，禁止通配/CASCADE/自行修复；若创建阶段仅部分成功，不得直接套用完整 `CLEANUP.sql`，须保留现场并另行申请精确清理授权；建后复核不通过不进入 O2-B/测试。
@@ -243,9 +244,9 @@
 
 - 目标数据库/对象：仅 `LSA03TR01` 用户与其自身精确 6 张表（含自动删除的 7 索引与约束）。
 - 完整语句与分段执行：`CLEANUP.sql` 严格分三段（禁止以单一账号执行整份脚本），各段开头均设置 `WHENEVER OSERROR/SQLERROR EXIT FAILURE ROLLBACK`、`SET ECHO OFF`、`SET VERIFY OFF`，错误即失败退出：
-  - 段 A（管理员新连接，传入 `&&expected_admin_user`、`&&expected_o1_user_created`）：数据库/管理员身份/非 `LSA03TR01`/`DROP USER` 权限硬校验；清理前硬断言：用户唯一且 OPEN、默认 `USERS`/临时 `TEMP`、`CREATED` 与 O1 复核记录精确一致；系统权限恰好 2 项仅 `CREATE SESSION`/`CREATE TABLE` 且无 `ADMIN_OPTION`；无角色/对象授权/列授权；仅 `USERS` 64M 配额；精确 6 表（全在 USERS）/7 索引（唯一性/状态符合）/68 启用校验 P/C 约束及精确名称/13 对象且无更早创建对象；无同义词/DB 链接/触发器；任一不符立即中止，不删除；
+  - 段 A（管理员新连接，传入 `&&expected_admin_user`、`&&expected_o1_user_created`）：数据库/管理员身份/非 `LSA03TR01`/`DROP USER` 权限硬校验；清理前硬断言：用户唯一且 OPEN、默认 `USERS`/临时 `TEMP`、`CREATED` 与 O1 复核记录精确一致；系统权限恰好 2 项仅 `CREATE SESSION`/`CREATE TABLE` 且无 `ADMIN_OPTION`；无角色/无列授权；对象授权检查保留原 `DBA_TAB_PRIVS` 范围，仅允许 Oracle 19c 默认公开继承授权精确行出现 0 或 1 次（R2 同步口径，使用同一聚合查询与 `LEAST(...,1)`，保留 ORA-20110），其余任何范围内记录均失败；仅 `USERS` 64M 配额；精确 6 表（全在 USERS）/7 索引（唯一性/状态符合）/68 启用校验 P/C 约束及精确名称/13 对象且无更早创建对象；无同义词/DB 链接/触发器；任一不符立即中止，不删除；
   - 段 B（`LSA03TR01` 新连接）：先整体校验数据库身份、`SESSION_USER/CURRENT_SCHEMA/CURRENT_USER=LSA03TR01`、用户 `CREATED` 与 O1 一致、6 张自有表；每次 `DROP TABLE LSA03TR01.<精确表名> PURGE` 前重复身份与表存在硬校验；无 CASCADE、无通配；DDL 隐式提交不可回滚；
-  - 段 C（管理员新连接）：管理员身份/权限硬校验；删除表后残留硬断言（该用户表/对象/索引/约束必须为 0，用户仍存在且创建时间一致），随后 `DROP USER LSA03TR01`（无 CASCADE）；最终硬断言用户/对象/表/索引/约束/同义词/授权/角色/配额/DB 链接/触发器全部为 0；另输出只读留证。不满足即失败退出。
+  - 段 C（管理员新连接）：管理员身份/权限硬校验；删除表后残留硬断言（该用户表/对象/索引/约束必须为 0，用户仍存在且创建时间一致），随后 `DROP USER LSA03TR01`（无 CASCADE）；最终硬断言用户/对象/表/索引/约束/同义词/授权/角色/配额/DB 链接/触发器全部为 0；另输出只读留证。不满足即失败退出。**段 C 删除用户后的 ORA-20166 授权残留检查不适用自动继承授权例外，保持严格零残留且本次 R2 未修改**。
 - 归属校验与部分成功保护：用户 `CREATED` 必须与 O1 复核记录精确一致且所有对象创建时间不早于该用户，避免误删同名但不属于本次任务创建的对象；**若 O1 创建阶段部分成功（与完整预期不符），不得直接套用本完整清理脚本，须保留现场并另行申请精确清理授权**。
 - 影响量：删除 6 表/7 索引/全部约束 + 1 用户；仅隔离合成测试数据；不触碰 CDC 业务对象与历史证据。
 - 风险与不可回滚：DROP 为 DDL 隐式提交不可回滚；对象名/数量/归属/创建时间不符立即中止，不删除；中途失败保留残留并报告，不扩大范围、不用通配/CASCADE；无 SQL 回滚，恢复只能按 O1 重新审批创建；不得在第三阶段前执行。
@@ -261,8 +262,8 @@
 - 已核实权限与脚本实际使用权限的对应关系：
   - O1 管理员段 A/C（`SETUP.sql`）：脚本在 `SESSION_PRIVS` 硬校验 `CREATE USER` 与 `GRANT ANY PRIVILEGE`；段 A 创建用户、配额并授予 `CREATE SESSION`/`CREATE TABLE`，段 C 查询 `DBA_*` 及跨 Schema 只读六表；`CDC` 会话有效权限覆盖上述系统权限与字典/跨 Schema 只读权限。段 B 的 6 表/7 索引 DDL 必须由 `LSA03TR01` 独立新连接执行（使用其自身 `CREATE SESSION`/`CREATE TABLE` 权限建表及在自身表上建索引），不得由管理员代为建表。
   - O3 管理员段 A/C（`CLEANUP.sql`）：脚本在 `SESSION_PRIVS` 硬校验 `DROP USER`，并查询 `DBA_*`/跨 Schema 执行归属与残留硬断言；`CDC` 会话有效权限覆盖。段 B 的 `DROP TABLE ... PURGE` 必须由 `LSA03TR01` 独立新连接执行自身对象删除，不使用 `DROP ANY TABLE` 代删。
-  - 结论边界：按已启用角色静态判断，`CDC` 可作为 O1、O3 管理员段 A/C 的候选账号，按静态判断无需 DBA 介入，也无需追加直接授权（角色提供的权限已覆盖脚本实际使用的权限；`CDC` 无直接字典授权，访问依据为角色提供的 `SELECT ANY DICTIONARY`/`SELECT ANY TABLE`）。管理员段 A/C 在匿名 PL/SQL 块内访问角色权限，本轮禁止执行匿名块，未经实测，需在获批执行时验证。
-- 具备权限不等于获准执行：O1、O2-A、O2-B、O3、K1、K2、K3 七个审批包/子项仍全部为 `PENDING_APPROVAL`；任何执行都必须先取得负责人的逐包明确批准并在授权有效期内进行，具备权限或材料发布均不能替代执行授权。
+  - 结论边界：按已启用角色静态判断，`CDC` 可作为 O1、O3 管理员段 A/C 的候选账号，按静态判断无需 DBA 介入，也无需追加直接授权（角色提供的权限已覆盖脚本实际使用的权限；`CDC` 无直接字典授权，访问依据为角色提供的 `SELECT ANY DICTIONARY`/`SELECT ANY TABLE`）。管理员段 A/C 在匿名 PL/SQL 块内访问角色权限；R1 材料修订时尚未实测。O1 首次执行（2026-12-17，负责人转交报告）已证明 `CDC` 以管理员段 A 创建用户成功、段 C 身份与权限硬校验通过后才在对象授权断言处因 `ORA-20015` 中止；段 C 其余建后断言未完整执行，完整建后复核与 O3 管理员段 A/C 仍须在执行时验证。
+- 具备权限不等于获准执行：首版/R1 发布时 O1、O2-A、O2-B、O3、K1、K2、K3 七个审批包/子项均为 `PENDING_APPROVAL`（历史快照）；其后 O1 经负责人单独批准并于 2026-12-17 首次执行 FAILED（段 A/B 成功、段 C `ORA-20015`，资源保留，见 §5.1），O1 段 C 只读复核须在 R2 远程复审后另行明确授权；O2-A、O2-B、O3、K1、K2、K3 仍未获批，R2 对 `SETUP.sql` 两处与 `CLEANUP.sql` 段 A 一处检查的静态修订不构成任何执行授权。任何执行都必须先取得负责人的逐包明确批准并在授权有效期内进行，具备权限或材料发布均不能替代执行授权。
 - 保留的执行限制：严格分段执行（管理员段 A/C 与 `LSA03TR01` 段 B 分连接），每段及每次 DDL 前做数据库/身份/归属硬校验，失败即停止并保留现场；DDL 隐式提交不可回滚；创建阶段部分成功时不得直接套用完整 `CLEANUP.sql`，须保留现场并另行申请精确清理授权；清理使用非 CASCADE 的 `DROP USER` 与精确表名 `DROP TABLE ... PURGE`，无通配；不得自行提权、修改角色、切换其他账号或复用历史账号。本次材料修订阶段不连接 Oracle、不执行任何 SQL。
 - 未证实事项：Kafka Topic 创建/删除权限及生产/消费权限只读检查不能证明（见 §6）；O1 建后实际对象状态、匿名 PL/SQL 块内角色访问、表空间实际配额行为须在执行时验证。
 
@@ -353,6 +354,7 @@
 - 本阶段已完成只读预检、方案设计与全部审批材料；**未执行 `SETUP.sql`/`TEST-WRITES.sql`/`CLEANUP.sql`，未创建 Schema/Topic，未写入数据库/Kafka/ZooKeeper，未启动服务/消费者，未运行构建或集成测试，未修改产品代码/既有测试/既有文档。**
 - R1 修订仅对同目录五份已有审批材料做静态修订（失败即停止、执行身份分段强制保护、最小权限/隔离与归属硬断言、O2-A/O2-B 拆分与授权依赖、K2 首轮 31 条及复跑限制），未连接 Oracle/Kafka/ZooKeeper，未执行任何 SQL/管理命令/构建/测试，未修改代码/基线/功能 README/正式提示词/历史证据；R1 修订后 Git 暂存/提交/推送等待负责人另行授权。
 - 本任务 R1（`LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001-R1`）按负责人转交的只读权限核查摘要更新 PRECHECK/APPROVAL 的权限与容量结论、三份 SQL 的过期权限注释与 `SETUP.sql` 管理员段 A 的输出设置，并更新功能 README 任务登记；未连接 Oracle/Kafka/ZooKeeper，未执行任何 SQL/管理命令/构建/测试，七包仍为 `PENDING_APPROVAL`；修订材料待负责人远程复审。
-- 仓库外受限目录保留预检证据与探针源/输出（0700/0600，无凭据）；仓库内仅本任务报告目录下 5 个文件。
-- 当前七个审批包/子项 O1、O2-A、O2-B、O3、K1、K2、K3 状态均为 `PENDING_APPROVAL`；此前 GitHub 发布仅用于远程复审，不构成任何审批包的执行授权。
+- 本任务 R2（`LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001-R2`，材料基准 `140d87f96df8ec322971fa2ee1cb552aedf01b17`，登记提交 `6a8a9de004e6f922985f93ed46b5201f64a7e055`）：仅离线修订 `SETUP.sql` 管理员段 C 的 ORA-20015/ORA-20055 与 `CLEANUP.sql` 段 A 的 ORA-20110 三处 `DBA_TAB_PRIVS` 检查及紧邻说明（保留原范围、原错误编号与失败退出，仅允许精确自动继承授权行 0 或 1 次；`CLEANUP.sql` 段 C 删除用户后 ORA-20166 原样保留严格零残留），同步 `PRECHECK.md`/`APPROVAL.md` 的 O1 现场记录与复核待批状态及功能 README 的 R2 行；未新增文件，未修改 `TEST-WRITES.sql`、提示词、业务代码、测试、正式基线或历史报告；未连接 Oracle/Kafka/ZooKeeper，未执行任何 SQL/管理命令/构建/测试，未读凭据，未重跑 O1 任何段；O2-A、O2-B、O3、K1、K2、K3 均未获批，O1 段 C 只读复核须在 R2 远程复审后另行明确授权；修订材料已提交推送待负责人远程复审；Git 发布按本任务显式 Commit/Push 授权执行。
+- 仓库外受限目录保留预检证据与探针源/输出（0700/0600，无凭据）及 O1 仓库外凭据（保留未读）；仓库内仅本任务报告目录下 5 个文件。
+- 当前状态：O1 已获批并首次执行 FAILED（段 A/B 成功、段 C `ORA-20015`，资源保留，段 C 只读复核待 R2 远程复审后另行授权）；O2-A、O2-B、O3、K1、K2、K3 仍为 `PENDING_APPROVAL`；此前及本次 GitHub 发布仅用于远程复审，不构成任何审批包的执行授权。
 - 请负责人分别审阅并逐项批复；在收到对应包/子项明确授权前，不执行第二阶段任何操作，保持停止状态。

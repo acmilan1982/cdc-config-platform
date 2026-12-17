@@ -748,8 +748,20 @@ BEGIN
     RAISE_APPLICATION_ERROR(-20014, 'CHECK_O1_FAIL: unexpected role grants=' || v_cnt);
   END IF;
 
-  -- 无对象/列授权（双向）
-  SELECT COUNT(*) INTO v_cnt
+  -- 无对象/列授权（双向）。例外：Oracle 19c 新用户默认自动生成一条面向 PUBLIC 的
+  -- INHERIT PRIVILEGES ON USER 授权（七列精确匹配见 CASE），保留不撤销；仅允许该精确行
+  -- 出现 0 或 1 次，范围总数减去精确匹配数与 1 的较小值后仍须为 0。
+  SELECT COUNT(*)
+         - LEAST(COUNT(CASE
+                         WHEN GRANTEE = 'PUBLIC'
+                          AND OWNER = 'SYS'
+                          AND TABLE_NAME = 'LSA03TR01'
+                          AND GRANTOR = 'LSA03TR01'
+                          AND PRIVILEGE = 'INHERIT PRIVILEGES'
+                          AND GRANTABLE = 'NO'
+                          AND TYPE = 'USER'
+                         THEN 1 END), 1)
+    INTO v_cnt
     FROM DBA_TAB_PRIVS
    WHERE GRANTEE = 'LSA03TR01' OR GRANTOR = 'LSA03TR01' OR OWNER = 'LSA03TR01';
   IF v_cnt <> 0 THEN
@@ -815,7 +827,20 @@ BEGIN
     RAISE_APPLICATION_ERROR(-20054, 'CHECK_O1_FAIL: unexpected triggers=' || v_cnt);
   END IF;
 
-  SELECT COUNT(*) INTO v_cnt
+  -- 跨 Schema 授权路径。例外同上：Oracle 19c 新用户默认自动生成的 PUBLIC/SYS/
+  -- LSA03TR01/LSA03TR01/INHERIT PRIVILEGES/NO/USER 精确行允许出现 0 或 1 次，
+  -- 其余任何范围内记录或重复精确行均失败。
+  SELECT COUNT(*)
+         - LEAST(COUNT(CASE
+                         WHEN GRANTEE = 'PUBLIC'
+                          AND OWNER = 'SYS'
+                          AND TABLE_NAME = 'LSA03TR01'
+                          AND GRANTOR = 'LSA03TR01'
+                          AND PRIVILEGE = 'INHERIT PRIVILEGES'
+                          AND GRANTABLE = 'NO'
+                          AND TYPE = 'USER'
+                         THEN 1 END), 1)
+    INTO v_cnt
     FROM DBA_TAB_PRIVS
    WHERE GRANTEE = 'LSA03TR01' OR GRANTOR = 'LSA03TR01' OR OWNER = 'LSA03TR01';
   IF v_cnt <> 0 THEN
