@@ -1,0 +1,48 @@
+# LARGE-SCREEN-KAFKA-SASL-003-R1 Phase 1 integrity and host evidence
+# Sources: external snapshot dir handoff_verify.txt, host_state_snapshot.txt, repo_report_sha.txt, report_sha_diff.txt.
+# Sanitized; no credentials or JAAS.
+
+[git]
+branch=develop
+task_start_head=4c4c28f58254f7872cd86c195a0a217def6b19b5
+authorized_ff_target=4a35dffced56d89d78d05b50b7c9fb86719404ae
+current_head=4a35dffced56d89d78d05b50b7c9fb86719404ae
+remote_ahead_behind=0/0
+staged=NONE
+preexisting_worktree_changes=M .claude/settings.local.json; untracked docs/features/large-screen/reports/LARGE-SCREEN-KAFKA-SASL-003/ (45 files, untouched)
+git_write_operations=NONE
+
+[handoff_verification]
+handoff_dir=/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-HANDOFF-20261216-142034
+sha256sums_result=98/98 OK
+repo_sasl003_report_files=45
+backup_sasl003_report_files=45
+file_lists_identical=true
+sha_diff_lines=0
+report_tree_sha256=c70536e9e7eba985e84e9b47900237a8817ab907a913dce89e06170b3b9d1f3d
+handoff_files_modified=NONE
+original_evidence_dir=/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216
+original_evidence_modified=NONE
+
+[external_snapshot]
+dir=/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-R1-20261217-131019
+dir_mode=0700
+file_mode=0600
+manifest_entries=32
+manifest_verify=OK
+sensitive_rescan_result=NO_MATCHES
+note=An initial probe stdout redirect was deleted after config-debug output was observed; directory rescanned clean. Subsequent probes discarded stdout and retained only sanitized stderr binding lines.
+
+[host]
+snapshot_time=2026-12-17 13:12:06 +0800
+uptime=13 min
+load_average=0.41, 0.72, 0.80
+memory_available_mb=5763 (total 7648, swap 2047 free)
+disk_root=37G total, 22G used, 16G avail, 60%
+processes_java_node_npm_vite_sync_server_kafka_zookeeper=ZERO
+ports_8080_8081_5173_5174_5201=NONE_LISTENING
+listening_services=sshd,cupsd,mihomo,openclaw-gateway (system only)
+external_config_meta=dir 0700 root:root, file 0600 root:root 169 bytes /agent/cdc-config-platform-config/application.yml (not copied, not printed)
+concurrent_consumer_local=NONE_OBSERVED
+concurrent_writer_db_session=NONE_OBSERVED (4 idle plsqldev sessions + own sqlplus)
+non_local_deployment=UNCONFIRMED_LISTED_AS_APPROVAL_PREREQUISITE

@@ -1,0 +1,144 @@
+{
+  "source_log": "external restricted logs/backend-8080.log (sanitized excerpt only)",
+  "log_lines_scanned": 735999,
+  "levels": {
+    "INFO": 48,
+    "DEBUG": 622637,
+    "WARN": 10
+  },
+  "startup_lines": [
+    "2026-12-17 13:24:23.698  INFO 5400 --- [           main] c.b.c.l.s.k.c.KafkaStatsConsumerStartup  : 大屏 Kafka 消费线程已启动：task=LARGE_SCREEN_KAFKA_STATS topic=cdc.sync.server.logs.v1 partition=0 batchSize=1000",
+    "2026-12-17 13:24:24.345  INFO 5400 --- [een-kafka-stats] c.b.c.l.s.k.c.KafkaStatsConsumerEngine   : Kafka 认证及分区边界读取成功：task=LARGE_SCREEN_KAFKA_STATS topic=cdc.sync.server.logs.v1 partition=0 beginning=3267597 end=119369278",
+    "2026-12-17 13:24:24.366  INFO 5400 --- [een-kafka-stats] c.b.c.l.s.k.c.KafkaStatsConsumerEngine   : Kafka 消费位点就绪：task=LARGE_SCREEN_KAFKA_STATS topic=cdc.sync.server.logs.v1 partition=0 state=READY offset=91334104"
+  ],
+  "cas": {
+    "cas_params_count": 28278,
+    "cas_updates_count": {
+      "1": 28278
+    },
+    "first": {
+      "ts": "2026-12-17 13:24:24.579",
+      "old": 91334104,
+      "new": 91335104
+    },
+    "last": {
+      "ts": "2026-12-17 13:33:21.765",
+      "old": 119368504,
+      "new": 119369278
+    },
+    "continuity_ok": true,
+    "discontinuities": [],
+    "total_advance": 28035174,
+    "increment_1000_batches": 27801,
+    "partial_increment_batches": 477,
+    "min_increment": 1,
+    "max_increment": 1000,
+    "sum_increments": 28035174,
+    "full_batch_estimate_ceil": 28036,
+    "note": "28,036 is the full-batch estimate (ceil(delta/1000)), not max batch count; actual committed batches = 28,278 (27,801 full-1000 + 477 partial)."
+  },
+  "batches": {
+    "batches_total": 28278,
+    "first_ts": "2026-12-17 13:24:24.672",
+    "last_ts": "2026-12-17 13:33:21.771",
+    "merged_column_sums": {
+      "cumulative": 28278,
+      "daily": 28278,
+      "hourly": 28291,
+      "dimCum": 56556,
+      "dimDaily": 56556
+    },
+    "merged_min_nonzero": {
+      "cumulative": true,
+      "daily": true,
+      "hourly": true,
+      "dimCum": true,
+      "dimDaily": true
+    },
+    "distribution_daily": {
+      "1": 28278
+    },
+    "distribution_hourly": {
+      "1": 28265,
+      "2": 13
+    },
+    "distribution_dimCum": {
+      "2": 28278
+    },
+    "distribution_dimDaily": {
+      "2": 28278
+    },
+    "merge_prepare_calls_by_table": {
+      "CDC_STATS_CUMULATIVE_OVERVIEW": 28278,
+      "CDC_STATS_DAILY_OVERVIEW": 28278,
+      "CDC_STATS_HOURLY_OVERVIEW": 28291,
+      "CDC_STATS_DIM_CUMULATIVE": 56556,
+      "CDC_STATS_DIM_DAILY": 56556
+    },
+    "merge_updates_distribution": {
+      "1": 197959
+    }
+  },
+  "skip_bad_message_count": 0,
+  "seek_offsets_distinct_count": 28279,
+  "seek_offsets_top": [
+    {
+      "offset": 91334104,
+      "count": 2
+    },
+    {
+      "offset": 91335104,
+      "count": 1
+    },
+    {
+      "offset": 91336104,
+      "count": 1
+    },
+    {
+      "offset": 91337104,
+      "count": 1
+    },
+    {
+      "offset": 91338104,
+      "count": 1
+    },
+    {
+      "offset": 119365504,
+      "count": 1
+    },
+    {
+      "offset": 119366504,
+      "count": 1
+    },
+    {
+      "offset": 119367504,
+      "count": 1
+    },
+    {
+      "offset": 119368504,
+      "count": 1
+    },
+    {
+      "offset": 119369278,
+      "count": 81
+    }
+  ],
+  "error_line_count": 0,
+  "exception_line_count_sampled": 0,
+  "warn_count": 10,
+  "warn_lines_sample": [
+    "2026-12-17 13:24:19.658  WARN 5400 --- [           main] c.b.m.core.metadata.TableInfoHelper      : Can not find table primary key in Class: \"com.bsoft.cdcconfig.largescreen.stats.entity.CumulativeOverviewEntity\".",
+    "2026-12-17 13:24:19.660  WARN 5400 --- [           main] c.b.m.core.injector.DefaultSqlInjector   : class com.bsoft.cdcconfig.largescreen.stats.entity.CumulativeOverviewEntity ,Not found @TableId annotation, Cannot use Mybatis-Plus 'xxById' Method.",
+    "2026-12-17 13:24:19.700  WARN 5400 --- [           main] c.b.m.core.metadata.TableInfoHelper      : Can not find table primary key in Class: \"com.bsoft.cdcconfig.largescreen.stats.entity.DailyOverviewEntity\".",
+    "2026-12-17 13:24:19.701  WARN 5400 --- [           main] c.b.m.core.injector.DefaultSqlInjector   : class com.bsoft.cdcconfig.largescreen.stats.entity.DailyOverviewEntity ,Not found @TableId annotation, Cannot use Mybatis-Plus 'xxById' Method.",
+    "2026-12-17 13:24:19.767  WARN 5400 --- [           main] c.b.m.core.metadata.TableInfoHelper      : Can not find table primary key in Class: \"com.bsoft.cdcconfig.largescreen.stats.entity.DimCumulativeEntity\".",
+    "2026-12-17 13:24:19.768  WARN 5400 --- [           main] c.b.m.core.injector.DefaultSqlInjector   : class com.bsoft.cdcconfig.largescreen.stats.entity.DimCumulativeEntity ,Not found @TableId annotation, Cannot use Mybatis-Plus 'xxById' Method.",
+    "2026-12-17 13:24:19.793  WARN 5400 --- [           main] c.b.m.core.metadata.TableInfoHelper      : Can not find table primary key in Class: \"com.bsoft.cdcconfig.largescreen.stats.entity.DimDailyEntity\".",
+    "2026-12-17 13:24:19.795  WARN 5400 --- [           main] c.b.m.core.injector.DefaultSqlInjector   : class com.bsoft.cdcconfig.largescreen.stats.entity.DimDailyEntity ,Not found @TableId annotation, Cannot use Mybatis-Plus 'xxById' Method.",
+    "2026-12-17 13:24:20.337  WARN 5400 --- [           main] c.b.m.core.metadata.TableInfoHelper      : Can not find table primary key in Class: \"com.bsoft.cdcconfig.datasource.entity.DataSourceExtend\".",
+    "2026-12-17 13:24:20.337  WARN 5400 --- [           main] c.b.m.core.injector.DefaultSqlInjector   : class com.bsoft.cdcconfig.datasource.entity.DataSourceExtend ,Not found @TableId annotation, Cannot use Mybatis-Plus 'xxById' Method."
+  ],
+  "consumer_start_ts_used": "2026-12-17 13:24:24.345",
+  "elapsed_seconds": 537.426,
+  "average_rate_msg_per_s": 52165.64513067845
+}

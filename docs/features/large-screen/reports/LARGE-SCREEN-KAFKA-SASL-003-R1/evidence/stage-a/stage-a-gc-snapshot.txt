@@ -1,0 +1,18 @@
+captured_at_host=2026-12-17 13:38:12 +0800
+backend_pid=5400
+--- jstat -gc header+data ---
+ S0C    S1C    S0U    S1U      EC       EU        OC         OU       MC     MU    CCSC   CCSU   YGC     YGCT    FGC    FGCT     GCT   
+5120.0 5120.0  0.0   1344.1 585728.0 537217.9  132608.0   30613.8   74112.0 70423.0 9344.0 8609.3   1047    3.715   4      0.307    4.022
+--- jstat -gcutil ---
+  S0     S1     E      O      M     CCS    YGC     YGCT    FGC    FGCT     GCT   
+  0.00  26.25  91.72  23.09  95.02  92.14   1047    3.715     4    0.307    4.022
+--- jstack thread state ---
+"large-screen-kafka-stats" #39 daemon prio=5 os_prio=0 tid=0x00007f8589803800 nid=0x165e waiting on condition [0x00007f8564afe000]
+   java.lang.Thread.State: TIMED_WAITING (sleeping)
+	at java.lang.Thread.sleep(Native Method)
+	at com.bsoft.cdcconfig.largescreen.stats.kafka.consumer.KafkaStatsConsumerEngine$$Lambda$809/651100072.sleep(Unknown Source)
+	at com.bsoft.cdcconfig.largescreen.stats.kafka.consumer.KafkaStatsConsumerEngine.pause(KafkaStatsConsumerEngine.java:354)
+	at com.bsoft.cdcconfig.largescreen.stats.kafka.consumer.KafkaStatsConsumerEngine.processOnce(KafkaStatsConsumerEngine.java:197)
+	- locked <0x0000000089e63ec0> (a com.bsoft.cdcconfig.largescreen.stats.kafka.consumer.KafkaStatsConsumerEngine)
+	at com.bsoft.cdcconfig.largescreen.stats.kafka.consumer.KafkaStatsConsumerStartup.runLoop(KafkaStatsConsumerStartup.java:166)
+	at com.bsoft.cdcconfig.largescreen.stats.kafka.consumer.KafkaStatsConsumerStartup.lambda$startIfConfigured$0(KafkaStatsConsumerStartup.java:153)

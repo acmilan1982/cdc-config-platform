@@ -1,0 +1,315 @@
+{
+  "captured_from": "http://192.168.174.70:8080/api/large-screen/dashboard (+ via 5173 proxy identical except outer timestamp)",
+  "code": 200,
+  "message": "success",
+  "dataUpdateTime": "2026-12-17 13:34:20",
+  "dataStatus": "PARTIAL",
+  "coreMetrics": {
+    "todaySync": 28035174,
+    "cumulativeSync": 119369278,
+    "todaySuccess": 28035174,
+    "todayError": 0,
+    "todaySuccessRate": 100.0
+  },
+  "coverageStats": {
+    "institutionCount": 241,
+    "clientCount": 1,
+    "sourceDbCount": 1,
+    "targetDbCount": 16,
+    "subscribeTableCount": 9
+  },
+  "cumulativeRatio": {
+    "successCount": 119298878,
+    "errorCount": 70400
+  },
+  "todayRatio": {
+    "successCount": 28035174,
+    "errorCount": 0
+  },
+  "todayErrorInstitutionCount": 0,
+  "sevenDayTrend": [
+    {
+      "date": "2026-12-11",
+      "weekday": "周五",
+      "count": 0
+    },
+    {
+      "date": "2026-12-12",
+      "weekday": "周六",
+      "count": 0
+    },
+    {
+      "date": "2026-12-13",
+      "weekday": "周日",
+      "count": 0
+    },
+    {
+      "date": "2026-12-14",
+      "weekday": "周一",
+      "count": 16525726
+    },
+    {
+      "date": "2026-12-15",
+      "weekday": "周二",
+      "count": 14816787
+    },
+    {
+      "date": "2026-12-16",
+      "weekday": "周三",
+      "count": 26192075
+    },
+    {
+      "date": "2026-12-17",
+      "weekday": "周四",
+      "count": 28035174
+    }
+  ],
+  "todayHourlyTrend_nonnull": [
+    {
+      "hour": 0,
+      "count": 0,
+      "isCurrent": false
+    },
+    {
+      "hour": 1,
+      "count": 0,
+      "isCurrent": false
+    },
+    {
+      "hour": 2,
+      "count": 0,
+      "isCurrent": false
+    },
+    {
+      "hour": 3,
+      "count": 0,
+      "isCurrent": false
+    },
+    {
+      "hour": 4,
+      "count": 0,
+      "isCurrent": false
+    },
+    {
+      "hour": 5,
+      "count": 0,
+      "isCurrent": false
+    },
+    {
+      "hour": 6,
+      "count": 0,
+      "isCurrent": false
+    },
+    {
+      "hour": 7,
+      "count": 0,
+      "isCurrent": false
+    },
+    {
+      "hour": 8,
+      "count": 0,
+      "isCurrent": false
+    },
+    {
+      "hour": 9,
+      "count": 1877138,
+      "isCurrent": false
+    },
+    {
+      "hour": 10,
+      "count": 1886855,
+      "isCurrent": false
+    },
+    {
+      "hour": 11,
+      "count": 9579117,
+      "isCurrent": false
+    },
+    {
+      "hour": 12,
+      "count": 10207455,
+      "isCurrent": false
+    },
+    {
+      "hour": 13,
+      "count": 4484609,
+      "isCurrent": true
+    }
+  ],
+  "todayHourlyTrend_future_null_hours": [
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23
+  ],
+  "todaySourceDatabases_count": 241,
+  "todaySourceDatabases_positive": [
+    {
+      "rank": 1,
+      "key": "112-source-19c",
+      "name": "孝感市第一人民医院",
+      "successCount": 28035174,
+      "errorCount": 0,
+      "totalCount": 28035174
+    }
+  ],
+  "todaySourceDatabases_sum_total": 28035174,
+  "todayTargetDatabases_count": 16,
+  "todayTargetDatabases": [
+    {
+      "rank": 1,
+      "key": "company-target-doris-v4",
+      "name": "10.19.16.105-doris库",
+      "successCount": 28035174,
+      "errorCount": 0,
+      "totalCount": 28035174
+    },
+    {
+      "rank": 2,
+      "key": "1111",
+      "name": "doirs库",
+      "successCount": 0,
+      "errorCount": 0,
+      "totalCount": 0
+    },
+    {
+      "rank": 3,
+      "key": "112-target-19c",
+      "name": "目标库-oracle",
+      "successCount": 0,
+      "errorCount": 0,
+      "totalCount": 0
+    },
+    {
+      "rank": 4,
+      "key": "5905f1ce83024410836b40ca0ebfc477",
+      "name": "杭州市第一人民医院",
+      "successCount": 0,
+      "errorCount": 0,
+      "totalCount": 0
+    },
+    {
+      "rank": 5,
+      "key": "66",
+      "name": "22",
+      "successCount": 0,
+      "errorCount": 0,
+      "totalCount": 0
+    },
+    {
+      "rank": 6,
+      "key": "CCFG005-DS-CAT",
+      "name": "CCFG005 Target Category Org",
+      "successCount": 0,
+      "errorCount": 0,
+      "totalCount": 0
+    },
+    {
+      "rank": 7,
+      "key": "S2AC-X02",
+      "name": "X02 Category Target Org",
+      "successCount": 0,
+      "errorCount": 0,
+      "totalCount": 0
+    },
+    {
+      "rank": 8,
+      "key": "a31a1a6e542747ea8bcbfb12bd43b6b9",
+      "name": "台州医院东院区",
+      "successCount": 0,
+      "errorCount": 0,
+      "totalCount": 0
+    },
+    {
+      "rank": 9,
+      "key": "company-target-mysql-5",
+      "name": "mysql库",
+      "successCount": 0,
+      "errorCount": 0,
+      "totalCount": 0
+    },
+    {
+      "rank": 10,
+      "key": "my-target-doris-v4",
+      "name": "doirs库",
+      "successCount": 0,
+      "errorCount": 0,
+      "totalCount": 0
+    },
+    {
+      "rank": 11,
+      "key": "s-dssr1-0906-4",
+      "name": "SNAPSHOT-TEST-目标侧某中心源库-DONOTUSE",
+      "successCount": 0,
+      "errorCount": 0,
+      "totalCount": 0
+    },
+    {
+      "rank": 12,
+      "key": "target-doris-v3",
+      "name": "doirs库",
+      "successCount": 0,
+      "errorCount": 0,
+      "totalCount": 0
+    },
+    {
+      "rank": 13,
+      "key": "target-doris-v4",
+      "name": "doirs库",
+      "successCount": 0,
+      "errorCount": 0,
+      "totalCount": 0
+    },
+    {
+      "rank": 14,
+      "key": "target-mysql-5",
+      "name": "mysql库",
+      "successCount": 0,
+      "errorCount": 0,
+      "totalCount": 0
+    },
+    {
+      "rank": 15,
+      "key": "target-oracle",
+      "name": "oracle库",
+      "successCount": 0,
+      "errorCount": 0,
+      "totalCount": 0
+    },
+    {
+      "rank": 16,
+      "key": "target-oracle-WJW",
+      "name": "杭州市第一人民医院",
+      "successCount": 0,
+      "errorCount": 0,
+      "totalCount": 0
+    }
+  ],
+  "todayTargetDatabases_sum_total": 28035174,
+  "orgDetails": [
+    {
+      "rank": 1,
+      "orgName": "孝感市第一人民医院",
+      "todaySync": 28035174,
+      "todaySuccess": 28035174,
+      "todayError": 0,
+      "todaySuccessRate": 100.0,
+      "cumulativeSync": 119369278,
+      "lastDataTime": "2026-12-17 13:34:20"
+    }
+  ],
+  "dataFlows": [
+    {
+      "sourceDb": "oracle-业务库33",
+      "sourceOrg": "孝感市第一人民医院",
+      "targetDb": "mysql-192.168.1.11",
+      "tableCount": 9
+    }
+  ]
+}

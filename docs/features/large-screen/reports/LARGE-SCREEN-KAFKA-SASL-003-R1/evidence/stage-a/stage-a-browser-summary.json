@@ -1,0 +1,623 @@
+{
+  "captures": [
+    {
+      "label": "stage-a-1k-1920x947",
+      "verifiedAt": "2026-12-17T05:35:59.588Z",
+      "viewport": [
+        1920,
+        947
+      ],
+      "documentHidden": false,
+      "date": "2026-12-17",
+      "weekday": "周四",
+      "liveClock": "13:35:54",
+      "updateTime": "最近更新 2026-12-17 13:34:20",
+      "hero": [
+        {
+          "label": "今日同步量",
+          "num": "2,803.52万条",
+          "title": "28,035,174 条"
+        },
+        {
+          "label": "累计同步量",
+          "num": "11,936.93万条",
+          "title": "119,369,278 条"
+        }
+      ],
+      "miniKpis": [
+        "成功量28,035,174",
+        "错误量0",
+        "出错机构数0"
+      ],
+      "errorInstitution": "0",
+      "donut": {
+        "emptyText": null,
+        "hasPct": true,
+        "pctText": "100.00%",
+        "subText": "成功率",
+        "chartCanvasCount": 1
+      },
+      "coverage": [
+        "接入机构数241订阅表数9",
+        "探针数量1",
+        "目标库数量16"
+      ],
+      "source": {
+        "rowCount": 241,
+        "uniqueIds": 241,
+        "scrolling": "true",
+        "paused": "false",
+        "withErrorDot": 0,
+        "nonZero": [
+          {
+            "id": "112-source-19c",
+            "name": "孝感市第一人民医院",
+            "count": "2,803.52",
+            "title": null,
+            "errorDot": false
+          }
+        ],
+        "viewportRect": {
+          "x": 41,
+          "y": 529,
+          "w": 422,
+          "h": 385
+        }
+      },
+      "target": {
+        "countText": "16",
+        "rowCount": 5,
+        "rows": [
+          {
+            "id": "company-target-doris-v4",
+            "cells": [
+              "10.19.16.105-doris库",
+              "2,803.52",
+              "0.00",
+              "2,803.52"
+            ],
+            "cellTitles": [
+              "10.19.16.105-doris库",
+              "28,035,174 条",
+              "0 条",
+              "28,035,174 条"
+            ],
+            "name": "10.19.16.105-doris库"
+          },
+          {
+            "id": "1111",
+            "cells": [
+              "doirs库",
+              "0.00",
+              "0.00",
+              "0.00"
+            ],
+            "cellTitles": [
+              "doirs库",
+              "0 条",
+              "0 条",
+              "0 条"
+            ],
+            "name": "doirs库"
+          },
+          {
+            "id": "112-target-19c",
+            "cells": [
+              "目标库-oracle",
+              "0.00",
+              "0.00",
+              "0.00"
+            ],
+            "cellTitles": [
+              "目标库-oracle",
+              "0 条",
+              "0 条",
+              "0 条"
+            ],
+            "name": "目标库-oracle"
+          },
+          {
+            "id": "5905f1ce83024410836b40ca0ebfc477",
+            "cells": [
+              "杭州市第一人民医院",
+              "0.00",
+              "0.00",
+              "0.00"
+            ],
+            "cellTitles": [
+              "杭州市第一人民医院",
+              "0 条",
+              "0 条",
+              "0 条"
+            ],
+            "name": "杭州市第一人民医院"
+          },
+          {
+            "id": "66",
+            "cells": [
+              "22",
+              "0.00",
+              "0.00",
+              "0.00"
+            ],
+            "cellTitles": [
+              "22",
+              "0 条",
+              "0 条",
+              "0 条"
+            ],
+            "name": "22"
+          }
+        ],
+        "viewportRect": {
+          "x": 517,
+          "y": 650.3,
+          "w": 806,
+          "h": 244.4
+        }
+      },
+      "sourceTip": {
+        "text": "孝感市第一人民医院\n同步量：28,035,174 条\n成功量：28,035,174 条\n错误量：0 条",
+        "pausedAfterHover": "true",
+        "pausedAfterLeave": "false"
+      },
+      "trendHover": {
+        "box": {
+          "x": 1377,
+          "y": 157,
+          "width": 502,
+          "height": 288
+        },
+        "hover": {
+          "x": 1829.4,
+          "y": 315.4
+        },
+        "tooltipTexts": [
+          "2026-12-17 周四同步量：28,035,174 条"
+        ]
+      },
+      "hourlyHover": {
+        "box": {
+          "x": 1377,
+          "y": 529,
+          "width": 502,
+          "height": 385
+        },
+        "hover": {
+          "x": 1667.6,
+          "y": 740.7
+        },
+        "tooltipTexts": [
+          "13时：4,484,609 条"
+        ]
+      },
+      "apiCount": 1,
+      "apiStatuses": [
+        200
+      ],
+      "apiCoreMetrics": [
+        {
+          "todaySync": 28035174,
+          "cumulativeSync": 119369278,
+          "todaySuccess": 28035174,
+          "todayError": 0,
+          "todaySuccessRate": 100
+        }
+      ],
+      "apiDataUpdateTime": [
+        "2026-12-17 13:34:20"
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    },
+    {
+      "label": "stage-a-2k-2560x1307",
+      "verifiedAt": "2026-12-17T05:36:07.129Z",
+      "viewport": [
+        2560,
+        1307
+      ],
+      "documentHidden": false,
+      "date": "2026-12-17",
+      "weekday": "周四",
+      "liveClock": "13:36:02",
+      "updateTime": "最近更新 2026-12-17 13:34:20",
+      "hero": [
+        {
+          "label": "今日同步量",
+          "num": "2,803.52万条",
+          "title": "28,035,174 条"
+        },
+        {
+          "label": "累计同步量",
+          "num": "11,936.93万条",
+          "title": "119,369,278 条"
+        }
+      ],
+      "miniKpis": [
+        "成功量28,035,174",
+        "错误量0",
+        "出错机构数0"
+      ],
+      "errorInstitution": "0",
+      "donut": {
+        "emptyText": null,
+        "hasPct": true,
+        "pctText": "100.00%",
+        "subText": "成功率",
+        "chartCanvasCount": 1
+      },
+      "coverage": [
+        "接入机构数241订阅表数9",
+        "探针数量1",
+        "目标库数量16"
+      ],
+      "source": {
+        "rowCount": 241,
+        "uniqueIds": 241,
+        "scrolling": "true",
+        "paused": "false",
+        "withErrorDot": 0,
+        "nonZero": [
+          {
+            "id": "112-source-19c",
+            "name": "孝感市第一人民医院",
+            "count": "2,803.52",
+            "title": null,
+            "errorDot": false
+          }
+        ],
+        "viewportRect": {
+          "x": 41,
+          "y": 687.4,
+          "w": 582,
+          "h": 586.6
+        }
+      },
+      "target": {
+        "countText": "16",
+        "rowCount": 9,
+        "rows": [
+          {
+            "id": "company-target-doris-v4",
+            "cells": [
+              "10.19.16.105-doris库",
+              "2,803.52",
+              "0.00",
+              "2,803.52"
+            ],
+            "cellTitles": [
+              "10.19.16.105-doris库",
+              "28,035,174 条",
+              "0 条",
+              "28,035,174 条"
+            ],
+            "name": "10.19.16.105-doris库"
+          },
+          {
+            "id": "1111",
+            "cells": [
+              "doirs库",
+              "0.00",
+              "0.00",
+              "0.00"
+            ],
+            "cellTitles": [
+              "doirs库",
+              "0 条",
+              "0 条",
+              "0 条"
+            ],
+            "name": "doirs库"
+          },
+          {
+            "id": "112-target-19c",
+            "cells": [
+              "目标库-oracle",
+              "0.00",
+              "0.00",
+              "0.00"
+            ],
+            "cellTitles": [
+              "目标库-oracle",
+              "0 条",
+              "0 条",
+              "0 条"
+            ],
+            "name": "目标库-oracle"
+          },
+          {
+            "id": "5905f1ce83024410836b40ca0ebfc477",
+            "cells": [
+              "杭州市第一人民医院",
+              "0.00",
+              "0.00",
+              "0.00"
+            ],
+            "cellTitles": [
+              "杭州市第一人民医院",
+              "0 条",
+              "0 条",
+              "0 条"
+            ],
+            "name": "杭州市第一人民医院"
+          },
+          {
+            "id": "66",
+            "cells": [
+              "22",
+              "0.00",
+              "0.00",
+              "0.00"
+            ],
+            "cellTitles": [
+              "22",
+              "0 条",
+              "0 条",
+              "0 条"
+            ],
+            "name": "22"
+          },
+          {
+            "id": "CCFG005-DS-CAT",
+            "cells": [
+              "CCFG005 Target Category Org",
+              "0.00",
+              "0.00",
+              "0.00"
+            ],
+            "cellTitles": [
+              "CCFG005 Target Category Org",
+              "0 条",
+              "0 条",
+              "0 条"
+            ],
+            "name": "CCFG005 Target Category Org"
+          },
+          {
+            "id": "S2AC-X02",
+            "cells": [
+              "X02 Category Target Org",
+              "0.00",
+              "0.00",
+              "0.00"
+            ],
+            "cellTitles": [
+              "X02 Category Target Org",
+              "0 条",
+              "0 条",
+              "0 条"
+            ],
+            "name": "X02 Category Target Org"
+          },
+          {
+            "id": "a31a1a6e542747ea8bcbfb12bd43b6b9",
+            "cells": [
+              "台州医院东院区",
+              "0.00",
+              "0.00",
+              "0.00"
+            ],
+            "cellTitles": [
+              "台州医院东院区",
+              "0 条",
+              "0 条",
+              "0 条"
+            ],
+            "name": "台州医院东院区"
+          },
+          {
+            "id": "company-target-mysql-5",
+            "cells": [
+              "mysql库",
+              "0.00",
+              "0.00",
+              "0.00"
+            ],
+            "cellTitles": [
+              "mysql库",
+              "0 条",
+              "0 条",
+              "0 条"
+            ],
+            "name": "mysql库"
+          }
+        ],
+        "viewportRect": {
+          "x": 676.6,
+          "y": 862.7,
+          "w": 1098.9,
+          "h": 408.4
+        }
+      },
+      "sourceTip": {
+        "text": "孝感市第一人民医院\n同步量：28,035,174 条\n成功量：28,035,174 条\n错误量：0 条",
+        "pausedAfterHover": "true",
+        "pausedAfterLeave": "false"
+      },
+      "trendHover": {
+        "box": {
+          "x": 1829.6,
+          "y": 157,
+          "width": 689.4,
+          "height": 446.4
+        },
+        "hover": {
+          "x": 2456,
+          "y": 402.5
+        },
+        "tooltipTexts": [
+          "2026-12-17 周四同步量：28,035,174 条"
+        ]
+      },
+      "hourlyHover": {
+        "box": {
+          "x": 1829.6,
+          "y": 687.4,
+          "width": 689.4,
+          "height": 586.6
+        },
+        "hover": {
+          "x": 2225.6,
+          "y": 1010
+        },
+        "tooltipTexts": [
+          "13时：4,484,609 条"
+        ]
+      },
+      "apiCount": 1,
+      "apiStatuses": [
+        200
+      ],
+      "apiCoreMetrics": [
+        {
+          "todaySync": 28035174,
+          "cumulativeSync": 119369278,
+          "todaySuccess": 28035174,
+          "todayError": 0,
+          "todaySuccessRate": 100
+        }
+      ],
+      "apiDataUpdateTime": [
+        "2026-12-17 13:34:20"
+      ],
+      "consoleErrors": [],
+      "pageErrors": []
+    }
+  ],
+  "chart_hover_all": {
+    "capturedAt": "2026-12-17T05:37:41.119Z",
+    "trend": [
+      {
+        "index": 0,
+        "x": 1450.6,
+        "y": 315.4,
+        "tooltipTexts": [
+          "2026-12-11 周五同步量：0 条"
+        ]
+      },
+      {
+        "index": 1,
+        "x": 1513.7,
+        "y": 315.4,
+        "tooltipTexts": [
+          "2026-12-12 周六同步量：0 条"
+        ]
+      },
+      {
+        "index": 2,
+        "x": 1576.9,
+        "y": 315.4,
+        "tooltipTexts": [
+          "2026-12-13 周日同步量：0 条"
+        ]
+      },
+      {
+        "index": 3,
+        "x": 1640,
+        "y": 315.4,
+        "tooltipTexts": [
+          "2026-12-14 周一同步量：16,525,726 条"
+        ]
+      },
+      {
+        "index": 4,
+        "x": 1703.1,
+        "y": 315.4,
+        "tooltipTexts": [
+          "2026-12-15 周二同步量：14,816,787 条"
+        ]
+      },
+      {
+        "index": 5,
+        "x": 1766.3,
+        "y": 315.4,
+        "tooltipTexts": [
+          "2026-12-16 周三同步量：26,192,075 条"
+        ]
+      },
+      {
+        "index": 6,
+        "x": 1829.4,
+        "y": 315.4,
+        "tooltipTexts": [
+          "2026-12-17 周四同步量：28,035,174 条"
+        ]
+      }
+    ],
+    "hourly": [
+      {
+        "hourIndex": 0,
+        "x": 1428.2,
+        "y": 740.7,
+        "tooltipTexts": []
+      },
+      {
+        "hourIndex": 8,
+        "x": 1575.5,
+        "y": 740.7,
+        "tooltipTexts": [
+          "8时：0 条"
+        ]
+      },
+      {
+        "hourIndex": 9,
+        "x": 1594,
+        "y": 740.7,
+        "tooltipTexts": [
+          "9时：1,877,138 条"
+        ]
+      },
+      {
+        "hourIndex": 10,
+        "x": 1612.4,
+        "y": 740.7,
+        "tooltipTexts": [
+          "10时：1,886,855 条"
+        ]
+      },
+      {
+        "hourIndex": 11,
+        "x": 1630.8,
+        "y": 740.7,
+        "tooltipTexts": [
+          "11时：9,579,117 条"
+        ]
+      },
+      {
+        "hourIndex": 12,
+        "x": 1649.2,
+        "y": 740.7,
+        "tooltipTexts": [
+          "12时：10,207,455 条"
+        ]
+      },
+      {
+        "hourIndex": 13,
+        "x": 1667.6,
+        "y": 740.7,
+        "tooltipTexts": [
+          "13时：4,484,609 条"
+        ]
+      },
+      {
+        "hourIndex": 14,
+        "x": 1686,
+        "y": 740.7,
+        "tooltipTexts": []
+      },
+      {
+        "hourIndex": 15,
+        "x": 1704.5,
+        "y": 740.7,
+        "tooltipTexts": []
+      },
+      {
+        "hourIndex": 23,
+        "x": 1851.8,
+        "y": 740.7,
+        "tooltipTexts": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "rowInfo": {
+    "x": 252,
+    "y": 545.953125,
+    "rowTop": 528.953125,
+    "rowBottom": 562.953125,
+    "vpTop": 528.953125,
+    "vpBottom": 914,
+    "visible": true,
+    "transform": "translateY(0px)"
+  },
+  "tip": {
+    "tipVisible": true,
+    "tipText": "孝感市第一人民医院同步量：14,816,787 条成功量：14,816,787 条错误量：0 条",
+    "paused": "true",
+    "transform": "translateY(-0.9352px)",
+    "triples": [
+      {
+        "labels": [
+          "接入机构数",
+          "订阅表数"
+        ],
+        "values": [
+          "241",
+          "9"
+        ]
+      },
+      {
+        "labels": [
+          "探针数量"
+        ],
+        "values": [
+          "1"
+        ]
+      },
+      {
+        "labels": [
+          "目标库数量"
+        ],
+        "values": [
+          "16"
+        ]
+      }
+    ],
+    "title": "14,816,787 条"
+  },
+  "after": {
+    "paused": "false",
+    "tipVisible": false,
+    "transform": "translateY(-40.5972px)"
+  },
+  "requests": [
+    {
+      "url": "http://192.168.174.70:5173/api/large-screen/dashboard",
+      "status": 200
+    }
+  ]
+}

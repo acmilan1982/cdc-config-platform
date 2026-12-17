@@ -1,0 +1,903 @@
+{
+  "url": "http://192.168.174.70:5173/large-screen",
+  "capturedAtSgt": "2026-12-15 14:14:12",
+  "runs": {
+    "1k": {
+      "title": "数据同步观测中心",
+      "pageVisible": true,
+      "updateTime": "最近更新 2026-12-15 14:06:42",
+      "hero": [
+        {
+          "text": "1,481.68万条",
+          "title": "14,816,787 条"
+        },
+        {
+          "text": "6,514.20万条",
+          "title": "65,142,029 条"
+        }
+      ],
+      "triples": [
+        {
+          "label": "接入机构数",
+          "value": "241",
+          "testid": null
+        },
+        {
+          "label": "探针数量",
+          "value": "1",
+          "testid": null
+        },
+        {
+          "label": "目标库数量",
+          "value": "16",
+          "testid": "target-db-count"
+        }
+      ],
+      "pct": "100.00%",
+      "kpis": [
+        {
+          "label": "成功量",
+          "value": "14,816,787"
+        },
+        {
+          "label": "错误量",
+          "value": "0"
+        },
+        {
+          "label": "出错机构数",
+          "value": "0"
+        }
+      ],
+      "errorInstitution": "0",
+      "sourceCount": 241,
+      "sourceScrolling": "true",
+      "sourcePaused": "false",
+      "sourceRowsHead": [
+        {
+          "id": "112-source-19c",
+          "text": "1孝感市第一人民医院1,481.68",
+          "nameTitle": "孝感市第一人民医院"
+        },
+        {
+          "id": "5905f1ce83024410836b40ca0ebfc446",
+          "text": "2杭州市第一人民医院0.00",
+          "nameTitle": "杭州市第一人民医院"
+        },
+        {
+          "id": "77711",
+          "text": "32220.00",
+          "nameTitle": "222"
+        },
+        {
+          "id": "C01",
+          "text": "4TokenC01Org0.00",
+          "nameTitle": "TokenC01Org"
+        },
+        {
+          "id": "C02",
+          "text": "5TokenC02Org0.00",
+          "nameTitle": "TokenC02Org"
+        },
+        {
+          "id": "CCFG-AC-R1-COM,ID",
+          "text": "6CCFG-AC-R1-联调临时含逗号源0.00",
+          "nameTitle": "CCFG-AC-R1-联调临时含逗号源"
+        }
+      ],
+      "sourceRowHeights": {
+        "vpClient": 385,
+        "trackScroll": 9634
+      },
+      "trackTransform": "translateY(-52.2648px)",
+      "targetVisibleRows": 5,
+      "targetRows": [
+        {
+          "id": "company-target-doris-v4",
+          "cells": [
+            {
+              "text": "mysql-192.168.1.11",
+              "title": "mysql-192.168.1.11"
+            },
+            {
+              "text": "1,481.68",
+              "title": "14,816,787 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "1,481.68",
+              "title": "14,816,787 条"
+            }
+          ]
+        },
+        {
+          "id": "1111",
+          "cells": [
+            {
+              "text": "mysql-192.168.1.11",
+              "title": "mysql-192.168.1.11"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            }
+          ]
+        },
+        {
+          "id": "112-target-19c",
+          "cells": [
+            {
+              "text": "oracle-业务库33",
+              "title": "oracle-业务库33"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            }
+          ]
+        },
+        {
+          "id": "5905f1ce83024410836b40ca0ebfc477",
+          "cells": [
+            {
+              "text": "oracle-10.19.12.33",
+              "title": "oracle-10.19.12.33"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            }
+          ]
+        },
+        {
+          "id": "66",
+          "cells": [
+            {
+              "text": "77",
+              "title": "77"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            }
+          ]
+        }
+      ],
+      "targetAllCountFromApiDom": 5,
+      "staleBanner": false,
+      "loadError": false,
+      "canvasCount": 3,
+      "scrollSample": {
+        "t1": "translateY(-52.2648px)",
+        "t2": "translateY(-97.5268px)",
+        "moved": true
+      },
+      "sourceHover": null,
+      "heroHover": {
+        "titles": [
+          "14,816,787 条",
+          "65,142,029 条"
+        ],
+        "boxes": [
+          {
+            "x": 771.8046875,
+            "y": 204
+          },
+          {
+            "x": 1068.1953125,
+            "y": 204
+          }
+        ]
+      },
+      "targetTitleSample": {
+        "id": "company-target-doris-v4",
+        "cells": [
+          {
+            "text": "mysql-192.168.1.11",
+            "title": "mysql-192.168.1.11"
+          },
+          {
+            "text": "1,481.68",
+            "title": "14,816,787 条"
+          },
+          {
+            "text": "0.00",
+            "title": "0 条"
+          },
+          {
+            "text": "1,481.68",
+            "title": "14,816,787 条"
+          }
+        ]
+      },
+      "chartTooltips": [
+        {
+          "chartIndex": 0,
+          "found": [
+            {
+              "fx": 0.105,
+              "tipText": "2026-12-09 周三同步量：9,292,859 条"
+            },
+            {
+              "fx": 0.15,
+              "tipText": "2026-12-09 周三同步量：9,292,859 条"
+            },
+            {
+              "fx": 0.195,
+              "tipText": "2026-12-09 周三同步量：9,292,859 条"
+            },
+            {
+              "fx": 0.24,
+              "tipText": "2026-12-10 周四同步量：5,772,560 条"
+            },
+            {
+              "fx": 0.285,
+              "tipText": "2026-12-10 周四同步量：5,772,560 条"
+            },
+            {
+              "fx": 0.32999999999999996,
+              "tipText": "2026-12-10 周四同步量：5,772,560 条"
+            },
+            {
+              "fx": 0.37499999999999994,
+              "tipText": "2026-12-11 周五同步量：0 条"
+            },
+            {
+              "fx": 0.41999999999999993,
+              "tipText": "2026-12-11 周五同步量：0 条"
+            },
+            {
+              "fx": 0.4649999999999999,
+              "tipText": "2026-12-11 周五同步量：0 条"
+            },
+            {
+              "fx": 0.5099999999999999,
+              "tipText": "2026-12-12 周六同步量：0 条"
+            },
+            {
+              "fx": 0.5549999999999999,
+              "tipText": "2026-12-12 周六同步量：0 条"
+            },
+            {
+              "fx": 0.6,
+              "tipText": "2026-12-13 周日同步量：0 条"
+            },
+            {
+              "fx": 0.645,
+              "tipText": "2026-12-13 周日同步量：0 条"
+            },
+            {
+              "fx": 0.6900000000000001,
+              "tipText": "2026-12-13 周日同步量：0 条"
+            },
+            {
+              "fx": 0.7350000000000001,
+              "tipText": "2026-12-14 周一同步量：16,525,726 条"
+            },
+            {
+              "fx": 0.7800000000000001,
+              "tipText": "2026-12-14 周一同步量：16,525,726 条"
+            },
+            {
+              "fx": 0.8250000000000002,
+              "tipText": "2026-12-14 周一同步量：16,525,726 条"
+            },
+            {
+              "fx": 0.8700000000000002,
+              "tipText": "2026-12-15 周二同步量：14,816,787 条"
+            },
+            {
+              "fx": 0.9150000000000003,
+              "tipText": "2026-12-15 周二同步量：14,816,787 条"
+            },
+            {
+              "fx": 0.9600000000000003,
+              "tipText": "2026-12-15 周二同步量：14,816,787 条"
+            }
+          ]
+        },
+        {
+          "chartIndex": 1,
+          "found": [
+            {
+              "fx": 0.105,
+              "tipText": "0时：0 条"
+            },
+            {
+              "fx": 0.15,
+              "tipText": "1时：0 条"
+            },
+            {
+              "fx": 0.195,
+              "tipText": "2时：0 条"
+            },
+            {
+              "fx": 0.24,
+              "tipText": "3时：0 条"
+            },
+            {
+              "fx": 0.285,
+              "tipText": "5时：0 条"
+            },
+            {
+              "fx": 0.32999999999999996,
+              "tipText": "6时：0 条"
+            },
+            {
+              "fx": 0.37499999999999994,
+              "tipText": "7时：0 条"
+            },
+            {
+              "fx": 0.41999999999999993,
+              "tipText": "8时：0 条"
+            },
+            {
+              "fx": 0.4649999999999999,
+              "tipText": "10时：992,905 条"
+            },
+            {
+              "fx": 0.5099999999999999,
+              "tipText": "11时：12,845,640 条"
+            },
+            {
+              "fx": 0.5549999999999999,
+              "tipText": "12时：0 条"
+            },
+            {
+              "fx": 0.6,
+              "tipText": "13时：978,242 条"
+            }
+          ]
+        }
+      ],
+      "autoRefresh": {
+        "initialRequestCount": 2,
+        "requests": [
+          {
+            "url": "http://192.168.174.70:5173/api/large-screen/dashboard",
+            "status": 200,
+            "method": "GET",
+            "at": "2026-12-15T06:14:13.538Z"
+          },
+          {
+            "url": "http://192.168.174.70:5173/api/large-screen/dashboard",
+            "status": 200,
+            "method": "GET",
+            "at": "2026-12-15T06:14:27.223Z"
+          },
+          {
+            "url": "http://192.168.174.70:5173/api/large-screen/dashboard",
+            "status": 200,
+            "method": "GET",
+            "at": "2026-12-15T06:15:27.088Z"
+          }
+        ],
+        "secondRequest": {
+          "url": "http://192.168.174.70:5173/api/large-screen/dashboard",
+          "status": 200,
+          "method": "GET",
+          "at": "2026-12-15T06:15:27.088Z"
+        },
+        "waitedMs": 51121,
+        "updateTimeAfter": "最近更新 2026-12-15 14:06:42",
+        "staleBannerAfter": false,
+        "loadErrorAfter": false,
+        "pageVisible": true
+      },
+      "requests": [
+        {
+          "url": "http://192.168.174.70:5173/api/large-screen/dashboard",
+          "status": 200,
+          "method": "GET",
+          "at": "2026-12-15T06:14:13.538Z"
+        },
+        {
+          "url": "http://192.168.174.70:5173/api/large-screen/dashboard",
+          "status": 200,
+          "method": "GET",
+          "at": "2026-12-15T06:14:27.223Z"
+        },
+        {
+          "url": "http://192.168.174.70:5173/api/large-screen/dashboard",
+          "status": 200,
+          "method": "GET",
+          "at": "2026-12-15T06:15:27.088Z"
+        }
+      ]
+    },
+    "2k": {
+      "title": "数据同步观测中心",
+      "pageVisible": true,
+      "updateTime": "最近更新 2026-12-15 14:06:42",
+      "hero": [
+        {
+          "text": "1,481.68万条",
+          "title": "14,816,787 条"
+        },
+        {
+          "text": "6,514.20万条",
+          "title": "65,142,029 条"
+        }
+      ],
+      "triples": [
+        {
+          "label": "接入机构数",
+          "value": "241",
+          "testid": null
+        },
+        {
+          "label": "探针数量",
+          "value": "1",
+          "testid": null
+        },
+        {
+          "label": "目标库数量",
+          "value": "16",
+          "testid": "target-db-count"
+        }
+      ],
+      "pct": "100.00%",
+      "kpis": [
+        {
+          "label": "成功量",
+          "value": "14,816,787"
+        },
+        {
+          "label": "错误量",
+          "value": "0"
+        },
+        {
+          "label": "出错机构数",
+          "value": "0"
+        }
+      ],
+      "errorInstitution": "0",
+      "sourceCount": 241,
+      "sourceScrolling": "true",
+      "sourcePaused": "false",
+      "sourceRowsHead": [
+        {
+          "id": "112-source-19c",
+          "text": "1孝感市第一人民医院1,481.68",
+          "nameTitle": "孝感市第一人民医院"
+        },
+        {
+          "id": "5905f1ce83024410836b40ca0ebfc446",
+          "text": "2杭州市第一人民医院0.00",
+          "nameTitle": "杭州市第一人民医院"
+        },
+        {
+          "id": "77711",
+          "text": "32220.00",
+          "nameTitle": "222"
+        },
+        {
+          "id": "C01",
+          "text": "4TokenC01Org0.00",
+          "nameTitle": "TokenC01Org"
+        },
+        {
+          "id": "C02",
+          "text": "5TokenC02Org0.00",
+          "nameTitle": "TokenC02Org"
+        },
+        {
+          "id": "CCFG-AC-R1-COM,ID",
+          "text": "6CCFG-AC-R1-联调临时含逗号源0.00",
+          "nameTitle": "CCFG-AC-R1-联调临时含逗号源"
+        }
+      ],
+      "sourceRowHeights": {
+        "vpClient": 587,
+        "trackScroll": 9634
+      },
+      "trackTransform": "translateY(-48.0648px)",
+      "targetVisibleRows": 9,
+      "targetRows": [
+        {
+          "id": "company-target-doris-v4",
+          "cells": [
+            {
+              "text": "mysql-192.168.1.11",
+              "title": "mysql-192.168.1.11"
+            },
+            {
+              "text": "1,481.68",
+              "title": "14,816,787 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "1,481.68",
+              "title": "14,816,787 条"
+            }
+          ]
+        },
+        {
+          "id": "1111",
+          "cells": [
+            {
+              "text": "mysql-192.168.1.11",
+              "title": "mysql-192.168.1.11"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            }
+          ]
+        },
+        {
+          "id": "112-target-19c",
+          "cells": [
+            {
+              "text": "oracle-业务库33",
+              "title": "oracle-业务库33"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            }
+          ]
+        },
+        {
+          "id": "5905f1ce83024410836b40ca0ebfc477",
+          "cells": [
+            {
+              "text": "oracle-10.19.12.33",
+              "title": "oracle-10.19.12.33"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            }
+          ]
+        },
+        {
+          "id": "66",
+          "cells": [
+            {
+              "text": "77",
+              "title": "77"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            }
+          ]
+        },
+        {
+          "id": "CCFG005-DS-CAT",
+          "cells": [
+            {
+              "text": "CCFG005 Target Category",
+              "title": "CCFG005 Target Category"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            }
+          ]
+        },
+        {
+          "id": "S2AC-X02",
+          "cells": [
+            {
+              "text": "S2AC NAME",
+              "title": "S2AC NAME"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            }
+          ]
+        },
+        {
+          "id": "a31a1a6e542747ea8bcbfb12bd43b6b9",
+          "cells": [
+            {
+              "text": "mysql-目标库11",
+              "title": "mysql-目标库11"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            }
+          ]
+        },
+        {
+          "id": "company-target-mysql-5",
+          "cells": [
+            {
+              "text": "mysql-192.168.1.11",
+              "title": "mysql-192.168.1.11"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            },
+            {
+              "text": "0.00",
+              "title": "0 条"
+            }
+          ]
+        }
+      ],
+      "targetAllCountFromApiDom": 9,
+      "staleBanner": false,
+      "loadError": false,
+      "canvasCount": 3,
+      "scrollSample": {
+        "t1": "translateY(-48.5324px)",
+        "t2": "translateY(-93.3296px)",
+        "moved": true
+      },
+      "sourceHover": null,
+      "heroHover": null,
+      "targetTitleSample": {
+        "id": "company-target-doris-v4",
+        "cells": [
+          {
+            "text": "mysql-192.168.1.11",
+            "title": "mysql-192.168.1.11"
+          },
+          {
+            "text": "1,481.68",
+            "title": "14,816,787 条"
+          },
+          {
+            "text": "0.00",
+            "title": "0 条"
+          },
+          {
+            "text": "1,481.68",
+            "title": "14,816,787 条"
+          }
+        ]
+      },
+      "chartTooltips": [
+        {
+          "chartIndex": 0,
+          "found": [
+            {
+              "fx": 0.105,
+              "tipText": "2026-12-09 周三同步量：9,292,859 条"
+            },
+            {
+              "fx": 0.15,
+              "tipText": "2026-12-09 周三同步量：9,292,859 条"
+            },
+            {
+              "fx": 0.195,
+              "tipText": "2026-12-09 周三同步量：9,292,859 条"
+            },
+            {
+              "fx": 0.24,
+              "tipText": "2026-12-10 周四同步量：5,772,560 条"
+            },
+            {
+              "fx": 0.285,
+              "tipText": "2026-12-10 周四同步量：5,772,560 条"
+            },
+            {
+              "fx": 0.32999999999999996,
+              "tipText": "2026-12-10 周四同步量：5,772,560 条"
+            },
+            {
+              "fx": 0.37499999999999994,
+              "tipText": "2026-12-11 周五同步量：0 条"
+            },
+            {
+              "fx": 0.41999999999999993,
+              "tipText": "2026-12-11 周五同步量：0 条"
+            },
+            {
+              "fx": 0.4649999999999999,
+              "tipText": "2026-12-12 周六同步量：0 条"
+            },
+            {
+              "fx": 0.5099999999999999,
+              "tipText": "2026-12-12 周六同步量：0 条"
+            },
+            {
+              "fx": 0.5549999999999999,
+              "tipText": "2026-12-12 周六同步量：0 条"
+            },
+            {
+              "fx": 0.6,
+              "tipText": "2026-12-13 周日同步量：0 条"
+            },
+            {
+              "fx": 0.645,
+              "tipText": "2026-12-13 周日同步量：0 条"
+            },
+            {
+              "fx": 0.6900000000000001,
+              "tipText": "2026-12-13 周日同步量：0 条"
+            },
+            {
+              "fx": 0.7350000000000001,
+              "tipText": "2026-12-14 周一同步量：16,525,726 条"
+            },
+            {
+              "fx": 0.7800000000000001,
+              "tipText": "2026-12-14 周一同步量：16,525,726 条"
+            },
+            {
+              "fx": 0.8250000000000002,
+              "tipText": "2026-12-14 周一同步量：16,525,726 条"
+            },
+            {
+              "fx": 0.8700000000000002,
+              "tipText": "2026-12-15 周二同步量：14,816,787 条"
+            },
+            {
+              "fx": 0.9150000000000003,
+              "tipText": "2026-12-15 周二同步量：14,816,787 条"
+            },
+            {
+              "fx": 0.9600000000000003,
+              "tipText": "2026-12-15 周二同步量：14,816,787 条"
+            }
+          ]
+        },
+        {
+          "chartIndex": 1,
+          "found": [
+            {
+              "fx": 0.105,
+              "tipText": "0时：0 条"
+            },
+            {
+              "fx": 0.15,
+              "tipText": "1时：0 条"
+            },
+            {
+              "fx": 0.195,
+              "tipText": "3时：0 条"
+            },
+            {
+              "fx": 0.24,
+              "tipText": "4时：0 条"
+            },
+            {
+              "fx": 0.285,
+              "tipText": "5时：0 条"
+            },
+            {
+              "fx": 0.32999999999999996,
+              "tipText": "6时：0 条"
+            },
+            {
+              "fx": 0.37499999999999994,
+              "tipText": "7时：0 条"
+            },
+            {
+              "fx": 0.41999999999999993,
+              "tipText": "9时：0 条"
+            },
+            {
+              "fx": 0.4649999999999999,
+              "tipText": "10时：992,905 条"
+            },
+            {
+              "fx": 0.5099999999999999,
+              "tipText": "11时：12,845,640 条"
+            },
+            {
+              "fx": 0.5549999999999999,
+              "tipText": "12时：0 条"
+            },
+            {
+              "fx": 0.6,
+              "tipText": "13时：978,242 条"
+            }
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "url": "http://192.168.174.70:5173/api/large-screen/dashboard",
+          "status": 200,
+          "method": "GET",
+          "at": "2026-12-15T06:15:28.657Z"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "source_active_241_check": [
+    "SOURCE_FG_ACTIVE=0|COUNT=14",
+    "SOURCE_FG_ACTIVE=1|COUNT=241",
+    "SOURCE_FG_ACTIVE=X|COUNT=1",
+    "TARGET_FG_ACTIVE=0|COUNT=9",
+    "TARGET_FG_ACTIVE=1|COUNT=7",
+    "SOURCE_NAME=孝感市第一人民医院|oracle-业务库33"
+  ],
+  "target_org_rows_total16": [
+    "TARGET_ROW=1111|doirs库|mysql-192.168.1.11|0",
+    "TARGET_ROW=112-target-19c|目标库-oracle|oracle-业务库33|1",
+    "TARGET_ROW=5905f1ce83024410836b40ca0ebfc477|杭州市第一人民医院|oracle-10.19.12.33|0",
+    "TARGET_ROW=66|22|77|1",
+    "TARGET_ROW=CCFG005-DS-CAT|CCFG005 Target Category Org|CCFG005 Target Category|1",
+    "TARGET_ROW=S2AC-X02|X02 Category Target Org|S2AC NAME|1",
+    "TARGET_ROW=a31a1a6e542747ea8bcbfb12bd43b6b9|台州医院东院区|mysql-目标库11|0",
+    "TARGET_ROW=company-target-doris-v4|10.19.16.105-doris库|mysql-192.168.1.11|1",
+    "TARGET_ROW=company-target-mysql-5|mysql库|mysql-192.168.1.11|1",
+    "TARGET_ROW=my-target-doris-v4|doirs库|mysql-192.168.1.11|0",
+    "TARGET_ROW=s-dssr1-0906-4|SNAPSHOT-TEST-目标侧某中心源库-DONOTUSE|dssr1-s4|0",
+    "TARGET_ROW=target-doris-v3|doirs库|mysql-192.168.1.11|0",
+    "TARGET_ROW=target-doris-v4|doirs库|mysql-192.168.1.11|1",
+    "TARGET_ROW=target-mysql-5|mysql库|oracle-目标库15|0",
+    "TARGET_ROW=target-oracle|oracle库|oracle-目标库15|0",
+    "TARGET_ROW=target-oracle-WJW|杭州市第一人民医院|oracle-10.19.12.33|0"
+  ],
+  "note": "First query used numeric FG_ACTIVE=1 which failed ORA-01722 on non-numeric source rows; re-ran grouping by FG_ACTIVE string. All 16 target names returned by API equal DATA_SOURCE_ORG."
+}

@@ -1,0 +1,428 @@
+{
+  "note": "Selected machine-readable final reconciliation evidence (sanitized: no credentials/full JAAS/raw messages/external config contents).",
+  "generatedBy": "final_reconciliation.py",
+  "baselines": {
+    "T0": {
+      "capturedHost": "2026-12-16 09:34:20 +0800",
+      "oracleDbTime": "2026-12-16 09:35:22",
+      "kafka": {
+        "TOPIC": "cdc.sync.server.logs.v1",
+        "PARTITIONS": "[0]",
+        "QUERIED_PARTITION": 0,
+        "BEGINNING_OFFSET": 3267597,
+        "END_OFFSET": 65142029,
+        "PROBE_STATUS": "SUCCESS"
+      },
+      "offset": {
+        "task": "LARGE_SCREEN_KAFKA_STATS",
+        "topic": "cdc.sync.server.logs.v1",
+        "partition": 0,
+        "nextOffset": 65142029,
+        "createTime": "2026-12-09 16:32:01",
+        "updateTime": "2026-12-15 14:06:42"
+      },
+      "cumulative": {
+        "task": "LARGE_SCREEN_KAFKA_STATS",
+        "success": 65071629,
+        "error": 70400,
+        "total": 65142029,
+        "createTime": "2026-12-09 16:32:01",
+        "updateTime": "2026-12-15 14:06:42"
+      },
+      "todayDaily": {
+        "date": "2026-12-16",
+        "success": 0,
+        "error": 0,
+        "total": 0,
+        "dailyRowsInOracle": 0,
+        "hourlyRowsInOracle": 0,
+        "hourlySumInOracle": 0
+      },
+      "dailyRowCount": 7,
+      "hourlyRowCount": 25,
+      "dimCumulativeRowCount": 3,
+      "dimDailyRowCount": 16
+    },
+    "T1": {
+      "capturedHost": "2026-12-16 13:27:07 +0800",
+      "oracleDbTime": "2026-12-16 13:28:07",
+      "kafka": {
+        "TOPIC": "cdc.sync.server.logs.v1",
+        "PARTITIONS": "[0]",
+        "BEGINNING_OFFSET": 3267597,
+        "END_OFFSET": 91334104,
+        "PROBE_STATUS": "SUCCESS"
+      },
+      "offset": {
+        "task": "LARGE_SCREEN_KAFKA_STATS",
+        "topic": "cdc.sync.server.logs.v1",
+        "partition": 0,
+        "nextOffset": 91334104,
+        "createTime": "2026-12-09 16:32:01",
+        "updateTime": "2026-12-16 13:10:05"
+      },
+      "cumulative": {
+        "task": "LARGE_SCREEN_KAFKA_STATS",
+        "success": 91263704,
+        "error": 70400,
+        "total": 91334104,
+        "createTime": "2026-12-09 16:32:01",
+        "updateTime": "2026-12-16 13:10:05"
+      },
+      "todayDaily": {
+        "task": "LARGE_SCREEN_KAFKA_STATS",
+        "date": "2026-12-16",
+        "success": 26192075,
+        "error": 0,
+        "total": 26192075,
+        "createTime": "2026-12-16 09:56:20",
+        "updateTime": "2026-12-16 13:10:05"
+      },
+      "hourlyToday": [
+        {
+          "task": "LARGE_SCREEN_KAFKA_STATS",
+          "statHour": "2026-12-16 09:00:00",
+          "total": 1700097,
+          "updateTime": "2026-12-16 10:00:58"
+        },
+        {
+          "task": "LARGE_SCREEN_KAFKA_STATS",
+          "statHour": "2026-12-16 10:00:00",
+          "total": 3943782,
+          "updateTime": "2026-12-16 11:11:44"
+        },
+        {
+          "task": "LARGE_SCREEN_KAFKA_STATS",
+          "statHour": "2026-12-16 11:00:00",
+          "total": 12027817,
+          "updateTime": "2026-12-16 12:01:00"
+        },
+        {
+          "task": "LARGE_SCREEN_KAFKA_STATS",
+          "statHour": "2026-12-16 12:00:00",
+          "total": 4908731,
+          "updateTime": "2026-12-16 12:13:46"
+        },
+        {
+          "task": "LARGE_SCREEN_KAFKA_STATS",
+          "statHour": "2026-12-16 13:00:00",
+          "total": 3611648,
+          "updateTime": "2026-12-16 13:10:05"
+        }
+      ],
+      "hourlyTodayByHour": {
+        "9": 1700097,
+        "10": 3943782,
+        "11": 12027817,
+        "12": 4908731,
+        "13": 3611648
+      },
+      "hourlySum": 26192075,
+      "dimCumulative": [
+        {
+          "task": "LARGE_SCREEN_KAFKA_STATS",
+          "dimType": "SOURCE_DATA_SOURCE",
+          "dimValue": "112-source-19c",
+          "success": 91263704,
+          "error": 70400,
+          "total": 91334104,
+          "createTime": "2026-12-09 16:32:01",
+          "updateTime": "2026-12-16 13:10:05"
+        },
+        {
+          "task": "LARGE_SCREEN_KAFKA_STATS",
+          "dimType": "TARGET_DB",
+          "dimValue": "112-target-19c",
+          "success": 292864,
+          "error": 70400,
+          "total": 363264,
+          "createTime": "2026-12-09 16:33:01",
+          "updateTime": "2026-12-09 16:33:10"
+        },
+        {
+          "task": "LARGE_SCREEN_KAFKA_STATS",
+          "dimType": "TARGET_DB",
+          "dimValue": "company-target-doris-v4",
+          "success": 90970840,
+          "error": 0,
+          "total": 90970840,
+          "createTime": "2026-12-09 16:32:01",
+          "updateTime": "2026-12-16 13:10:05"
+        }
+      ],
+      "dimDailyToday": [
+        {
+          "task": "LARGE_SCREEN_KAFKA_STATS",
+          "dimType": "SOURCE_DATA_SOURCE",
+          "dimValue": "112-source-19c",
+          "date": "2026-12-16",
+          "success": 26192075,
+          "error": 0,
+          "total": 26192075,
+          "createTime": "2026-12-16 09:56:20",
+          "updateTime": "2026-12-16 13:10:05"
+        },
+        {
+          "task": "LARGE_SCREEN_KAFKA_STATS",
+          "dimType": "TARGET_DB",
+          "dimValue": "company-target-doris-v4",
+          "date": "2026-12-16",
+          "success": 26192075,
+          "error": 0,
+          "total": 26192075,
+          "createTime": "2026-12-16 09:56:20",
+          "updateTime": "2026-12-16 13:10:05"
+        }
+      ],
+      "dimCumulativeIncrementT0ToT1": {
+        "SOURCE_DATA_SOURCE|112-source-19c": {
+          "success": 26192075,
+          "error": 0,
+          "total": 26192075
+        },
+        "TARGET_DB|112-target-19c": {
+          "success": 0,
+          "error": 0,
+          "total": 0
+        },
+        "TARGET_DB|company-target-doris-v4": {
+          "success": 26192075,
+          "error": 0,
+          "total": 26192075
+        }
+      },
+      "historicalRowCounts": {
+        "daily": 7,
+        "hourly": 25,
+        "dimDaily": 16
+      }
+    }
+  },
+  "incrementsT0ToT1": {
+    "kafkaEndDelta": 26192075,
+    "offsetDelta": 26192075,
+    "cumulativeSuccessDelta": 26192075,
+    "cumulativeErrorDelta": 0,
+    "cumulativeTotalDelta": 26192075,
+    "todaySuccess": 26192075,
+    "todayError": 0,
+    "todayTotal": 26192075,
+    "hourlyByHour": {
+      "9": 1700097,
+      "10": 3943782,
+      "11": 12027817,
+      "12": 4908731,
+      "13": 3611648
+    },
+    "sourceDimSuccessDelta": 26192075,
+    "targetDimSuccessDeltas": {
+      "TARGET_DB|112-target-19c": 0,
+      "TARGET_DB|company-target-doris-v4": 26192075
+    },
+    "targetDimTodayDaily": [
+      {
+        "task": "LARGE_SCREEN_KAFKA_STATS",
+        "dimType": "TARGET_DB",
+        "dimValue": "company-target-doris-v4",
+        "date": "2026-12-16",
+        "success": 26192075,
+        "error": 0,
+        "total": 26192075,
+        "createTime": "2026-12-16 09:56:20",
+        "updateTime": "2026-12-16 13:10:05"
+      }
+    ],
+    "sourceDimTodayDaily": [
+      {
+        "task": "LARGE_SCREEN_KAFKA_STATS",
+        "dimType": "SOURCE_DATA_SOURCE",
+        "dimValue": "112-source-19c",
+        "date": "2026-12-16",
+        "success": 26192075,
+        "error": 0,
+        "total": 26192075,
+        "createTime": "2026-12-16 09:56:20",
+        "updateTime": "2026-12-16 13:10:05"
+      }
+    ]
+  },
+  "independentBatchEvidence": {
+    "sourceLog": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/logs/backend-8080.log",
+    "batchCount": 26533,
+    "firstBatchHostTime": "2026-12-16 09:55:20.344",
+    "lastBatchHostTime": "2026-12-16 13:09:05.076",
+    "casFirstOld": 65142029,
+    "casLastNew": 91334104,
+    "batchDeltaSum": 26192075,
+    "batchSuccessSum": 26192075,
+    "batchErrorSum": 0,
+    "batchDailyTotalSum": 26192075,
+    "batchHourlyTotalSum": 26192075,
+    "batchSizeMin": 2,
+    "batchSizeMax": 1000,
+    "updatesAllOne": true,
+    "timestampConsistentPerBatch": true,
+    "crossHourBatches": [
+      {
+        "at": "2026-12-16 11:10:40.579",
+        "casOld": 70783167,
+        "casNew": 70784167,
+        "delta": 1000,
+        "hourlyTotalIncrements": [
+          {
+            "statHour": "2026-12-16 10:00:00.0",
+            "increment": 686
+          },
+          {
+            "statHour": "2026-12-16 11:00:00.0",
+            "increment": 314
+          }
+        ],
+        "hourlyRowsSum": 1000,
+        "cumulativeSuccess": 1000,
+        "dbTs": "2026-12-16 11:11:40.0"
+      },
+      {
+        "at": "2026-12-16 11:10:43.701",
+        "casOld": 70789167,
+        "casNew": 70790167,
+        "delta": 1000,
+        "hourlyTotalIncrements": [
+          {
+            "statHour": "2026-12-16 10:00:00.0",
+            "increment": 55
+          },
+          {
+            "statHour": "2026-12-16 11:00:00.0",
+            "increment": 945
+          }
+        ],
+        "hourlyRowsSum": 1000,
+        "cumulativeSuccess": 1000,
+        "dbTs": "2026-12-16 11:11:44.0"
+      }
+    ],
+    "logHourlyByHour": {
+      "9": 1700097,
+      "10": 3943782,
+      "11": 12027817,
+      "12": 4908731,
+      "13": 3611648
+    },
+    "logDailyByDate": {
+      "2026-12-16": {
+        "success": 26192075,
+        "error": 0,
+        "total": 26192075
+      }
+    },
+    "logDimCumByKey": {
+      "SOURCE_DATA_SOURCE|112-source-19c": {
+        "success": 26192075,
+        "error": 0,
+        "total": 26192075
+      },
+      "TARGET_DB|company-target-doris-v4": {
+        "success": 26192075,
+        "error": 0,
+        "total": 26192075
+      }
+    },
+    "logDimDailyToday": {
+      "SOURCE_DATA_SOURCE|112-source-19c|2026-12-16": {
+        "success": 26192075,
+        "error": 0,
+        "total": 26192075
+      },
+      "TARGET_DB|company-target-doris-v4|2026-12-16": {
+        "success": 26192075,
+        "error": 0,
+        "total": 26192075
+      }
+    },
+    "checks": {
+      "batches_26533": true,
+      "delta_sum": 26192075,
+      "success_sum": 26192075,
+      "error_sum": 0,
+      "daily_total_sum": 26192075,
+      "hourly_total_sum": 26192075,
+      "dimcum_total_sum": 52384150,
+      "dimdaily_total_sum": 52384150,
+      "no_mismatches": true,
+      "no_updates_not_one": true,
+      "no_param_failures": true,
+      "no_ts_mismatch": true,
+      "cas_chain_ok": true
+    }
+  },
+  "historicalIntegrity": {
+    "dailyT0vsT1": {
+      "beforeCount": 7,
+      "afterCount": 7,
+      "added": [],
+      "removed": [],
+      "changed": [],
+      "identical": true
+    },
+    "hourlyT0vsT1": {
+      "beforeCount": 25,
+      "afterCount": 25,
+      "added": [],
+      "removed": [],
+      "changed": [],
+      "identical": true
+    },
+    "dimDailyT0vsT1": {
+      "beforeCount": 16,
+      "afterCount": 16,
+      "added": [],
+      "removed": [],
+      "changed": [],
+      "identical": true
+    },
+    "historicalDateBackfill": false
+  },
+  "dualNullTimeMessages": {
+    "cumulativeTotalIncrement": 26192075,
+    "dailyTotalIncrement": 26192075,
+    "hourlyTotalIncrement": 26192075,
+    "difference": 0,
+    "conclusion": "no dual-null-time message increment observed; daily/hourly increments equal cumulative increments"
+  },
+  "verificationLimitations": [
+    "Kafka/backend logs prove batch boundaries, CAS old->new offsets, SQL increments and all Updates:1, but do not directly expose database transaction commit boundaries; transaction consistency is inferred from per-batch matching parameter timestamps, all Updates:1, zero rollback/error logs and final aggregate equality.",
+    "Per-message raw Kafka payloads were not read or stored by design; message-level effectiveTime attribution is verified only through per-batch hourly split increments (including 2 cross-hour batches)."
+  ],
+  "checks": {
+    "kafka_end_t0_equals_oracle_t0": true,
+    "kafka_end_t1_equals_oracle_t1": true,
+    "final_lag_zero": true,
+    "offset_delta_equals_cumulative_success_delta": true,
+    "cumulative_total_equals_success_plus_error": true,
+    "today_total_equals_success_plus_error": true,
+    "today_total_equals_cumulative_delta": true,
+    "hourly_sum_equals_today_total": true,
+    "hourly_values_match_log": true,
+    "hourly_values_match_midrun_ref": true,
+    "log_batch_delta_equals_offset_delta": true,
+    "log_batch_success_equals_delta": true,
+    "log_batch_error_equals_delta": true,
+    "log_batch_daily_equals_today_total": true,
+    "log_batch_hourly_equals_today_total": true,
+    "log_dimcum_source_matches_oracle_increment": true,
+    "log_dimcum_target_matches_oracle_increment": true,
+    "log_dimdaily_today_matches_oracle": true,
+    "no_dual_null_time_or_skipped_messages": true,
+    "historical_daily_rows_unchanged_t0_to_t1": true,
+    "historical_hourly_rows_unchanged_t0_to_t1": true,
+    "historical_dim_daily_rows_unchanged_t0_to_t1": true,
+    "midrun_to_t1_no_change": true,
+    "api_today_matches_oracle": true,
+    "api_cumulative_matches_oracle": true,
+    "dimcumulative_totals_2x_cumulative": true,
+    "dimdaily_totals_2x_cumulative": true,
+    "target_dim_increment_only_company_target_doris_v4": true
+  },
+  "allChecksPassed": true
+}

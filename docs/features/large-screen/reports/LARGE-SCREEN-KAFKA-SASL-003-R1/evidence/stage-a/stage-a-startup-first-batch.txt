@@ -1,0 +1,30 @@
+=== startup / first batch evidence (sanitized log line excerpts) ===
+generated_at=2026-12-17 13:25:05 +0800
+S0_P0=91334104
+E0=end 119369278 (last pre-start observer sample 2026-12-17 13:23:48 +0800; prestart probes 13:23:01/04 end=119369278)
+--- startup markers ---
+BACKEND_LAUNCH_HOST=2026-12-17 13:24:12 +0800
+BACKEND_LAUNCH_EPOCH=1797485052
+FRONTEND_LAUNCH_HOST=2026-12-17 13:24:13 +0800
+FRONTEND_LAUNCH_EPOCH=1797485053
+--- pids ---
+backend=5400
+frontend=5419
+observer=5127
+metrics=5128
+browser_watcher=5795
+--- key log lines ---
+2026-12-17 13:24:23.698  INFO 5400 --- [           main] c.b.c.l.s.k.c.KafkaStatsConsumerStartup  : 大屏 Kafka 消费线程已启动：task=LARGE_SCREEN_KAFKA_STATS topic=cdc.sync.server.logs.v1 partition=0 batchSize=1000
+2026-12-17 13:24:24.345  INFO 5400 --- [een-kafka-stats] c.b.c.l.s.k.c.KafkaStatsConsumerEngine   : Kafka 认证及分区边界读取成功：task=LARGE_SCREEN_KAFKA_STATS topic=cdc.sync.server.logs.v1 partition=0 beginning=3267597 end=119369278
+2026-12-17 13:24:24.366  INFO 5400 --- [een-kafka-stats] c.b.c.l.s.k.c.KafkaStatsConsumerEngine   : Kafka 消费位点就绪：task=LARGE_SCREEN_KAFKA_STATS topic=cdc.sync.server.logs.v1 partition=0 state=READY offset=91334104
+2026-12-17 13:24:24.678  INFO 5400 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 91335104 for partition cdc.sync.server.logs.v1-0
+--- first CAS params/updates ---
+2026-12-17 13:24:24.370  INFO 5400 --- [een-kafka-stats] o.a.k.clients.consumer.KafkaConsumer     : [Consumer clientId=cdc-config-large-screen-stats, groupId=null] Seeking to offset 91334104 for partition cdc.sync.server.logs.v1-0
+2026-12-17 13:24:24.578 DEBUG 5400 --- [een-kafka-stats] c.b.c.l.s.m.K.casAdvance                 : ==>  Preparing: UPDATE CDC_STATS_KAFKA_OFFSET SET NEXT_OFFSET = ?, UPDATE_TIME = ? WHERE TASK_CODE = ? AND TOPIC_NAME = ? AND PARTITION_ID = ? AND NEXT_OFFSET = ?
+2026-12-17 13:24:24.579 DEBUG 5400 --- [een-kafka-stats] c.b.c.l.s.m.K.casAdvance                 : ==> Parameters: 91335104(Long), 2026-12-17 13:25:23.0(Timestamp), LARGE_SCREEN_KAFKA_STATS(String), cdc.sync.server.logs.v1(String), 0(Integer), 91334104(Long)
+2026-12-17 13:24:24.622 DEBUG 5400 --- [een-kafka-stats] c.b.c.l.s.m.K.casAdvance                 : <==    Updates: 1
+2026-12-17 13:24:24.624 DEBUG 5400 --- [een-kafka-stats] c.b.c.l.s.m.C.mergeIncrement             : ==>  Preparing: MERGE INTO CDC_STATS_CUMULATIVE_OVERVIEW t USING (SELECT ? AS task_code FROM DUAL) s ON (t.TASK_CODE = s.task_code) WHEN MATCHED THEN UPDATE SET SUCCESS_COUNT = SUCCESS_COUNT + ?, ERROR_COUNT = ERROR_COUNT + ?, TOTAL_COUNT = TOTAL_COUNT + ? + ?, UPDATE_TIME = ? WHEN NOT MATCHED THEN INSERT ( TASK_CODE, SUCCESS_COUNT, ERROR_COUNT, TOTAL_COUNT, CREATE_TIME, UPDATE_TIME) VALUES ( ?, ?, ?, ? + ?, ?, ?)
+--- first batch merged ---
+2026-12-17 13:24:24.672 DEBUG 5400 --- [een-kafka-stats] c.b.c.l.s.k.a.KafkaStatsResultWriter     : Kafka batch merged: cumulative=1, daily=1, hourly=1, dimCum=2, dimDaily=2
+--- first batch first merge params (cumulative) ---
+2026-12-17 13:24:24.625 DEBUG 5400 --- [een-kafka-stats] c.b.c.l.s.m.C.mergeIncrement             : ==> Parameters: LARGE_SCREEN_KAFKA_STATS(String), 1000(Long), 0(Long), 1000(Long), 0(Long), 2026-12-17 13:25:23.0(Timestamp), LARGE_SCREEN_KAFKA_STATS(String), 1000(Long), 0(Long), 1000(Long), 0(Long), 2026-12-17 13:25:23.0(Timestamp), 2026-12-17 13:25:23.0(Timestamp)

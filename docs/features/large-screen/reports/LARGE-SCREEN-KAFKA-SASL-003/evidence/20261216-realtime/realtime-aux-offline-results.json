@@ -1,0 +1,720 @@
+{
+  "note": "Auxiliary observation script issue offline replay; not product code/config change; no original evidence/log/state modified.",
+  "originalScriptPath": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/longrun/scripts/longrun-observer.py",
+  "originalScriptSha256": "7c58c48b9b5dc481baa1441adc767764f3712ecd9602a59bed7c3100d5dd45ae",
+  "originalCopySha256": "7c58c48b9b5dc481baa1441adc767764f3712ecd9602a59bed7c3100d5dd45ae",
+  "fixedCopySha256": "2530dc7634e68406a9db22c6a3ad34c67bcd49bc04862c4d5cf168bf0c6e5e61",
+  "diffPath": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/aux-script-fix/fix.diff",
+  "replayClockNote": "host_epoch_now is set to each raw snapshot hourly-evidence.json capturedAt converted to local time, so expected hour/date match capture time deterministically; summary capturedAtHost is set to that same capture time via monkeypatched host_time_str; offlineEvaluationAt records actual replay wall time.",
+  "preFix": {
+    "10": {
+      "raised": "KeyError",
+      "message": "'date'",
+      "tracebackTail": [
+        "    s = orig.evaluate_hourly(hd, 'hour', str(h-1), str(h), prev09, epoch)",
+        "  File \"/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/aux-script-fix/longrun-observer.original.py\", line 996, in evaluate_hourly",
+        "    if (r['date'] != expected_date) or (r['hour'] is not None and r['hour'] > expected_hour) or (r['hour'] is None):",
+        "KeyError: 'date'"
+      ],
+      "rawDir": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/longrun/hourly/hour-2026-12-16-10",
+      "prevSummary": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/longrun/hourly/hour-2026-12-16-09-initial/hourly-summary.json",
+      "offlineAnomaliesCollected": 0
+    },
+    "11": {
+      "raised": "KeyError",
+      "message": "'date'",
+      "tracebackTail": [
+        "    s = orig.evaluate_hourly(hd, 'hour', str(h-1), str(h), prev09, epoch)",
+        "  File \"/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/aux-script-fix/longrun-observer.original.py\", line 996, in evaluate_hourly",
+        "    if (r['date'] != expected_date) or (r['hour'] is not None and r['hour'] > expected_hour) or (r['hour'] is None):",
+        "KeyError: 'date'"
+      ],
+      "rawDir": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/longrun/hourly/hour-2026-12-16-11",
+      "prevSummary": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/longrun/hourly/hour-2026-12-16-09-initial/hourly-summary.json",
+      "offlineAnomaliesCollected": 0
+    },
+    "12": {
+      "raised": "KeyError",
+      "message": "'date'",
+      "tracebackTail": [
+        "    s = orig.evaluate_hourly(hd, 'hour', str(h-1), str(h), prev09, epoch)",
+        "  File \"/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/aux-script-fix/longrun-observer.original.py\", line 996, in evaluate_hourly",
+        "    if (r['date'] != expected_date) or (r['hour'] is not None and r['hour'] > expected_hour) or (r['hour'] is None):",
+        "KeyError: 'date'"
+      ],
+      "rawDir": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/longrun/hourly/hour-2026-12-16-12",
+      "prevSummary": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/longrun/hourly/hour-2026-12-16-09-initial/hourly-summary.json",
+      "offlineAnomaliesCollected": 0
+    },
+    "13": {
+      "raised": "KeyError",
+      "message": "'date'",
+      "tracebackTail": [
+        "    s = orig.evaluate_hourly(hd, 'hour', str(h-1), str(h), prev09, epoch)",
+        "  File \"/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/aux-script-fix/longrun-observer.original.py\", line 996, in evaluate_hourly",
+        "    if (r['date'] != expected_date) or (r['hour'] is not None and r['hour'] > expected_hour) or (r['hour'] is None):",
+        "KeyError: 'date'"
+      ],
+      "rawDir": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/longrun/hourly/hour-2026-12-16-13",
+      "prevSummary": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/longrun/hourly/hour-2026-12-16-09-initial/hourly-summary.json",
+      "offlineAnomaliesCollected": 0
+    }
+  },
+  "postFix": {
+    "10": {
+      "allChecksPassed": true,
+      "failedChecks": [],
+      "skippedPreviousChecks": [],
+      "checks": {
+        "api_http_ok": true,
+        "api_business_snapshot_loaded": true,
+        "probe_ok": true,
+        "kafka_end_and_oracle_offset_present": true,
+        "lag_nonnegative": true,
+        "one_current_hour_marker": true,
+        "current_marker_hour_equals_host_hour": true,
+        "current_hour_has_numeric_count": true,
+        "future_hours_blank": true,
+        "elapsed_hours_numeric": true,
+        "oracle_hourly_attribution_valid": true,
+        "today_daily_matches_api": true,
+        "cumulative_matches_api": true,
+        "hourly_sum_matches_daily_and_api": true,
+        "no_browser_console_or_page_errors": true,
+        "page_hourly_tooltip_mentions_current_hour": true,
+        "page_full_screenshot_exists": true,
+        "page_dom_date_and_hour_match_host": true,
+        "current_hour_marker_auto_moved": true,
+        "historical_hourly_preserved": true,
+        "historical_daily_preserved": true,
+        "cumulative_monotonic": true,
+        "offset_monotonic": true
+      },
+      "expectedHour": 10,
+      "expectedDate": "2026-12-16",
+      "todayDaily": {
+        "successCount": 1860097,
+        "errorCount": 0,
+        "totalCount": 1860097,
+        "updateTime": "2026-12-16 10:01:24"
+      },
+      "oracleHourlyTodayRows": [
+        {
+          "statHour": "2026-12-16 09:00:00",
+          "totalCount": 1700097,
+          "updateTime": "2026-12-16 10:00:58",
+          "hour": 9,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 10:00:00",
+          "totalCount": 160000,
+          "updateTime": "2026-12-16 10:01:24",
+          "hour": 10,
+          "date": "2026-12-16"
+        }
+      ],
+      "oracleHourlySum": 1860097,
+      "oraclePostHourlyRows": [
+        {
+          "statHour": "2026-12-16 09:00:00",
+          "totalCount": 1700097,
+          "updateTime": "2026-12-16 10:00:58",
+          "hour": 9,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 10:00:00",
+          "totalCount": 160000,
+          "updateTime": "2026-12-16 10:01:24",
+          "hour": 10,
+          "date": "2026-12-16"
+        }
+      ],
+      "oraclePostHourlySum": 1860097,
+      "kafka": {
+        "probeStatus": "SUCCESS",
+        "beginningOffset": 3267597,
+        "endOffset": 67012126,
+        "partitions": "[0]"
+      },
+      "oracleOffset": {
+        "nextOffset": 67002126,
+        "updateTime": "2026-12-16 10:01:24"
+      },
+      "lag": 10000,
+      "cumulative": {
+        "successCount": 66931726,
+        "errorCount": 70400,
+        "totalCount": 67002126,
+        "updateTime": "2026-12-16 10:01:24"
+      },
+      "consistencyModes": {
+        "todayDaily": "exact",
+        "cumulative": "exact",
+        "hourlySum": "exact",
+        "apiInternalConsistent": true,
+        "oraclePreInternalConsistent": true,
+        "oraclePostInternalConsistent": true,
+        "oraclePreTodayDaily": {
+          "successCount": 1860097,
+          "errorCount": 0,
+          "totalCount": 1860097,
+          "updateTime": "2026-12-16 10:01:24"
+        },
+        "oraclePostTodayDaily": {
+          "successCount": 1860097,
+          "errorCount": 0,
+          "totalCount": 1860097,
+          "updateTime": "2026-12-16 10:01:24"
+        },
+        "oraclePreHourlySum": 1860097,
+        "oraclePostHourlySum": 1860097
+      },
+      "backfillDetected": true,
+      "backfilledHours": [
+        {
+          "hour": 9,
+          "prev": null,
+          "current": 1700097,
+          "newRow": true
+        }
+      ],
+      "anomalies": [],
+      "summaryFile": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/aux-script-fix/offline-results/hour-2026-12-16-10-summary.offline-fixed.json",
+      "pageHourlyTooltipMentionsCurrentHour": true
+    },
+    "11": {
+      "allChecksPassed": true,
+      "failedChecks": [],
+      "skippedPreviousChecks": [],
+      "checks": {
+        "api_http_ok": true,
+        "api_business_snapshot_loaded": true,
+        "probe_ok": true,
+        "kafka_end_and_oracle_offset_present": true,
+        "lag_nonnegative": true,
+        "one_current_hour_marker": true,
+        "current_marker_hour_equals_host_hour": true,
+        "current_hour_has_numeric_count": true,
+        "future_hours_blank": true,
+        "elapsed_hours_numeric": true,
+        "oracle_hourly_attribution_valid": true,
+        "today_daily_matches_api": true,
+        "cumulative_matches_api": true,
+        "hourly_sum_matches_daily_and_api": true,
+        "no_browser_console_or_page_errors": true,
+        "page_hourly_tooltip_mentions_current_hour": true,
+        "page_full_screenshot_exists": true,
+        "page_dom_date_and_hour_match_host": true,
+        "current_hour_marker_auto_moved": true,
+        "historical_hourly_preserved": true,
+        "historical_daily_preserved": true,
+        "cumulative_monotonic": true,
+        "offset_monotonic": true
+      },
+      "expectedHour": 11,
+      "expectedDate": "2026-12-16",
+      "todayDaily": {
+        "successCount": 4589803,
+        "errorCount": 0,
+        "totalCount": 4589803,
+        "updateTime": "2026-12-16 11:01:26"
+      },
+      "oracleHourlyTodayRows": [
+        {
+          "statHour": "2026-12-16 09:00:00",
+          "totalCount": 1700097,
+          "updateTime": "2026-12-16 10:00:58",
+          "hour": 9,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 10:00:00",
+          "totalCount": 2889706,
+          "updateTime": "2026-12-16 11:01:26",
+          "hour": 10,
+          "date": "2026-12-16"
+        }
+      ],
+      "oracleHourlySum": 4589803,
+      "oraclePostHourlyRows": [
+        {
+          "statHour": "2026-12-16 09:00:00",
+          "totalCount": 1700097,
+          "updateTime": "2026-12-16 10:00:58",
+          "hour": 9,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 10:00:00",
+          "totalCount": 2909706,
+          "updateTime": "2026-12-16 11:01:37",
+          "hour": 10,
+          "date": "2026-12-16"
+        }
+      ],
+      "oraclePostHourlySum": 4609803,
+      "kafka": {
+        "probeStatus": "SUCCESS",
+        "beginningOffset": 3267597,
+        "endOffset": 71057167,
+        "partitions": "[0]"
+      },
+      "oracleOffset": {
+        "nextOffset": 69731832,
+        "updateTime": "2026-12-16 11:01:26"
+      },
+      "lag": 1325335,
+      "cumulative": {
+        "successCount": 69661432,
+        "errorCount": 70400,
+        "totalCount": 69731832,
+        "updateTime": "2026-12-16 11:01:26"
+      },
+      "consistencyModes": {
+        "todayDaily": "live_window_bracketed",
+        "cumulative": "live_window_bracketed",
+        "hourlySum": "live_window_bracketed",
+        "apiInternalConsistent": true,
+        "oraclePreInternalConsistent": true,
+        "oraclePostInternalConsistent": true,
+        "oraclePreTodayDaily": {
+          "successCount": 4589803,
+          "errorCount": 0,
+          "totalCount": 4589803,
+          "updateTime": "2026-12-16 11:01:26"
+        },
+        "oraclePostTodayDaily": {
+          "successCount": 4609803,
+          "errorCount": 0,
+          "totalCount": 4609803,
+          "updateTime": "2026-12-16 11:01:37"
+        },
+        "oraclePreHourlySum": 4589803,
+        "oraclePostHourlySum": 4609803
+      },
+      "backfillDetected": true,
+      "backfilledHours": [
+        {
+          "hour": 10,
+          "prev": 160000,
+          "current": 2889706
+        }
+      ],
+      "anomalies": [],
+      "summaryFile": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/aux-script-fix/offline-results/hour-2026-12-16-11-summary.offline-fixed.json",
+      "pageHourlyTooltipMentionsCurrentHour": true
+    },
+    "12": {
+      "allChecksPassed": true,
+      "failedChecks": [],
+      "skippedPreviousChecks": [],
+      "checks": {
+        "api_http_ok": true,
+        "api_business_snapshot_loaded": true,
+        "probe_ok": true,
+        "kafka_end_and_oracle_offset_present": true,
+        "lag_nonnegative": true,
+        "one_current_hour_marker": true,
+        "current_marker_hour_equals_host_hour": true,
+        "current_hour_has_numeric_count": true,
+        "future_hours_blank": true,
+        "elapsed_hours_numeric": true,
+        "oracle_hourly_attribution_valid": true,
+        "today_daily_matches_api": true,
+        "cumulative_matches_api": true,
+        "hourly_sum_matches_daily_and_api": true,
+        "no_browser_console_or_page_errors": true,
+        "page_hourly_tooltip_mentions_current_hour": true,
+        "page_full_screenshot_exists": true,
+        "page_dom_date_and_hour_match_host": true,
+        "current_hour_marker_auto_moved": true,
+        "historical_hourly_preserved": true,
+        "historical_daily_preserved": true,
+        "cumulative_monotonic": true,
+        "offset_monotonic": true
+      },
+      "expectedHour": 12,
+      "expectedDate": "2026-12-16",
+      "todayDaily": {
+        "successCount": 17869696,
+        "errorCount": 0,
+        "totalCount": 17869696,
+        "updateTime": "2026-12-16 12:01:26"
+      },
+      "oracleHourlyTodayRows": [
+        {
+          "statHour": "2026-12-16 09:00:00",
+          "totalCount": 1700097,
+          "updateTime": "2026-12-16 10:00:58",
+          "hour": 9,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 10:00:00",
+          "totalCount": 3943782,
+          "updateTime": "2026-12-16 11:11:44",
+          "hour": 10,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 11:00:00",
+          "totalCount": 12027817,
+          "updateTime": "2026-12-16 12:01:00",
+          "hour": 11,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 12:00:00",
+          "totalCount": 198000,
+          "updateTime": "2026-12-16 12:01:26",
+          "hour": 12,
+          "date": "2026-12-16"
+        }
+      ],
+      "oracleHourlySum": 17869696,
+      "oraclePostHourlyRows": [
+        {
+          "statHour": "2026-12-16 09:00:00",
+          "totalCount": 1700097,
+          "updateTime": "2026-12-16 10:00:58",
+          "hour": 9,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 10:00:00",
+          "totalCount": 3943782,
+          "updateTime": "2026-12-16 11:11:44",
+          "hour": 10,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 11:00:00",
+          "totalCount": 12027817,
+          "updateTime": "2026-12-16 12:01:00",
+          "hour": 11,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 12:00:00",
+          "totalCount": 225000,
+          "updateTime": "2026-12-16 12:01:30",
+          "hour": 12,
+          "date": "2026-12-16"
+        }
+      ],
+      "oraclePostHourlySum": 17896696,
+      "kafka": {
+        "probeStatus": "SUCCESS",
+        "beginningOffset": 3267597,
+        "endOffset": 83053725,
+        "partitions": "[0]"
+      },
+      "oracleOffset": {
+        "nextOffset": 83011725,
+        "updateTime": "2026-12-16 12:01:26"
+      },
+      "lag": 42000,
+      "cumulative": {
+        "successCount": 82941325,
+        "errorCount": 70400,
+        "totalCount": 83011725,
+        "updateTime": "2026-12-16 12:01:26"
+      },
+      "consistencyModes": {
+        "todayDaily": "live_window_bracketed",
+        "cumulative": "live_window_bracketed",
+        "hourlySum": "live_window_bracketed",
+        "apiInternalConsistent": true,
+        "oraclePreInternalConsistent": true,
+        "oraclePostInternalConsistent": true,
+        "oraclePreTodayDaily": {
+          "successCount": 17869696,
+          "errorCount": 0,
+          "totalCount": 17869696,
+          "updateTime": "2026-12-16 12:01:26"
+        },
+        "oraclePostTodayDaily": {
+          "successCount": 17896696,
+          "errorCount": 0,
+          "totalCount": 17896696,
+          "updateTime": "2026-12-16 12:01:30"
+        },
+        "oraclePreHourlySum": 17869696,
+        "oraclePostHourlySum": 17896696
+      },
+      "backfillDetected": true,
+      "backfilledHours": [
+        {
+          "hour": 10,
+          "prev": 2889706,
+          "current": 3943782
+        },
+        {
+          "hour": 11,
+          "prev": null,
+          "current": 12027817,
+          "newRow": true
+        }
+      ],
+      "anomalies": [],
+      "summaryFile": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/aux-script-fix/offline-results/hour-2026-12-16-12-summary.offline-fixed.json",
+      "pageHourlyTooltipMentionsCurrentHour": true
+    },
+    "13": {
+      "allChecksPassed": true,
+      "failedChecks": [],
+      "skippedPreviousChecks": [],
+      "checks": {
+        "api_http_ok": true,
+        "api_business_snapshot_loaded": true,
+        "probe_ok": true,
+        "kafka_end_and_oracle_offset_present": true,
+        "lag_nonnegative": true,
+        "one_current_hour_marker": true,
+        "current_marker_hour_equals_host_hour": true,
+        "current_hour_has_numeric_count": true,
+        "future_hours_blank": true,
+        "elapsed_hours_numeric": true,
+        "oracle_hourly_attribution_valid": true,
+        "today_daily_matches_api": true,
+        "cumulative_matches_api": true,
+        "hourly_sum_matches_daily_and_api": true,
+        "no_browser_console_or_page_errors": true,
+        "page_hourly_tooltip_mentions_current_hour": true,
+        "page_full_screenshot_exists": true,
+        "page_dom_date_and_hour_match_host": true,
+        "current_hour_marker_auto_moved": true,
+        "historical_hourly_preserved": true,
+        "historical_daily_preserved": true,
+        "cumulative_monotonic": true,
+        "offset_monotonic": true
+      },
+      "expectedHour": 13,
+      "expectedDate": "2026-12-16",
+      "todayDaily": {
+        "successCount": 22627863,
+        "errorCount": 0,
+        "totalCount": 22627863,
+        "updateTime": "2026-12-16 13:01:26"
+      },
+      "oracleHourlyTodayRows": [
+        {
+          "statHour": "2026-12-16 09:00:00",
+          "totalCount": 1700097,
+          "updateTime": "2026-12-16 10:00:58",
+          "hour": 9,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 10:00:00",
+          "totalCount": 3943782,
+          "updateTime": "2026-12-16 11:11:44",
+          "hour": 10,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 11:00:00",
+          "totalCount": 12027817,
+          "updateTime": "2026-12-16 12:01:00",
+          "hour": 11,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 12:00:00",
+          "totalCount": 4908731,
+          "updateTime": "2026-12-16 12:13:46",
+          "hour": 12,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 13:00:00",
+          "totalCount": 47436,
+          "updateTime": "2026-12-16 13:01:26",
+          "hour": 13,
+          "date": "2026-12-16"
+        }
+      ],
+      "oracleHourlySum": 22627863,
+      "oraclePostHourlyRows": [
+        {
+          "statHour": "2026-12-16 09:00:00",
+          "totalCount": 1700097,
+          "updateTime": "2026-12-16 10:00:58",
+          "hour": 9,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 10:00:00",
+          "totalCount": 3943782,
+          "updateTime": "2026-12-16 11:11:44",
+          "hour": 10,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 11:00:00",
+          "totalCount": 12027817,
+          "updateTime": "2026-12-16 12:01:00",
+          "hour": 11,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 12:00:00",
+          "totalCount": 4908731,
+          "updateTime": "2026-12-16 12:13:46",
+          "hour": 12,
+          "date": "2026-12-16"
+        },
+        {
+          "statHour": "2026-12-16 13:00:00",
+          "totalCount": 77445,
+          "updateTime": "2026-12-16 13:01:32",
+          "hour": 13,
+          "date": "2026-12-16"
+        }
+      ],
+      "oraclePostHourlySum": 22657872,
+      "kafka": {
+        "probeStatus": "SUCCESS",
+        "beginningOffset": 3267597,
+        "endOffset": 87828823,
+        "partitions": "[0]"
+      },
+      "oracleOffset": {
+        "nextOffset": 87769892,
+        "updateTime": "2026-12-16 13:01:26"
+      },
+      "lag": 58931,
+      "cumulative": {
+        "successCount": 87699492,
+        "errorCount": 70400,
+        "totalCount": 87769892,
+        "updateTime": "2026-12-16 13:01:26"
+      },
+      "consistencyModes": {
+        "todayDaily": "live_window_bracketed",
+        "cumulative": "live_window_bracketed",
+        "hourlySum": "live_window_bracketed",
+        "apiInternalConsistent": true,
+        "oraclePreInternalConsistent": true,
+        "oraclePostInternalConsistent": true,
+        "oraclePreTodayDaily": {
+          "successCount": 22627863,
+          "errorCount": 0,
+          "totalCount": 22627863,
+          "updateTime": "2026-12-16 13:01:26"
+        },
+        "oraclePostTodayDaily": {
+          "successCount": 22657872,
+          "errorCount": 0,
+          "totalCount": 22657872,
+          "updateTime": "2026-12-16 13:01:32"
+        },
+        "oraclePreHourlySum": 22627863,
+        "oraclePostHourlySum": 22657872
+      },
+      "backfillDetected": true,
+      "backfilledHours": [
+        {
+          "hour": 12,
+          "prev": 198000,
+          "current": 4908731
+        }
+      ],
+      "anomalies": [],
+      "summaryFile": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/aux-script-fix/offline-results/hour-2026-12-16-13-summary.offline-fixed.json",
+      "pageHourlyTooltipMentionsCurrentHour": true
+    }
+  },
+  "rawEvidence": {
+    "10": {
+      "dir": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/longrun/hourly/hour-2026-12-16-10",
+      "capturedAtUtc": "2026-12-16T02:00:41.099000+00:00",
+      "capturedAtLocal": "2026-12-16 10:00:41 +0800",
+      "files": [
+        "api-direct-http.txt",
+        "api-direct.json",
+        "browser-capture-stderr.txt",
+        "browser-capture-stdout.txt",
+        "dashboard-api-page.json",
+        "dom-snapshot.json",
+        "hourly-chart-current-hover.png",
+        "hourly-chart-future-hover.png",
+        "hourly-evidence.json",
+        "kafka-boundary.txt",
+        "oracle-snapshot-post.txt",
+        "oracle-snapshot.txt",
+        "page-full.png",
+        "page-viewport-1920x947.png"
+      ],
+      "missingExpectedRawFiles": []
+    },
+    "11": {
+      "dir": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/longrun/hourly/hour-2026-12-16-11",
+      "capturedAtUtc": "2026-12-16T03:01:09.914000+00:00",
+      "capturedAtLocal": "2026-12-16 11:01:09 +0800",
+      "files": [
+        "api-direct-http.txt",
+        "api-direct.json",
+        "browser-capture-stderr.txt",
+        "browser-capture-stdout.txt",
+        "dashboard-api-page.json",
+        "dom-snapshot.json",
+        "hourly-chart-current-hover.png",
+        "hourly-chart-future-hover.png",
+        "hourly-evidence.json",
+        "kafka-boundary.txt",
+        "oracle-snapshot-post.txt",
+        "oracle-snapshot.txt",
+        "page-full.png",
+        "page-viewport-1920x947.png"
+      ],
+      "missingExpectedRawFiles": []
+    },
+    "12": {
+      "dir": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/longrun/hourly/hour-2026-12-16-12",
+      "capturedAtUtc": "2026-12-16T04:00:52.543000+00:00",
+      "capturedAtLocal": "2026-12-16 12:00:52 +0800",
+      "files": [
+        "api-direct-http.txt",
+        "api-direct.json",
+        "browser-capture-stderr.txt",
+        "browser-capture-stdout.txt",
+        "dashboard-api-page.json",
+        "dom-snapshot.json",
+        "hourly-chart-current-hover.png",
+        "hourly-chart-future-hover.png",
+        "hourly-evidence.json",
+        "kafka-boundary.txt",
+        "oracle-snapshot-post.txt",
+        "oracle-snapshot.txt",
+        "page-full.png",
+        "page-viewport-1920x947.png"
+      ],
+      "missingExpectedRawFiles": []
+    },
+    "13": {
+      "dir": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/longrun/hourly/hour-2026-12-16-13",
+      "capturedAtUtc": "2026-12-16T05:01:00.069000+00:00",
+      "capturedAtLocal": "2026-12-16 13:01:00 +0800",
+      "files": [
+        "api-direct-http.txt",
+        "api-direct.json",
+        "browser-capture-stderr.txt",
+        "browser-capture-stdout.txt",
+        "dashboard-api-page.json",
+        "dom-snapshot.json",
+        "hourly-chart-current-hover.png",
+        "hourly-chart-future-hover.png",
+        "hourly-evidence.json",
+        "kafka-boundary.txt",
+        "oracle-snapshot-post.txt",
+        "oracle-snapshot.txt",
+        "page-full.png",
+        "page-viewport-1920x947.png"
+      ],
+      "missingExpectedRawFiles": []
+    }
+  }
+}

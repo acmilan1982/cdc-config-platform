@@ -1,0 +1,13 @@
+--- aux-script-fix/longrun-observer.original.py	2026-12-16 13:35:18.143488628 +0800
++++ aux-script-fix/longrun-observer.fixed.py	2026-12-16 13:35:18.166488815 +0800
+@@ -919,6 +919,10 @@
+         except Exception:
+             post_oracle_text = ''
+     oc_post = parse_oracle_text(post_oracle_text) if 'DB_TIME=' in post_oracle_text else oc
++    for r in oc_post['hourlyTodayRows']:
++        hh = parse_iso_local(r['statHour'])
++        r['hour'] = hh.hour if hh else None
++        r['date'] = hh.strftime('%Y-%m-%d') if hh else None
+     post_hourly_sum = sum(r['totalCount'] for r in oc_post['hourlyTodayRows'])
+     kb = {}
+     try:

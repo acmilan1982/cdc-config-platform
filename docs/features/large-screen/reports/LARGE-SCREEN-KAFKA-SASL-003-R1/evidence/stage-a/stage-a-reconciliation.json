@@ -1,0 +1,469 @@
+{
+  "offset_S0": {
+    "NEXT_OFFSET": "91334104",
+    "UPDATE_TIME": "2026-12-16 13:10:05"
+  },
+  "offset_S1": {
+    "NEXT_OFFSET": "119369278",
+    "UPDATE_TIME": "2026-12-17 13:34:20"
+  },
+  "offset_delta": 28035174,
+  "cum_S0": {
+    "SUCCESS_COUNT": "91263704",
+    "ERROR_COUNT": "70400",
+    "TOTAL_COUNT": "91334104"
+  },
+  "cum_S1": {
+    "SUCCESS_COUNT": "119298878",
+    "ERROR_COUNT": "70400",
+    "TOTAL_COUNT": "119369278"
+  },
+  "cum_delta": {
+    "SUCCESS_COUNT": 28035174,
+    "ERROR_COUNT": 0,
+    "TOTAL_COUNT": 28035174
+  },
+  "cum_delta_equals_offset_delta": true,
+  "cum_delta_eq_success_plus_error": true,
+  "daily_dates_S0": [
+    "2026-11-11",
+    "2026-11-12",
+    "2026-12-08",
+    "2026-12-09",
+    "2026-12-10",
+    "2026-12-14",
+    "2026-12-15",
+    "2026-12-16"
+  ],
+  "daily_dates_S1": [
+    "2026-11-11",
+    "2026-11-12",
+    "2026-12-08",
+    "2026-12-09",
+    "2026-12-10",
+    "2026-12-14",
+    "2026-12-15",
+    "2026-12-16",
+    "2026-12-17"
+  ],
+  "daily_changes": [
+    {
+      "date": "2026-12-17",
+      "S0": null,
+      "S1": {
+        "TASK_CODE": "LARGE_SCREEN_KAFKA_STATS",
+        "STAT_DATE": "2026-12-17",
+        "SUCCESS_COUNT": "28035174",
+        "ERROR_COUNT": "0",
+        "TOTAL_COUNT": "28035174",
+        "LAST_BATCH_ID": "",
+        "CREATE_TIME": "2026-12-17 13:25:23",
+        "UPDATE_TIME": "2026-12-17 13:34:20"
+      },
+      "delta": "NEW/DELETED"
+    }
+  ],
+  "daily_unchanged_historical": true,
+  "yesterday_S0": {
+    "TASK_CODE": "LARGE_SCREEN_KAFKA_STATS",
+    "STAT_DATE": "2026-12-16",
+    "SUCCESS_COUNT": "26192075",
+    "ERROR_COUNT": "0",
+    "TOTAL_COUNT": "26192075",
+    "LAST_BATCH_ID": "",
+    "CREATE_TIME": "2026-12-16 09:56:20",
+    "UPDATE_TIME": "2026-12-16 13:10:05"
+  },
+  "yesterday_S1": {
+    "TASK_CODE": "LARGE_SCREEN_KAFKA_STATS",
+    "STAT_DATE": "2026-12-16",
+    "SUCCESS_COUNT": "26192075",
+    "ERROR_COUNT": "0",
+    "TOTAL_COUNT": "26192075",
+    "LAST_BATCH_ID": "",
+    "CREATE_TIME": "2026-12-16 09:56:20",
+    "UPDATE_TIME": "2026-12-16 13:10:05"
+  },
+  "hourly_changes": [
+    {
+      "hour": "2026-12-17 09:00:00",
+      "S0": null,
+      "S1": {
+        "TASK_CODE": "LARGE_SCREEN_KAFKA_STATS",
+        "STAT_HOUR": "2026-12-17 09:00:00",
+        "TOTAL_COUNT": "1877138",
+        "UPDATE_TIME": "2026-12-17 13:26:04"
+      }
+    },
+    {
+      "hour": "2026-12-17 10:00:00",
+      "S0": null,
+      "S1": {
+        "TASK_CODE": "LARGE_SCREEN_KAFKA_STATS",
+        "STAT_HOUR": "2026-12-17 10:00:00",
+        "TOTAL_COUNT": "1886855",
+        "UPDATE_TIME": "2026-12-17 13:26:40"
+      }
+    },
+    {
+      "hour": "2026-12-17 11:00:00",
+      "S0": null,
+      "S1": {
+        "TASK_CODE": "LARGE_SCREEN_KAFKA_STATS",
+        "STAT_HOUR": "2026-12-17 11:00:00",
+        "TOTAL_COUNT": "9579117",
+        "UPDATE_TIME": "2026-12-17 13:29:43"
+      }
+    },
+    {
+      "hour": "2026-12-17 12:00:00",
+      "S0": null,
+      "S1": {
+        "TASK_CODE": "LARGE_SCREEN_KAFKA_STATS",
+        "STAT_HOUR": "2026-12-17 12:00:00",
+        "TOTAL_COUNT": "10207455",
+        "UPDATE_TIME": "2026-12-17 13:32:58"
+      }
+    },
+    {
+      "hour": "2026-12-17 13:00:00",
+      "S0": null,
+      "S1": {
+        "TASK_CODE": "LARGE_SCREEN_KAFKA_STATS",
+        "STAT_HOUR": "2026-12-17 13:00:00",
+        "TOTAL_COUNT": "4484609",
+        "UPDATE_TIME": "2026-12-17 13:34:20"
+      }
+    }
+  ],
+  "hourly_today_S1": [
+    {
+      "hour": "2026-12-17 09:00:00",
+      "total": 1877138,
+      "update": "2026-12-17 13:26:04"
+    },
+    {
+      "hour": "2026-12-17 10:00:00",
+      "total": 1886855,
+      "update": "2026-12-17 13:26:40"
+    },
+    {
+      "hour": "2026-12-17 11:00:00",
+      "total": 9579117,
+      "update": "2026-12-17 13:29:43"
+    },
+    {
+      "hour": "2026-12-17 12:00:00",
+      "total": 10207455,
+      "update": "2026-12-17 13:32:58"
+    },
+    {
+      "hour": "2026-12-17 13:00:00",
+      "total": 4484609,
+      "update": "2026-12-17 13:34:20"
+    }
+  ],
+  "hourly_today_sum": 28035174,
+  "hourly_historical_unchanged": true,
+  "hourly_rows_S0": 30,
+  "hourly_rows_S1": 35,
+  "dim_cum_changes": [
+    {
+      "key": [
+        "SOURCE_DATA_SOURCE",
+        "112-source-19c"
+      ],
+      "delta": {
+        "SUCCESS_COUNT": 28035174,
+        "ERROR_COUNT": 0,
+        "TOTAL_COUNT": 28035174
+      },
+      "S1": {
+        "SUCCESS_COUNT": 119298878,
+        "ERROR_COUNT": 70400,
+        "TOTAL_COUNT": 119369278
+      }
+    },
+    {
+      "key": [
+        "TARGET_DB",
+        "112-target-19c"
+      ],
+      "delta": {
+        "SUCCESS_COUNT": 0,
+        "ERROR_COUNT": 0,
+        "TOTAL_COUNT": 0
+      },
+      "S1": {
+        "SUCCESS_COUNT": 292864,
+        "ERROR_COUNT": 70400,
+        "TOTAL_COUNT": 363264
+      }
+    },
+    {
+      "key": [
+        "TARGET_DB",
+        "company-target-doris-v4"
+      ],
+      "delta": {
+        "SUCCESS_COUNT": 28035174,
+        "ERROR_COUNT": 0,
+        "TOTAL_COUNT": 28035174
+      },
+      "S1": {
+        "SUCCESS_COUNT": 119006014,
+        "ERROR_COUNT": 0,
+        "TOTAL_COUNT": 119006014
+      }
+    }
+  ],
+  "dim_daily_changes": [
+    {
+      "key": [
+        "SOURCE_DATA_SOURCE",
+        "112-source-19c",
+        "2026-12-17"
+      ],
+      "S0": null,
+      "S1": 28035174
+    },
+    {
+      "key": [
+        "TARGET_DB",
+        "company-target-doris-v4",
+        "2026-12-17"
+      ],
+      "S0": null,
+      "S1": 28035174
+    }
+  ],
+  "dim_daily_historical_unchanged": true,
+  "dim_cum_S1_source": 119369278,
+  "dim_cum_S1_target": 119369278,
+  "dim_cum_S1_source_rows": [
+    {
+      "DIM_VALUE": "112-source-19c",
+      "SUCCESS_COUNT": "119298878",
+      "ERROR_COUNT": "70400",
+      "TOTAL_COUNT": "119369278"
+    }
+  ],
+  "dim_cum_S1_target_rows": [
+    {
+      "DIM_VALUE": "112-target-19c",
+      "SUCCESS_COUNT": "292864",
+      "ERROR_COUNT": "70400",
+      "TOTAL_COUNT": "363264"
+    },
+    {
+      "DIM_VALUE": "company-target-doris-v4",
+      "SUCCESS_COUNT": "119006014",
+      "ERROR_COUNT": "0",
+      "TOTAL_COUNT": "119006014"
+    }
+  ],
+  "dim_daily_S1_today_source": 28035174,
+  "dim_daily_S1_today_target": 28035174,
+  "dim_daily_S1_today_rows": [
+    {
+      "DIM_TYPE": "SOURCE_DATA_SOURCE",
+      "DIM_VALUE": "112-source-19c",
+      "STAT_DATE": "2026-12-17",
+      "SUCCESS_COUNT": "28035174",
+      "ERROR_COUNT": "0",
+      "TOTAL_COUNT": "28035174"
+    },
+    {
+      "DIM_TYPE": "TARGET_DB",
+      "DIM_VALUE": "company-target-doris-v4",
+      "STAT_DATE": "2026-12-17",
+      "SUCCESS_COUNT": "28035174",
+      "ERROR_COUNT": "0",
+      "TOTAL_COUNT": "28035174"
+    }
+  ],
+  "api": {
+    "dataUpdateTime": "2026-12-17 13:34:20",
+    "dataStatus": "PARTIAL",
+    "coreMetrics": {
+      "todaySync": 28035174,
+      "cumulativeSync": 119369278,
+      "todaySuccess": 28035174,
+      "todayError": 0,
+      "todaySuccessRate": 100.0
+    },
+    "cumulativeRatio": {
+      "successCount": 119298878,
+      "errorCount": 70400
+    },
+    "todayRatio": {
+      "successCount": 28035174,
+      "errorCount": 0
+    },
+    "sevenDayTrend": [
+      {
+        "date": "2026-12-11",
+        "weekday": "周五",
+        "count": 0
+      },
+      {
+        "date": "2026-12-12",
+        "weekday": "周六",
+        "count": 0
+      },
+      {
+        "date": "2026-12-13",
+        "weekday": "周日",
+        "count": 0
+      },
+      {
+        "date": "2026-12-14",
+        "weekday": "周一",
+        "count": 16525726
+      },
+      {
+        "date": "2026-12-15",
+        "weekday": "周二",
+        "count": 14816787
+      },
+      {
+        "date": "2026-12-16",
+        "weekday": "周三",
+        "count": 26192075
+      },
+      {
+        "date": "2026-12-17",
+        "weekday": "周四",
+        "count": 28035174
+      }
+    ],
+    "todayHourlyTrend_nonnull": [
+      {
+        "hour": 0,
+        "count": 0,
+        "isCurrent": false
+      },
+      {
+        "hour": 1,
+        "count": 0,
+        "isCurrent": false
+      },
+      {
+        "hour": 2,
+        "count": 0,
+        "isCurrent": false
+      },
+      {
+        "hour": 3,
+        "count": 0,
+        "isCurrent": false
+      },
+      {
+        "hour": 4,
+        "count": 0,
+        "isCurrent": false
+      },
+      {
+        "hour": 5,
+        "count": 0,
+        "isCurrent": false
+      },
+      {
+        "hour": 6,
+        "count": 0,
+        "isCurrent": false
+      },
+      {
+        "hour": 7,
+        "count": 0,
+        "isCurrent": false
+      },
+      {
+        "hour": 8,
+        "count": 0,
+        "isCurrent": false
+      },
+      {
+        "hour": 9,
+        "count": 1877138,
+        "isCurrent": false
+      },
+      {
+        "hour": 10,
+        "count": 1886855,
+        "isCurrent": false
+      },
+      {
+        "hour": 11,
+        "count": 9579117,
+        "isCurrent": false
+      },
+      {
+        "hour": 12,
+        "count": 10207455,
+        "isCurrent": false
+      },
+      {
+        "hour": 13,
+        "count": 4484609,
+        "isCurrent": true
+      }
+    ],
+    "source_rows": 241,
+    "source_positive_sum": 28035174,
+    "source_positive_rows": [
+      {
+        "rank": 1,
+        "key": "112-source-19c",
+        "name": "孝感市第一人民医院",
+        "successCount": 28035174,
+        "errorCount": 0,
+        "totalCount": 28035174
+      }
+    ],
+    "target_rows": 16,
+    "target_positive_sum": 28035174,
+    "target_positive_rows": [
+      {
+        "rank": 1,
+        "key": "company-target-doris-v4",
+        "name": "10.19.16.105-doris库",
+        "successCount": 28035174,
+        "errorCount": 0,
+        "totalCount": 28035174
+      }
+    ],
+    "todayErrorInstitutionCount": 0,
+    "coverageStats": {
+      "institutionCount": 241,
+      "clientCount": 1,
+      "sourceDbCount": 1,
+      "targetDbCount": 16,
+      "subscribeTableCount": 9
+    },
+    "orgDetails": [
+      {
+        "rank": 1,
+        "orgName": "孝感市第一人民医院",
+        "todaySync": 28035174,
+        "todaySuccess": 28035174,
+        "todayError": 0,
+        "todaySuccessRate": 100.0,
+        "cumulativeSync": 119369278,
+        "lastDataTime": "2026-12-17 13:34:20"
+      }
+    ]
+  },
+  "api_vs_S1_checks": {
+    "cumulativeSync_eq_cum_total": true,
+    "todaySync_eq_today_daily": true,
+    "todaySuccess_eq": true,
+    "todayError_eq": true,
+    "cumulativeRatio_eq": true,
+    "sevenDayTrend_eq_daily": true,
+    "hourly_eq": true,
+    "source_sum_eq": true,
+    "target_sum_eq": true,
+    "todaySuccessRate_eq": true
+  }
+}

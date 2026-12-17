@@ -1,0 +1,13 @@
+2026-12-17 13:23:48 +0800 enforcer_start pid=5129 stop_at_epoch=1797501540 deadline_epoch=1797501600
+2026-12-17 17:59:00 +0800 deadline_reached host_time=2026-12-17 17:59:00 +0800 epoch=1797501540 initiating_stop
+2026-12-17 17:59:01 +0800 stop backend: TERM pid=5400 pgid=5400 cmd=java -jar backend/target/cdc-config-platform-backend-1.0.0-SNAPSHOT.jar --spring.config.additional-location=file:/agent/cdc-config-platform-config/application.yml --server.address=0.0.0.0 --server.port=8080
+2026-12-17 17:59:02 +0800 stop backend: stopped pid=5400
+2026-12-17 17:59:02 +0800 stop frontend: TERM pid=5419 pgid=5419 cmd=npm run dev --host 0.0.0.0 --port 5173 --strictPort
+2026-12-17 17:59:03 +0800 stop frontend: stopped pid=5419
+2026-12-17 17:59:03 +0800 stop browser_watch: TERM pid=5795 pgid=5795 cmd=node /root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-R1-PHASE2-20261217-132200/scripts/browser-auto-refresh.mjs
+2026-12-17 17:59:04 +0800 stop browser_watch: stopped pid=5795
+2026-12-17 17:59:04 +0800 stop observer: TERM pid=5127 pgid=5127 cmd=bash /root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-R1-PHASE2-20261217-132200/scripts/observer.sh
+2026-12-17 17:59:04 +0800 stop observer: stopped pid=5127
+2026-12-17 17:59:04 +0800 stop metrics: TERM pid=5128 pgid=5128 cmd=bash /root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-R1-PHASE2-20261217-132200/scripts/metrics.sh
+2026-12-17 17:59:04 +0800 stop metrics: stopped pid=5128
+2026-12-17 17:59:04 +0800 stop_complete host_time=2026-12-17 17:59:04 +0800 epoch=1797501544

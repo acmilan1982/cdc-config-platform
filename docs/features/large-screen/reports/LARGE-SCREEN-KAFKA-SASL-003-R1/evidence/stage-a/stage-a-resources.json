@@ -1,0 +1,166 @@
+{
+  "window_host": [
+    "2026-12-17 13:24:49 +0800",
+    "2026-12-17 13:33:28 +0800"
+  ],
+  "samples_in_window": 18,
+  "cpu_pct": {
+    "n": 18,
+    "min": 59.6,
+    "max": 160.0,
+    "mean": 77.68,
+    "first": 160.0,
+    "last": 59.6
+  },
+  "rss_kb": {
+    "n": 18,
+    "min": 544344.0,
+    "max": 921452.0,
+    "mean": 701516.67,
+    "first": 912596.0,
+    "last": 921452.0
+  },
+  "threads": {
+    "n": 18,
+    "min": 40.0,
+    "max": 42.0,
+    "mean": 40.11,
+    "first": 40.0,
+    "last": 40.0
+  },
+  "heap_used_kb_S0U_S1U_EU_OU": {
+    "n": 18,
+    "min": 60624.5,
+    "max": 597719.0,
+    "mean": 239415.08,
+    "first": 256625.0,
+    "last": 477124.0
+  },
+  "heap_committed_capacity_kb_S0C_S1C_EC_OC": {
+    "n": 18,
+    "min": 302592.0,
+    "max": 752128.0,
+    "mean": 473429.33,
+    "first": 751616.0,
+    "last": 728576.0
+  },
+  "old_gen_pct_OU_capacity": {
+    "n": 18,
+    "min": 3.6,
+    "max": 29.3,
+    "mean": 12.93,
+    "first": 3.6,
+    "last": 4.2
+  },
+  "young_used_kb": {
+    "n": 18,
+    "min": 11348.5,
+    "max": 466686.3,
+    "mean": 162795.99,
+    "first": 103842.2,
+    "last": 446510.5
+  },
+  "note_columns": "metrics.tsv header labels are nominal; jstat values are KB and heap_max_mb is committed capacity (S0C+S1C+EC+OC), not max. gc_fgc_count/gc_fgc_time_s columns actually hold YGC count/YGCT seconds; gc_ygc_count/gc_ygc_time_s hold CCSC/CCSU KB. Actual FGC/FGCT not captured in TSV; see gc_snapshot_after_catchup.txt.",
+  "actual_young_gc_from_tsv": {
+    "ygc_count_col_gc_fgc_count": {
+      "n": 18,
+      "min": 32.0,
+      "max": 1047.0,
+      "mean": 474.61,
+      "first": 32.0,
+      "last": 1047.0
+    },
+    "ygct_s_col_gc_fgc_time_s": {
+      "n": 18,
+      "min": 0.433,
+      "max": 3.715,
+      "mean": 1.87,
+      "first": 0.433,
+      "last": 3.715
+    }
+  },
+  "ccs_kb_from_tsv": {
+    "ccsc_col_gc_ygc_count": {
+      "n": 18,
+      "min": 9344.0,
+      "max": 9344.0,
+      "mean": 9344.0,
+      "first": 9344.0,
+      "last": 9344.0
+    },
+    "ccsu_col_gc_ygc_time_s": {
+      "n": 18,
+      "min": 8586.3,
+      "max": 8609.3,
+      "mean": 8603.83,
+      "first": 8586.3,
+      "last": 8609.3
+    }
+  },
+  "log_bytes": {
+    "n": 18,
+    "min": 10125232.0,
+    "max": 258050271.0,
+    "mean": 134600149.5,
+    "first": 10125232.0,
+    "last": 258050271.0
+  },
+  "disk_avail_mb": {
+    "n": 18,
+    "min": 15072.0,
+    "max": 15345.0,
+    "mean": 15157.39,
+    "first": 15345.0,
+    "last": 15074.0
+  },
+  "disk_use_pct": {
+    "n": 18,
+    "min": 60.0,
+    "max": 61.0,
+    "mean": 60.5,
+    "first": 60.0,
+    "last": 61.0
+  },
+  "mem_avail_mb": {
+    "n": 18,
+    "min": 4386.0,
+    "max": 4838.0,
+    "mean": 4659.22,
+    "first": 4482.0,
+    "last": 4436.0
+  },
+  "load1": {
+    "n": 18,
+    "min": 1.03,
+    "max": 2.4,
+    "mean": 1.83,
+    "first": 1.2,
+    "last": 1.8
+  },
+  "frontend_alive_values": [
+    "NO",
+    "YES"
+  ],
+  "log_growth_overview": {
+    "backend_log_final_bytes_at_catchup": 258064433,
+    "approx_mb": 246.1,
+    "catchup_elapsed_s_from_consumer_boundary_to_last_batch": 537.426,
+    "approx_growth_kb_per_s": 468.9,
+    "disk_avail_prestart_mb": 15365,
+    "disk_avail_at_133257_mb": 15077,
+    "disk_avail_now_mb": 15064,
+    "disk_delta_mb_prestart_to_now": 301
+  },
+  "observer_rates_window": {
+    "samples": 17,
+    "min": 39670.029,
+    "max": 55366.531,
+    "mean": 51217.3,
+    "window": "13:24:53–13:33:27 sample pairs (30s interval)"
+  },
+  "clock_offset_sec": {
+    "min": 60,
+    "max": 62
+  },
+  "obs_all_ok_after_backend": true
+}

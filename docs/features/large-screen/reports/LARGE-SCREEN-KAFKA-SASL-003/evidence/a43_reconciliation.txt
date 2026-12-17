@@ -1,0 +1,39 @@
+=== A43 Oracle / API / UI 三面对账 ===
+页面 URL: http://192.168.174.70:5173/large-screen
+API URL: http://192.168.174.70:8080/api/large-screen/dashboard (页面经 5173 代理请求，实测 200)
+
+[今日同步概况]
+Oracle CDC_STATS_DAILY_OVERVIEW 2026-12-15: SUCCESS=14816787 ERROR=0 TOTAL=14816787
+API coreMetrics: todaySync=14816787 todaySuccess=14816787 todayError=0 todaySuccessRate=100.0
+UI: 成功率 100.00%；成功量 14,816,787；错误量 0；出错机构数 0；API todayErrorInstitutionCount=0
+
+[全局采集链路/累计]
+Oracle CUMULATIVE_OVERVIEW: SUCCESS=65071629 ERROR=70400 TOTAL=65142029 UPDATE_TIME=2026-12-15 14:06:42
+API: cumulativeSync=65142029 cumulativeRatio={successCount:65071629,errorCount:70400} dataUpdateTime=2026-12-15 14:06:42 dataStatus=PARTIAL(产品对非零累计的设计值)
+UI: 今日同步量 1,481.68 万条 (title=14,816,787 条)；累计同步量 6,514.20 万条 (title=65,142,029 条)；最近更新 2026-12-15 14:06:42
+规模指标 Oracle/API/UI 一致: 接入机构数=241 (CDC_DATA_SOURCE SOURCE&FG_ACTIVE=1 共241), 订阅表数=9, 探针数量=1, 目标库数量=16
+API todaySourceDatabases 按ID去重=241 条，与 Oracle 启用 SOURCE 数据源 ID 集合一致=True
+
+[接入机构监控]
+清单来源=启用 SOURCE 数据源共241行；DOM 渲染 241 行，data-scrolling=true；滚动 transform 采样移动（a43_browser_measurements.json）
+今日非零行仅 112-source-19c 孝感市第一人民医院: Oracle DIM_DAILY(SOURCE)=14816787/0/14816787；API 同值；UI 显示 1,481.68 万条，悬停显示 同步量 14,816,787 条/成功量 14,816,787 条/错误量 0 条
+其余240家今日为0 (0.00)，与 DIM_DAILY 今日仅1条 SOURCE 行一致
+
+[今日目标库同步量]
+Oracle DIM_DAILY(TARGET) 今日唯一行 company-target-doris-v4: 14816787/0/14816787；112-target-19c 无今日行
+API todayTargetDatabases 共16项(匹配目标库配置总数)，仅 company-target-doris-v4 非零 14816787；UI 1K 可见完整行=5，2K可见完整行=9（不强制16行全部可见）
+UI 首行 mysql-192.168.1.11: 成功 1,481.68 / 错误 0.00 / 同步 1,481.68；单元格 title=14,816,787 条 / 0 条 / 14,816,787 条
+
+[近7天同步量趋势]
+Oracle DAILY: 12-09=9292859, 12-10=5772560, 12-11=0(无行), 12-12=0(无行), 12-13=0(无行), 12-14=16525726, 12-15=14816787
+API sevenDayTrend 同值（含0值日期）；UI 悬停 tooltip 实测覆盖每日精确整数，其中 2026-12-15 周二 同步量：14,816,787 条；纵轴为整数万刻度 0,300,...,1,800
+
+[今日同步量分时趋势]
+Oracle HOURLY 2026-12-15: 10:00=992905, 11:00=12845640, 13:00=978242
+API todayHourlyTrend: hour10=992905, hour11=12845640, hour12=0, hour13=978242, hour14=0(isCurrent), <10=0, >14=null
+UI hover tooltip 实测: 10时：992,905 条；11时：12,845,640 条；12时：0 条；13时：978,242 条
+
+[更新时间/时区/自动刷新]
+UI 日期 2026-12-15 周二、最近更新 2026-12-15 14:06:42；DB SESSIONTIMEZONE +08:00；页面轮询间隔 60s；1K 页面保持可见来自动刷新，120s内观测到接口再次 GET 200，更新时间保持 14:06:42，无 stale/error，页面真实数据无变化（sync-server 已停，无新增消息）
+
+[证据文件] a43-1k-full-1920x947.png, a43-2k-full-2560x1307.png, a43-1k-left/center/right.png, a43-2k-*.png, a43-1k-source-hover-112.png, a43-1k-left-source-hover.png, a43-1k-right-trend-tooltip.png, a43-1k-right-hourly-tooltip.png, a43-1k-after-auto-refresh.png, a43_browser_measurements.json, a43_source_hover_measurements.json, a43_api_dashboard_after_catchup.json

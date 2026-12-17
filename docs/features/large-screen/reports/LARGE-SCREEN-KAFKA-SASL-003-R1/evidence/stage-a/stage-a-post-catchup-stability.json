@@ -1,0 +1,124 @@
+{
+  "observation_window": {
+    "first": "2026-12-17 13:23:48 +0800",
+    "last": "2026-12-17 17:58:35 +0800",
+    "total_samples": 512
+  },
+  "post_catchup_window": {
+    "first": "2026-12-17 13:33:27 +0800",
+    "last": "2026-12-17 17:58:35 +0800",
+    "samples": 494
+  },
+  "post_catchup_probe_success_samples": 489,
+  "post_catchup_probe_fail_samples": 5,
+  "probe_fail_times": [
+    "2026-12-17 17:01:10 +0800",
+    "2026-12-17 17:07:42 +0800",
+    "2026-12-17 17:08:54 +0800",
+    "2026-12-17 17:10:02 +0800",
+    "2026-12-17 17:11:11 +0800"
+  ],
+  "probe_fail_note": "Transient network outage to 10.19.16.111 (ZooKeeper 2181 / Kafka 9092) 17:01-17:12; probe recovered 17:12:23. No writes and no data change occurred.",
+  "post_catchup_all_success_lag_zero": true,
+  "post_catchup_kafka_end_values": [
+    "119369278"
+  ],
+  "post_catchup_kafka_beginning_values": [
+    "3267597"
+  ],
+  "post_catchup_oracle_next_offset_values": [
+    "119369278"
+  ],
+  "post_catchup_observer_status_counts": {
+    "OK": 489,
+    "DEGRADED": 5
+  },
+  "post_catchup_last_update_time_values": [
+    "2026-12-17 13:34:20"
+  ],
+  "final_snapshot_values": {
+    "success": "119298878",
+    "error": "70400",
+    "total": "119369278",
+    "today_date": "2026-12-17",
+    "today_success": "28035174",
+    "today_error": "0",
+    "today_total": "28035174",
+    "today_hourly_sum": "28035174",
+    "today_hourly_rows": "5",
+    "dim_cum_source_success": "119298878",
+    "dim_cum_source_error": "70400",
+    "dim_cum_source_total": "119369278",
+    "dim_cum_target_success": "119298878",
+    "dim_cum_target_error": "70400",
+    "dim_cum_target_total": "119369278",
+    "dim_day_source_success": "28035174",
+    "dim_day_target_success": "28035174",
+    "last_update_time": "2026-12-17 13:34:20"
+  },
+  "auto_refresh": {
+    "requests": 275,
+    "responses": 275,
+    "http_status_counts": {
+      "200": 275
+    },
+    "first_response_at": "2026-12-17T05:24:46.208Z",
+    "last_response_at": "2026-12-17T09:58:45.728Z",
+    "interval_sec_min": 59.56,
+    "interval_sec_max": 60.15,
+    "interval_sec_mean": 59.998,
+    "business_core_distinct_over_all": 10,
+    "post_catchup_business_core_distinct": 1,
+    "post_catchup_business_core_sample": {
+      "dataUpdateTime": "2026-12-17 13:34:20",
+      "coreMetrics": {
+        "todaySync": 28035174,
+        "cumulativeSync": 119369278,
+        "todaySuccess": 28035174,
+        "todayError": 0,
+        "todaySuccessRate": 100
+      },
+      "todayRatio": {
+        "successCount": 28035174,
+        "errorCount": 0
+      },
+      "cumulativeRatio": {
+        "successCount": 119298878,
+        "errorCount": 70400
+      },
+      "todayErrorInstitutionCount": 0
+    },
+    "dataUpdateTime_values_over_all": [
+      "2026-12-17 13:25:44",
+      "2026-12-17 13:26:44",
+      "2026-12-17 13:27:44",
+      "2026-12-17 13:28:44",
+      "2026-12-17 13:29:44",
+      "2026-12-17 13:30:44",
+      "2026-12-17 13:31:44",
+      "2026-12-17 13:32:44",
+      "2026-12-17 13:33:44",
+      "2026-12-17 13:34:20"
+    ],
+    "console_errors": [
+      {
+        "event": "console_error",
+        "at": "2026-12-17T09:59:02.104Z",
+        "text": "Failed to load resource: net::ERR_CONNECTION_RESET"
+      },
+      {
+        "event": "console_error",
+        "at": "2026-12-17T09:59:03.106Z",
+        "text": "Failed to load resource: net::ERR_CONNECTION_REFUSED"
+      }
+    ],
+    "page_errors": [],
+    "stop_event": [
+      {
+        "event": "watcher_sigterm",
+        "at": "2026-12-17T09:59:03.122Z"
+      }
+    ]
+  },
+  "note": "hashChanged in auto-refresh log compares the full response body including the outer timestamp field; business core values were constant after the final catch-up response at 13:34:45 host time until process stop at 17:59:04."
+}

@@ -1,0 +1,622 @@
+{
+  "generatedAtHost": "2026-12-16T13:59:01.900575+08:00",
+  "sources": {
+    "oraclePre": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/t1/oracle/oracle-pre.txt",
+    "oraclePost": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/t1/oracle/oracle-post.txt",
+    "apiDirect": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/t1/api/dashboard-api-8080.json",
+    "browserEvidence": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/t1/browser/t1-browser-evidence.json",
+    "pageApi1k": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/t1/browser/dashboard-api-page-1k.json",
+    "pageApi2k": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/t1/browser/dashboard-api-page-2k.json",
+    "hostBefore": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/t1/meta/host-before-oracle-api.txt"
+  },
+  "oracle": {
+    "dbTime": "2026-12-16 13:28:07",
+    "sessionContext": "+08:00|+00:00|CDC|prod",
+    "offsetNext": 91334104,
+    "cumulative": {
+      "success": 91263704,
+      "error": 70400,
+      "total": 91334104,
+      "createTime": "2026-12-09 16:32:01",
+      "updateTime": "2026-12-16 13:10:05"
+    },
+    "todayDaily": {
+      "success": 26192075,
+      "error": 0,
+      "total": 26192075,
+      "updateTime": "2026-12-16 13:10:05"
+    },
+    "hourlyToday": {
+      "2026-12-16 09:00:00": {
+        "total": 1700097,
+        "updateTime": "2026-12-16 10:00:58"
+      },
+      "2026-12-16 10:00:00": {
+        "total": 3943782,
+        "updateTime": "2026-12-16 11:11:44"
+      },
+      "2026-12-16 11:00:00": {
+        "total": 12027817,
+        "updateTime": "2026-12-16 12:01:00"
+      },
+      "2026-12-16 12:00:00": {
+        "total": 4908731,
+        "updateTime": "2026-12-16 12:13:46"
+      },
+      "2026-12-16 13:00:00": {
+        "total": 3611648,
+        "updateTime": "2026-12-16 13:10:05"
+      }
+    },
+    "dimCumulative": {
+      "SOURCE_DATA_SOURCE|112-source-19c": {
+        "success": 91263704,
+        "error": 70400,
+        "total": 91334104,
+        "updateTime": "2026-12-16 13:10:05"
+      },
+      "TARGET_DB|112-target-19c": {
+        "success": 292864,
+        "error": 70400,
+        "total": 363264,
+        "updateTime": "2026-12-09 16:33:10"
+      },
+      "TARGET_DB|company-target-doris-v4": {
+        "success": 90970840,
+        "error": 0,
+        "total": 90970840,
+        "updateTime": "2026-12-16 13:10:05"
+      }
+    },
+    "dimDailyToday": {
+      "SOURCE_DATA_SOURCE|112-source-19c|2026-12-16": {
+        "success": 26192075,
+        "error": 0,
+        "total": 26192075,
+        "updateTime": "2026-12-16 13:10:05"
+      },
+      "TARGET_DB|company-target-doris-v4|2026-12-16": {
+        "success": 26192075,
+        "error": 0,
+        "total": 26192075,
+        "updateTime": "2026-12-16 13:10:05"
+      }
+    },
+    "targetSourceMapping": {
+      "1111": {
+        "org": "doirs库",
+        "name": "mysql-192.168.1.11",
+        "category": "target",
+        "fgActive": 0
+      },
+      "112-target-19c": {
+        "org": "目标库-oracle",
+        "name": "oracle-业务库33",
+        "category": "target",
+        "fgActive": 1
+      },
+      "5905f1ce83024410836b40ca0ebfc477": {
+        "org": "杭州市第一人民医院",
+        "name": "oracle-10.19.12.33",
+        "category": "target",
+        "fgActive": 0
+      },
+      "66": {
+        "org": "22",
+        "name": "77",
+        "category": "TARGET",
+        "fgActive": 1
+      },
+      "CCFG005-DS-CAT": {
+        "org": "CCFG005 Target Category Org",
+        "name": "CCFG005 Target Category",
+        "category": "TARGET",
+        "fgActive": 1
+      },
+      "S2AC-X02": {
+        "org": "X02 Category Target Org",
+        "name": "S2AC NAME",
+        "category": "target",
+        "fgActive": 1
+      },
+      "a31a1a6e542747ea8bcbfb12bd43b6b9": {
+        "org": "台州医院东院区",
+        "name": "mysql-目标库11",
+        "category": "target",
+        "fgActive": 0
+      },
+      "company-target-doris-v4": {
+        "org": "10.19.16.105-doris库",
+        "name": "mysql-192.168.1.11",
+        "category": "target",
+        "fgActive": 1
+      },
+      "company-target-mysql-5": {
+        "org": "mysql库",
+        "name": "mysql-192.168.1.11",
+        "category": "target",
+        "fgActive": 1
+      },
+      "my-target-doris-v4": {
+        "org": "doirs库",
+        "name": "mysql-192.168.1.11",
+        "category": "target",
+        "fgActive": 0
+      },
+      "s-dssr1-0906-4": {
+        "org": "SNAPSHOT-TEST-目标侧某中心源库-DONOTUSE",
+        "name": "dssr1-s4",
+        "category": "TARGET",
+        "fgActive": 0
+      },
+      "target-doris-v3": {
+        "org": "doirs库",
+        "name": "mysql-192.168.1.11",
+        "category": "target",
+        "fgActive": 0
+      },
+      "target-doris-v4": {
+        "org": "doirs库",
+        "name": "mysql-192.168.1.11",
+        "category": "target",
+        "fgActive": 1
+      },
+      "target-mysql-5": {
+        "org": "mysql库",
+        "name": "oracle-目标库15",
+        "category": "target",
+        "fgActive": 0
+      },
+      "target-oracle": {
+        "org": "oracle库",
+        "name": "oracle-目标库15",
+        "category": "target",
+        "fgActive": 0
+      },
+      "target-oracle-WJW": {
+        "org": "杭州市第一人民医院",
+        "name": "oracle-10.19.12.33",
+        "category": "target",
+        "fgActive": 0
+      }
+    }
+  },
+  "api": {
+    "dataUpdateTime": "2026-12-16 13:10:05",
+    "dataStatus": "PARTIAL",
+    "coreMetrics": {
+      "todaySync": 26192075,
+      "cumulativeSync": 91334104,
+      "todaySuccess": 26192075,
+      "todayError": 0,
+      "todaySuccessRate": 100.0
+    },
+    "coverageStats": {
+      "institutionCount": 241,
+      "clientCount": 1,
+      "sourceDbCount": 1,
+      "targetDbCount": 16,
+      "subscribeTableCount": 9
+    },
+    "todayErrorInstitutionCount": 0,
+    "todayRatio": {
+      "successCount": 26192075,
+      "errorCount": 0
+    },
+    "cumulativeRatio": {
+      "successCount": 91263704,
+      "errorCount": 70400
+    },
+    "hourlyToday": {
+      "0": {
+        "hour": 0,
+        "count": 0,
+        "isCurrent": false
+      },
+      "1": {
+        "hour": 1,
+        "count": 0,
+        "isCurrent": false
+      },
+      "2": {
+        "hour": 2,
+        "count": 0,
+        "isCurrent": false
+      },
+      "3": {
+        "hour": 3,
+        "count": 0,
+        "isCurrent": false
+      },
+      "4": {
+        "hour": 4,
+        "count": 0,
+        "isCurrent": false
+      },
+      "5": {
+        "hour": 5,
+        "count": 0,
+        "isCurrent": false
+      },
+      "6": {
+        "hour": 6,
+        "count": 0,
+        "isCurrent": false
+      },
+      "7": {
+        "hour": 7,
+        "count": 0,
+        "isCurrent": false
+      },
+      "8": {
+        "hour": 8,
+        "count": 0,
+        "isCurrent": false
+      },
+      "9": {
+        "hour": 9,
+        "count": 1700097,
+        "isCurrent": false
+      },
+      "10": {
+        "hour": 10,
+        "count": 3943782,
+        "isCurrent": false
+      },
+      "11": {
+        "hour": 11,
+        "count": 12027817,
+        "isCurrent": false
+      },
+      "12": {
+        "hour": 12,
+        "count": 4908731,
+        "isCurrent": false
+      },
+      "13": {
+        "hour": 13,
+        "count": 3611648,
+        "isCurrent": true
+      }
+    },
+    "sevenDayTrend": [
+      {
+        "date": "2026-12-10",
+        "weekday": "周四",
+        "count": 5772560
+      },
+      {
+        "date": "2026-12-11",
+        "weekday": "周五",
+        "count": 0
+      },
+      {
+        "date": "2026-12-12",
+        "weekday": "周六",
+        "count": 0
+      },
+      {
+        "date": "2026-12-13",
+        "weekday": "周日",
+        "count": 0
+      },
+      {
+        "date": "2026-12-14",
+        "weekday": "周一",
+        "count": 16525726
+      },
+      {
+        "date": "2026-12-15",
+        "weekday": "周二",
+        "count": 14816787
+      },
+      {
+        "date": "2026-12-16",
+        "weekday": "周三",
+        "count": 26192075
+      }
+    ],
+    "targetCount": 16,
+    "targetNames": {
+      "1111": {
+        "oracleOrg": "doirs库",
+        "apiName": "doirs库",
+        "count": 0,
+        "successCount": 0,
+        "errorCount": 0
+      },
+      "112-target-19c": {
+        "oracleOrg": "目标库-oracle",
+        "apiName": "目标库-oracle",
+        "count": 0,
+        "successCount": 0,
+        "errorCount": 0
+      },
+      "5905f1ce83024410836b40ca0ebfc477": {
+        "oracleOrg": "杭州市第一人民医院",
+        "apiName": "杭州市第一人民医院",
+        "count": 0,
+        "successCount": 0,
+        "errorCount": 0
+      },
+      "66": {
+        "oracleOrg": "22",
+        "apiName": "22",
+        "count": 0,
+        "successCount": 0,
+        "errorCount": 0
+      },
+      "CCFG005-DS-CAT": {
+        "oracleOrg": "CCFG005 Target Category Org",
+        "apiName": "CCFG005 Target Category Org",
+        "count": 0,
+        "successCount": 0,
+        "errorCount": 0
+      },
+      "S2AC-X02": {
+        "oracleOrg": "X02 Category Target Org",
+        "apiName": "X02 Category Target Org",
+        "count": 0,
+        "successCount": 0,
+        "errorCount": 0
+      },
+      "a31a1a6e542747ea8bcbfb12bd43b6b9": {
+        "oracleOrg": "台州医院东院区",
+        "apiName": "台州医院东院区",
+        "count": 0,
+        "successCount": 0,
+        "errorCount": 0
+      },
+      "company-target-doris-v4": {
+        "oracleOrg": "10.19.16.105-doris库",
+        "apiName": "10.19.16.105-doris库",
+        "count": 26192075,
+        "successCount": 26192075,
+        "errorCount": 0
+      },
+      "company-target-mysql-5": {
+        "oracleOrg": "mysql库",
+        "apiName": "mysql库",
+        "count": 0,
+        "successCount": 0,
+        "errorCount": 0
+      },
+      "my-target-doris-v4": {
+        "oracleOrg": "doirs库",
+        "apiName": "doirs库",
+        "count": 0,
+        "successCount": 0,
+        "errorCount": 0
+      },
+      "s-dssr1-0906-4": {
+        "oracleOrg": "SNAPSHOT-TEST-目标侧某中心源库-DONOTUSE",
+        "apiName": "SNAPSHOT-TEST-目标侧某中心源库-DONOTUSE",
+        "count": 0,
+        "successCount": 0,
+        "errorCount": 0
+      },
+      "target-doris-v3": {
+        "oracleOrg": "doirs库",
+        "apiName": "doirs库",
+        "count": 0,
+        "successCount": 0,
+        "errorCount": 0
+      },
+      "target-doris-v4": {
+        "oracleOrg": "doirs库",
+        "apiName": "doirs库",
+        "count": 0,
+        "successCount": 0,
+        "errorCount": 0
+      },
+      "target-mysql-5": {
+        "oracleOrg": "mysql库",
+        "apiName": "mysql库",
+        "count": 0,
+        "successCount": 0,
+        "errorCount": 0
+      },
+      "target-oracle": {
+        "oracleOrg": "oracle库",
+        "apiName": "oracle库",
+        "count": 0,
+        "successCount": 0,
+        "errorCount": 0
+      },
+      "target-oracle-WJW": {
+        "oracleOrg": "杭州市第一人民医院",
+        "apiName": "杭州市第一人民医院",
+        "count": 0,
+        "successCount": 0,
+        "errorCount": 0
+      }
+    }
+  },
+  "page": {
+    "1k": {
+      "date": "2026-12-16",
+      "updateTime": "最近更新 2026-12-16 13:10:05",
+      "hero": [
+        {
+          "label": "今日同步量",
+          "num": "2,619.21万条",
+          "title": "26,192,075 条",
+          "numSpan": "2,619.21",
+          "unitSpan": "万条"
+        },
+        {
+          "label": "累计同步量",
+          "num": "9,133.41万条",
+          "title": "91,334,104 条",
+          "numSpan": "9,133.41",
+          "unitSpan": "万条"
+        }
+      ],
+      "heroNumbersMatchOracle": true,
+      "heroExactTitles": [
+        "26,192,075 条",
+        "91,334,104 条"
+      ],
+      "donutEmpty": null,
+      "pctText": "100.00%",
+      "targetDbCountText": "16",
+      "targetVisibleRowCount": 5,
+      "targetWrap": {
+        "clientHeight": 264,
+        "scrollHeight": 264,
+        "hasInternalScroll": false,
+        "overflowY": "hidden"
+      },
+      "visibleTargetRowNames": [
+        "10.19.16.105-doris库",
+        "doirs库",
+        "目标库-oracle",
+        "杭州市第一人民医院",
+        "22"
+      ],
+      "visibleTargetRowNameMismatches": [],
+      "visibleTargetRowCellMismatches": [],
+      "hourlyHover": {
+        "current": {
+          "label": "hour-13",
+          "x": 1667.6,
+          "y": 740.7,
+          "tooltipTexts": [
+            "13时：3,611,648 条"
+          ]
+        },
+        "historical": {
+          "label": "hour-11",
+          "x": 1630.8,
+          "y": 740.7,
+          "tooltipTexts": [
+            "11时：12,027,817 条"
+          ]
+        },
+        "future": {
+          "label": "hour-14",
+          "x": 1686,
+          "y": 740.7,
+          "tooltipTexts": []
+        }
+      },
+      "hourlyHoverMatchesOracle": true,
+      "sevenDayHoversMatchOracle": true,
+      "sourceRowCount": 241,
+      "sourceScrolling": "true",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "pageApiMatchesDirectIgnoringTimestamp": true
+    },
+    "2k": {
+      "date": "2026-12-16",
+      "updateTime": "最近更新 2026-12-16 13:10:05",
+      "hero": [
+        {
+          "label": "今日同步量",
+          "num": "2,619.21万条",
+          "title": "26,192,075 条",
+          "numSpan": "2,619.21",
+          "unitSpan": "万条"
+        },
+        {
+          "label": "累计同步量",
+          "num": "9,133.41万条",
+          "title": "91,334,104 条",
+          "numSpan": "9,133.41",
+          "unitSpan": "万条"
+        }
+      ],
+      "heroNumbersMatchOracle": true,
+      "heroExactTitles": [
+        "26,192,075 条",
+        "91,334,104 条"
+      ],
+      "donutEmpty": null,
+      "pctText": "100.00%",
+      "targetDbCountText": "16",
+      "targetVisibleRowCount": 9,
+      "targetWrap": {
+        "clientHeight": 411,
+        "scrollHeight": 411,
+        "hasInternalScroll": false,
+        "overflowY": "hidden"
+      },
+      "visibleTargetRowNames": [
+        "10.19.16.105-doris库",
+        "doirs库",
+        "目标库-oracle",
+        "杭州市第一人民医院",
+        "22",
+        "CCFG005 Target Category Org",
+        "X02 Category Target Org",
+        "台州医院东院区",
+        "mysql库"
+      ],
+      "visibleTargetRowNameMismatches": [],
+      "visibleTargetRowCellMismatches": [],
+      "hourlyHover": {
+        "current": {
+          "label": "hour-13",
+          "x": 2225.6,
+          "y": 1010,
+          "tooltipTexts": [
+            "13时：3,611,648 条"
+          ]
+        },
+        "historical": {
+          "label": "hour-11",
+          "x": 2173.2,
+          "y": 1010,
+          "tooltipTexts": [
+            "11时：12,027,817 条"
+          ]
+        },
+        "future": {
+          "label": "hour-14",
+          "x": 2251.8,
+          "y": 1010,
+          "tooltipTexts": []
+        }
+      },
+      "hourlyHoverMatchesOracle": true,
+      "sevenDayHoversMatchOracle": true,
+      "sourceRowCount": 241,
+      "sourceScrolling": "true",
+      "consoleErrors": [],
+      "pageErrors": [],
+      "pageApiMatchesDirectIgnoringTimestamp": true
+    }
+  },
+  "hostBefore": "2026-12-16 13:27:07 +0800",
+  "clockNote": "Oracle DB_TIME (13:28:07) is ~+60s ahead of host time (13:27:07); API/Kafka/Oracle snapshot captured within seconds. Page displays Oracle dataUpdateTime verbatim.",
+  "hourlyMismatch": [],
+  "targetNameMismatches": [],
+  "checks": {
+    "api_todaySync_eq_oracle_today_total": true,
+    "api_cumulativeSync_eq_oracle_cumulative_total": true,
+    "api_todaySuccess_eq_oracle_today_success": true,
+    "api_todayError_eq_oracle_today_error": true,
+    "api_todaySuccessRate_100": true,
+    "api_dataUpdateTime_eq_oracle_updateTime": true,
+    "api_todayRatio_eq_oracle_today": true,
+    "api_cumulativeRatio_eq_oracle_cumulative": true,
+    "api_offset_eq_cumulative_total": true,
+    "coverage_counts": true,
+    "api_todayErrorInstitutionCount_0": true,
+    "api_hourly_eq_oracle_all_24": true,
+    "api_hourly_current_is_13": true,
+    "oracle_hourly_sum_eq_today_total": true,
+    "api_seven_day_eq_oracle_daily": true,
+    "dim_cum_source_eq_cumulative": true,
+    "dim_cum_target_eq_cumulative": true,
+    "dim_daily_source_today_eq_today_total": true,
+    "dim_daily_target_today_eq_today_total": true,
+    "api_target_count_eq_16": true,
+    "api_target_keys_eq_active_oracle_targets": true,
+    "api_target_names_eq_oracle_org": true,
+    "page_1k_dom_matches_api_and_oracle": true,
+    "page_2k_dom_matches_api_and_oracle": true
+  },
+  "allChecksPassed": true
+}

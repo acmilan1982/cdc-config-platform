@@ -1,0 +1,430 @@
+{
+  "generatedAtHost": "2026-12-16T14:01:12.854015+08:00",
+  "source": "/root/cdc-handoff/LARGE-SCREEN-KAFKA-SASL-003-REALTIME-20261216/longrun/records/resource-samples.jsonl",
+  "sampleCount": 52,
+  "firstSample": "2026-12-16 09:46:13 +0800",
+  "lastSample": "2026-12-16 14:00:41 +0800",
+  "phaseDefinitions": {
+    "preSync": "samples <= 09:54:59 (before sync-server start ~09:30-09:54 window; reference 09:46/09:50)",
+    "syncActiveBacklog": "09:55:00 .. 13:10:41 (includes consumer wake-up, backlog catch-up and final batch host 13:09:05 / DB 13:10:05)",
+    "postStopIdle": "> 13:10:41 (all samples after last stats update; first 13:15:40)"
+  },
+  "phases": {
+    "preSync": {
+      "sampleCount": 2,
+      "from": "2026-12-16 09:46:13 +0800",
+      "to": "2026-12-16 09:50:24 +0800",
+      "cpuPct1s": {
+        "min": 0.0,
+        "max": 1.0,
+        "avg": 0.5,
+        "last": 1.0,
+        "count": 2
+      },
+      "rssMb": {
+        "min": 586.5,
+        "max": 608.1,
+        "avg": 597.3,
+        "last": 608.1,
+        "count": 2
+      },
+      "rssDeltaKbSum": 22112,
+      "heapUsedMb": {
+        "min": 357.81,
+        "max": 384.91,
+        "avg": 371.36,
+        "last": 384.91,
+        "count": 2
+      },
+      "oldUsedMb": {
+        "min": 23.39,
+        "max": 23.39,
+        "avg": 23.39,
+        "last": 23.39,
+        "count": 2
+      },
+      "metaspaceUsedMb": {
+        "min": 54.91,
+        "max": 54.91,
+        "avg": 54.91,
+        "last": 54.91,
+        "count": 2
+      },
+      "threads": {
+        "min": 40,
+        "max": 42,
+        "avg": 41.0,
+        "last": 42,
+        "count": 2
+      },
+      "hostAvailableMb": {
+        "min": 4721.9,
+        "max": 4749.6,
+        "avg": 4735.75,
+        "last": 4749.6,
+        "count": 2
+      },
+      "diskAvailGb": {
+        "min": 15.608,
+        "max": 15.609,
+        "avg": 15.61,
+        "last": 15.609,
+        "count": 2
+      },
+      "logSizeBytes": {
+        "min": 381047,
+        "max": 467605,
+        "avg": 424326.0,
+        "last": 467605,
+        "count": 2
+      },
+      "logGrowthBytesPerSec": {
+        "min": 345.27,
+        "max": 345.27,
+        "avg": 345.27,
+        "last": 345.27,
+        "count": 1
+      },
+      "ygc": {
+        "start": 12.0,
+        "end": 12.0,
+        "delta": 0.0
+      },
+      "fgc": {
+        "start": 3.0,
+        "end": 3.0,
+        "delta": 0.0
+      },
+      "fgctSec": {
+        "start": 0.234,
+        "end": 0.234,
+        "delta": 0.0
+      },
+      "gctSec": {
+        "start": 0.487,
+        "end": 0.487,
+        "delta": 0.0
+      },
+      "alerts": 0,
+      "backendErrorLinesTotalTracked": 0
+    },
+    "syncActiveBacklog": {
+      "sampleCount": 40,
+      "from": "2026-12-16 09:55:24 +0800",
+      "to": "2026-12-16 13:10:40 +0800",
+      "cpuPct1s": {
+        "min": 0.0,
+        "max": 61.0,
+        "avg": 8.32,
+        "last": 0.0,
+        "count": 40
+      },
+      "rssMb": {
+        "min": 389.5,
+        "max": 985.7,
+        "avg": 481.8,
+        "last": 985.7,
+        "count": 40
+      },
+      "rssDeltaKbSum": 386748,
+      "heapUsedMb": {
+        "min": 42.42,
+        "max": 347.75,
+        "avg": 109.31,
+        "last": 264.54,
+        "count": 40
+      },
+      "oldUsedMb": {
+        "min": 23.4,
+        "max": 78.61,
+        "avg": 54.38,
+        "last": 31.23,
+        "count": 40
+      },
+      "metaspaceUsedMb": {
+        "min": 68.49,
+        "max": 70.8,
+        "avg": 70.08,
+        "last": 70.56,
+        "count": 40
+      },
+      "threads": {
+        "min": 40,
+        "max": 41,
+        "avg": 40.02,
+        "last": 40,
+        "count": 40
+      },
+      "hostAvailableMb": {
+        "min": 4120.0,
+        "max": 4975.3,
+        "avg": 4774.51,
+        "last": 4120.0,
+        "count": 40
+      },
+      "diskAvailGb": {
+        "min": 15.048,
+        "max": 15.623,
+        "avg": 15.29,
+        "last": 15.048,
+        "count": 40
+      },
+      "logSizeBytes": {
+        "min": 962626,
+        "max": 248779340,
+        "avg": 127905451.72,
+        "last": 248779340,
+        "count": 40
+      },
+      "logGrowthBytesPerSec": {
+        "min": 586.6,
+        "max": 216677.0,
+        "avg": 20778.36,
+        "last": 55883.0,
+        "count": 40
+      },
+      "ygc": {
+        "start": 13.0,
+        "end": 2056.0,
+        "delta": 2043.0
+      },
+      "fgc": {
+        "start": 3.0,
+        "end": 4.0,
+        "delta": 1.0
+      },
+      "fgctSec": {
+        "start": 0.234,
+        "end": 0.708,
+        "delta": 0.474
+      },
+      "gctSec": {
+        "start": 0.514,
+        "end": 27.676,
+        "delta": 27.162
+      },
+      "alerts": 17,
+      "backendErrorLinesTotalTracked": 0
+    },
+    "postStopIdle": {
+      "sampleCount": 10,
+      "from": "2026-12-16 13:15:40 +0800",
+      "to": "2026-12-16 14:00:41 +0800",
+      "cpuPct1s": {
+        "min": 0.0,
+        "max": 1.0,
+        "avg": 0.5,
+        "last": 0.0,
+        "count": 10
+      },
+      "rssMb": {
+        "min": 985.8,
+        "max": 986.8,
+        "avg": 986.32,
+        "last": 986.8,
+        "count": 10
+      },
+      "rssDeltaKbSum": 1100,
+      "heapUsedMb": {
+        "min": 104.42,
+        "max": 659.58,
+        "avg": 370.2,
+        "last": 461.66,
+        "count": 10
+      },
+      "oldUsedMb": {
+        "min": 31.23,
+        "max": 31.24,
+        "avg": 31.24,
+        "last": 31.24,
+        "count": 10
+      },
+      "metaspaceUsedMb": {
+        "min": 70.56,
+        "max": 70.57,
+        "avg": 70.57,
+        "last": 70.57,
+        "count": 10
+      },
+      "threads": {
+        "min": 40,
+        "max": 40,
+        "avg": 40.0,
+        "last": 40,
+        "count": 10
+      },
+      "hostAvailableMb": {
+        "min": 3939.9,
+        "max": 4145.3,
+        "avg": 4081.18,
+        "last": 3939.9,
+        "count": 10
+      },
+      "diskAvailGb": {
+        "min": 14.912,
+        "max": 15.036,
+        "avg": 14.99,
+        "last": 14.912,
+        "count": 10
+      },
+      "logSizeBytes": {
+        "min": 248978045,
+        "max": 250908813,
+        "avg": 249943332.5,
+        "last": 250908813,
+        "count": 10
+      },
+      "logGrowthBytesPerSec": {
+        "min": 614.54,
+        "max": 796.18,
+        "avg": 709.54,
+        "last": 709.18,
+        "count": 10
+      },
+      "ygc": {
+        "start": 2056.0,
+        "end": 2057.0,
+        "delta": 1.0
+      },
+      "fgc": {
+        "start": 4.0,
+        "end": 4.0,
+        "delta": 0.0
+      },
+      "fgctSec": {
+        "start": 0.708,
+        "end": 0.708,
+        "delta": 0.0
+      },
+      "gctSec": {
+        "start": 27.676,
+        "end": 27.68,
+        "delta": 0.004
+      },
+      "alerts": 0,
+      "backendErrorLinesTotalTracked": 0
+    }
+  },
+  "peaks": {
+    "cpuPct1s": {
+      "at": "2026-12-16 11:20:46 +0800",
+      "value": 61.0,
+      "rssMb": 542.9,
+      "logGrowthBps": 216677.0
+    },
+    "rssMb": {
+      "at": "2026-12-16 14:00:41 +0800",
+      "value": 986.8,
+      "rssDeltaKb": 72,
+      "heapUsedMb": 461.66,
+      "oldUsedMb": 31.24
+    },
+    "logGrowthBytesPerSec": {
+      "at": "2026-12-16 11:20:46 +0800",
+      "value": 216677.0,
+      "growthBytes": 63226348,
+      "intervalSec": 291.8
+    },
+    "oldUsedMb": {
+      "at": "2026-12-16 13:01:00 +0800",
+      "value": 78.61,
+      "fgc": 3.0
+    },
+    "heapUsedMb": {
+      "at": "2026-12-16 13:30:45 +0800",
+      "value": 659.58,
+      "oldUsedMb": 31.23
+    }
+  },
+  "fullGcTransitions": [
+    {
+      "at": "2026-12-16 13:05:01 +0800",
+      "fgcFrom": 3.0,
+      "fgcTo": 4.0,
+      "fgctSec": 0.708,
+      "oldUsedMbBeforePrevSample": 78.61,
+      "oldUsedMbAtSample": 30.13,
+      "heapUsedMbAtSample": 90.65,
+      "rssMbAtSample": 684.3
+    }
+  ],
+  "memoryGrowthAlerts": [
+    {
+      "at": "2026-12-16 13:10:40 +0800",
+      "alert": "MEMORY_GROWTH_ABNORMAL",
+      "rssMb": 985.7,
+      "rssDeltaKb": 308672,
+      "heapUsedMb": 264.54,
+      "oldUsedMb": 31.23,
+      "metaspaceUsedMb": 70.56
+    }
+  ],
+  "idleStability": {
+    "sampleCount": 10,
+    "from": "2026-12-16 13:15:40 +0800",
+    "to": "2026-12-16 14:00:41 +0800",
+    "cpuPct1s": {
+      "min": 0.0,
+      "max": 1.0,
+      "avg": 0.5
+    },
+    "rssMb": {
+      "first": 985.8,
+      "last": 986.8,
+      "deltaMb": 1.0,
+      "min": 985.8,
+      "max": 986.8
+    },
+    "oldUsedMb": {
+      "first": 31.23,
+      "last": 31.24,
+      "deltaMb": 0.01,
+      "min": 31.23,
+      "max": 31.24
+    },
+    "metaspaceUsedMb": {
+      "first": 70.56,
+      "last": 70.57,
+      "deltaMb": 0.01,
+      "min": 70.56,
+      "max": 70.57
+    },
+    "ygcDeltaInIdle": 1.0,
+    "fgcDeltaInIdle": 0.0,
+    "logGrowthBytesPerSecLate": {
+      "min": 614.54,
+      "max": 796.18,
+      "avg": 714.78
+    },
+    "logGrowthBytesPerSecFirstIdleSample": 662.35,
+    "diskAvailGb": {
+      "first": 15.036,
+      "last": 14.912,
+      "dropGb": 0.124,
+      "projectedMinutesTo5GbLatest": 752.2
+    },
+    "backendErrorLinesTotalTracked": 0,
+    "alertsInIdle": 0
+  },
+  "logRisk": {
+    "logSizeAtStop": 248779340,
+    "logSizeLastSample": 250908813,
+    "logSizeMbLastSample": 239.29,
+    "idleGrowthMbPer5minEquivLatest": 0.203,
+    "diskAvailGbLatest": 14.912,
+    "diskUsePctLatest": 59.68,
+    "projectedMinutesTo5GbLatest": 752.2,
+    "errorLinesTracked": 0,
+    "recommendation": "Add log rotation/retention (or async file appender/level tuning) as a follow-up review item; do not modify logging config or clean logs in this task."
+  },
+  "conclusions": {
+    "cpuRecoveredAfterStop": true,
+    "rssStableAfterStop": true,
+    "oldGenStableAfterStop": true,
+    "metaspaceStableAfterStop": true,
+    "noNewFullGcAfterStop": true,
+    "logGrowthDeclinedAfterStop": true,
+    "noBackendErrorLines": true,
+    "singleFullGcDuringRun": true
+  }
+}
