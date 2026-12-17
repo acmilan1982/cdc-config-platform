@@ -90,6 +90,7 @@ B 版整屏、R1～R4 及 R4 补充修订均已在开发服务器实现并自测
 | 5 · 实现复审与验收（R1 补验） | [LARGE-SCREEN-ACCEPTANCE-001-R1](./prompts/LARGE-SCREEN-ACCEPTANCE-001-R1.md) | 只读抽样现有开发 Kafka 日志，并在开发 Kafka 和 Oracle 中补验首轮 8 个阻断用例。 | A07/A09/A10 已回报通过；结论已并入最终报告 |
 | 5 · Kafka 补验与页面目测准备 | [LARGE-SCREEN-ACCEPTANCE-001-R2](./prompts/LARGE-SCREEN-ACCEPTANCE-001-R2.md) | 使用[开发 Kafka](../../baseline/ENVIRONMENT.md)验证剩余五项，生成并保留非零大屏供负责人实际浏览。 | 审批材料已准备；由 R3 接续执行（方案 A，无需播种） |
 | 5 · Kafka 补验及真实数据展示 | [LARGE-SCREEN-ACCEPTANCE-001-R3](./prompts/LARGE-SCREEN-ACCEPTANCE-001-R3.md) | 先验收剩余五项，通过后按真实进度消费开发日志，在现有页面供负责人目测。 | 已执行并通过：`PASS` 12（A03「提交失败/结果未知」子项 `BLOCKED`），阶段二真实日志页面三面对账通过，停机后续跑与跨日验证通过（2026-12-10），见 [REPORT](reports/LARGE-SCREEN-ACCEPTANCE-001/REPORT.md) |
+| 5 · A03 事务恢复补验 | [LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001](./prompts/LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001.md) | 在隔离 Oracle Schema 和专用 Kafka Topic 验证提交前回滚、提交后调用方收到异常及重启恢复，核对位点与五表。 | 2026-12-17 方案 B 已确认，待第一阶段只读预检。环境创建、测试写入及清理分别审批。历史子项保持 `BLOCKED`，待专项证据复审。 |
 
 后续修正任务单独登记。交付后在原任务行回写结果。
 
