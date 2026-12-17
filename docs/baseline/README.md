@@ -30,6 +30,9 @@
 
 - [FEATURE_DEVELOPMENT_AND_ADJUSTMENT_PROCESS.md](./FEATURE_DEVELOPMENT_AND_ADJUSTMENT_PROCESS.md) — Feature 开发与调整标准流程（含功能目录、分步实施、任务登记、验收回写和新会话接手）。
 
+- 交接长篇审批材料和报告时，先按[开发规则 §11](./DEVELOPMENT_RULES.md)确定留存范围，再按[开发流程 §20.4](./FEATURE_DEVELOPMENT_AND_ADJUSTMENT_PROCESS.md#git-review-handoff)发布与复审。
+- 新 Agent 会话接手已有任务时，使用[续接模板 §21.5](./FEATURE_DEVELOPMENT_AND_ADJUSTMENT_PROCESS.md#agent-session-handoff)，按[CLAUDE.md](../../CLAUDE.md) §3、§5、§6 核对现场与授权。
+
 ## 数据库基线与 Feature 基线入口
 
 - 数据库基线：[docs/database/](../database/README.md) — 已批准（APPROVED，PROJECT-DATABASE-BASELINE-APPROVAL-001）：14 张表、15 条逻辑关系（已确认 12、高度可信 3、待确认 0）、4 项候选物理设计 PENDING_DECISION。
