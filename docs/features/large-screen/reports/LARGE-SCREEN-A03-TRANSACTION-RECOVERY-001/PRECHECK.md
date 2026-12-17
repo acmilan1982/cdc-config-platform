@@ -5,14 +5,15 @@
 任务文档基准版本：`35e4259c79e61717608bced393d99face460d9bd`
 分支：`develop`
 任务状态：第一阶段完成只读预检与设计；**未执行任何数据库写入、Kafka 写入、ZooKeeper 写入、服务启动、消费者运行、集成测试、构建或 Git 暂存/提交/推送。到此停止等待负责人复审。**
-材料发布状态：**O1、O2、O3、K1、K2、K3 六个审批包当前均为 `PENDING_APPROVAL`；后续仅将本目录 5 个审阅材料发布至 GitHub 供远程复审的文档发布授权，不构成任何审批包的执行授权。**
+材料发布状态：**O1、O2-A、O2-B、O3、K1、K2、K3 共七个审批包/子项当前均为 `PENDING_APPROVAL`；此前仅将本目录 5 个审阅材料发布至 GitHub 供远程复审的文档发布授权，不构成任何审批包的执行授权。**
+修订状态：R1（`LARGE-SCREEN-A03-TRANSACTION-RECOVERY-001-APPROVAL-R1`，静态修订，未连接 Oracle/Kafka/ZooKeeper、未执行任何 SQL/命令/构建/测试）。
 
 ## 1. 阶段边界与结论
 
 - 本阶段仅执行只读检查、代码调用链核对、Oracle 元数据与权限查询、Kafka 认证/集群/拟用 Topic 元数据读取，以及审批材料编写。
 - 历史 A03 案例级结论与提交异常子项保持原判，不重做历史积压、页面、性能验收，不改需求、验收基线或历史报告。
 - 现有 `FakeCommitter`、`Mockito`、A12 真实 CAS 竞争及正常消费可作辅助证据，但不能单独证明“写入一半后 Oracle 回滚”；本专项以隔离 Schema + 专用 Topic + 真实 Spring 事务 + 确定性测试侧异常注入补验。
-- 当前未决授权：Oracle 环境创建、Oracle 测试写入、Oracle 清理、Kafka Topic 创建、Kafka 合成消息写入/消费、Kafka Topic 删除，全部待负责人分别明确批准；任一包获批不得推定其他包获批。
+- 当前未决授权：Oracle 环境创建（O1）、测试代码与离线构建（O2-A）、Oracle 测试写入与真实事务 IT（O2-B）、Oracle 清理（O3）、Kafka Topic 创建（K1）、Kafka 合成消息写入/真实消费（K2，首轮限 31 条）、Kafka Topic 删除（K3），共七个包/子项全部待负责人分别明确批准；任一包/子项获批不得推定其他包/子项获批。O2-A 仅允许新增列明测试代码、Kafka 管理辅助程序、隔离编译、默认禁用检查及离线定向回归，不授权真实 Oracle/Kafka 连接或写入。建议执行顺序：`O1 → O2-A → K1 → O2-B 与 K2 → O3 与 K3`。
 - 第一阶段实际外部操作：Oracle 开发库 `CDC` 账号仅执行 `SELECT` 查询数据字典、身份、权限、对象与约束元数据；Kafka 仅执行 `AdminClient.describeCluster()` 与 `listTopics()` 读取认证/集群/Topic 元数据，已关闭 AdminClient；未连接 ZooKeeper；未写入仓库外其他位置（仓库外仅受限证据目录）。
 
 ## 2. Git 与工作区预检
@@ -95,7 +96,7 @@
 | 真实 Spring 事务 | 可行：`KafkaStatsBatchService` 为 Spring `@Service`，`@Transactional(rollbackFor=Exception.class)`；测试用非 Web 最小 Spring 上下文注册真实 DataSource/DataSourceTransactionManager/SqlSessionFactory 与代理 bean，方法外不持有包裹用例事务 |
 | 确定性异常注入 | 可行：测试侧 MyBatis `Interceptor` 拦截 `Executor.update` 与 `StatementHandler.prepare`，在目标 SQL 真实执行并取得影响行数后按一次性钩子抛异常；可精确命中 T02/T03/T04 及 T07/T08 场景 |
 | 独立提交态核对 | 可行：每次核对使用 DriverManager 新建物理连接，先 `SET TRANSACTION READ ONLY`，记录 `SESSION_USER`/`CURRENT_SCHEMA`/SID，读取隔离 Schema 六表与行级差异，不复用旧快照/连接 |
-| 专用 Kafka Topic | 可行但待 K1 审批：SASL 元数据连接成功；单 Broker；8 个拟用 Topic 均不存在；创建/生产/消费/删除权限只读检查不能证明，需执行时验证 |
+| 专用 Kafka Topic | 可行但待 O2-A/K1 审批：SASL 元数据连接成功；单 Broker；8 个拟用 Topic 均不存在；O2-A 完成代码新增/编译且 K1 单独获批后才允许 AdminClient describe/create；创建/生产/消费/删除权限只读检查不能证明，需执行时验证 |
 | 认证配置隔离 | 可行：读取仓库外 `/agent/cdc-config-platform-config/application.yml`（目录 0700/文件 0600），经生产 `KafkaConnectionProperties`/`KafkaClientPropertiesBuilder` 加载；不回显口令/JAAS/全量配置，不写入仓库 |
 | 不修改生产代码/既有测试 | 可行：仅计划新增 `backend/src/test/java/com/bsoft/cdcconfig/largescreen/stats/kafka/` 下 `*IT` 与辅助类；正常构建默认不选择、不连接外部资源 |
 
@@ -186,8 +187,8 @@
 - 拟建隔离账号 `LSA03TR01` 最小权限：`CREATE SESSION`、`CREATE TABLE`、默认表空间 `USERS`、临时表空间 `TEMP`、`QUOTA 64M ON USERS`；不授予 `DBA`、`RESOURCE`、`CREATE ANY TABLE`、`CREATE ANY PROCEDURE`、`UNLIMITED TABLESPACE` 等。
 - 测试运行账号直接以 `LSA03TR01` 连接，使用自身 Schema 对象；不访问 `CDC` 业务 Schema，不使用同义词/跨库链接/触发器/对象授权。
 - 执行 `SETUP.sql`（`CREATE USER`、`ALTER USER`、`GRANT`、`CREATE TABLE`）与 `CLEANUP.sql`（`DROP TABLE`、`DROP USER`）需要 `CREATE USER`、`DROP USER`、`GRANT`、`DROP ANY TABLE`（或由对象所有者执行）等管理权限；**现有证据只证明 `CDC` 拥有 `CONNECT`/`DBA`/`RESOURCE` 角色，未直接证明上述具体系统权限，记录为未知（UNKNOWN）**。
-- 执行前处理：由负责人决定先执行只读权限查询确认（如 `SESSION_PRIVS`/`USER_SYS_PRIVS`，需另行授权），或由 DBA/明确授权的管理员执行 `SETUP.sql` 与 `CLEANUP.sql`（管理员执行 STEP 1/3/4 及清理 STEP 1/2/4/5，STEP 2 建表仍由 `LSA03TR01` 连接执行）；不自行提权、改角色或切换连接，不退回 CDC 业务表实验。
-- 尚未创建项（建后复核清单）：`LSA03TR01` 用户存在且 OPEN；默认/临时表空间；仅 2 项系统权限、0 角色、0 对象授权；USERS 配额 64M；精确 6 张表、7 个索引（6 主键索引 + 1 非唯一索引）、全部约束 VALID；无同义词/DB 链接/触发器/视图/序列/过程；`SESSION_USER`/`CURRENT_SCHEMA` 校验通过；六表初始为空；位点与五表同构差异核对。
+- 执行前处理：由负责人决定先执行只读权限查询确认（如 `SESSION_PRIVS`/`USER_SYS_PRIVS`，需另行授权），或由 DBA/明确授权的管理员执行 `SETUP.sql` 与 `CLEANUP.sql`；两脚本均严格分段、禁止以单一账号执行整份脚本：管理员段 A/段 C 以 `&&expected_admin_user` 校验 `DB_NAME=PROD`、执行身份与所需系统权限；建表/删表段 B 必须以 `LSA03TR01` 新连接执行，并在每次 DDL 前校验 `DB_NAME=PROD`、`SESSION_USER/CURRENT_SCHEMA/CURRENT_USER=LSA03TR01`；各段启用 `WHENEVER OSERROR/SQLERROR EXIT FAILURE ROLLBACK` 失败即停止，且 DDL 隐式提交不可回滚；不自行提权、改角色或切换连接，不退回 CDC 业务表实验。
+- 尚未创建项（建后硬断言与复核清单，`SETUP.sql` 已逐项硬断言）：`LSA03TR01` 用户存在且 OPEN；默认/临时表空间；**系统权限总数恰好为 2 且仅 `CREATE SESSION`/`CREATE TABLE`、无 `ADMIN_OPTION`**；无角色/对象授权/列授权；仅 USERS 64M 配额；精确 6 张表、7 个索引（6 主键唯一索引 + 1 非唯一索引）、68 个启用且校验 P/C 约束；无同义词/DB 链接/触发器/视图/序列/过程；`SESSION_USER`/`CURRENT_SCHEMA` 校验通过；六表初始为空；位点与五表同构差异核对；原 STEP 4 可选检查已调整为强制检查。
 - 只读局限/未知项：未执行任何 DDL/DML，因此建库可行性仅在权限元数据层面确认；实际创建结果、对象编译/约束状态、账号登录会话身份须在 O1 获批创建后只读复核；表空间自动扩展上限与配额行为以实际创建结果为准。
 
 ## 6. Kafka 只读元数据预检
@@ -211,7 +212,7 @@
 | Kafka CLI | 服务器未发现 `kafka-topics.sh` 等可执行脚本；Kafka 管理命令计划由测试目录审核通过的 Java AdminClient 辅助类执行（需 K1/K3 授权） |
 | 外部条件/版本 | 单 Broker；SASL PLAIN 认证成功；Broker 版本未在只读探针中采集，执行前以 AdminClient/describe 结果记录；未启动/停止任何 Broker、sync-server、平台后端、前端或其他服务 |
 | 资源冲突 | 检查时 8 个拟用 Topic 全部不存在；执行创建前必须再次精确校验，如出现同名 Topic 立即停止，不接管、不删除既有对象 |
-| 权限未知项 | 只读元数据检查只能证明认证、集群描述与 Topic 列表权限；**不能证明生产消息、消费、创建 Topic、删除 Topic、修改配置/ACL 的权限**；执行前以 K1/K2 获批后的实际管理/收发调用验证，任何权限失败或 UnexpectedTopic 状态立即停止并保留脱敏错误 |
+| 权限未知项 | 只读元数据检查只能证明认证、集群描述与 Topic 列表权限；**不能证明生产消息、消费、创建 Topic、删除 Topic、修改配置/ACL 的权限**；执行前以 O2-A 完成且 K1/K2 分别获批（K3 清理时 O2-A+K3）后的实际管理/收发调用验证，任何权限失败或 UnexpectedTopic 状态立即停止并保留脱敏错误 |
 | 客户端权限需求 | 测试 Consumer（真实 Kafka Consumer）：集群/Topic 元数据读取（`DESCRIBE`）与专用 Topic `READ`；测试 Producer：专用 Topic `WRITE`（`acks=all`，禁用自动建 Topic 依赖）；AdminClient 辅助：集群/Topic 描述、K1 创建/校验专用 Topic（`CREATE`）、K3 删除专用 Topic（`DELETE`）；不设置消费组、不提交 Kafka 位点、不修改 ACL、不操作 ZooKeeper；`client.id` 使用本任务运行标识 |
 
 只读探针未发现残留进程。
@@ -226,10 +227,10 @@
 
 ## 8. 未决条件与停止点
 
-1. 六个审批包当前状态均为 `PENDING_APPROVAL`：Oracle 环境创建（O1）、Oracle 测试写入（O2）、Oracle 清理（O3）；Kafka Topic 创建（K1）、合成消息写入/消费（K2）、Topic 删除（K3）均未获批；测试代码新增与隔离构建执行纳入 O2 审批范围。
-2. `LSA03TR01` 建后复核、实际权限/配额/约束验证尚未执行（需 O1 获批）。
-3. Kafka 创建/生产/消费/删除权限尚未证明（只读限制）；专用 Topic 创建前需再次精确确认不存在。
+1. 七个审批包/子项当前状态均为 `PENDING_APPROVAL`：Oracle 环境创建（O1）、测试代码与离线构建（O2-A）、Oracle 测试写入与真实事务 IT（O2-B）、Oracle 清理（O3）；Kafka Topic 创建（K1）、合成消息写入/真实消费（K2，首轮限 31 条、禁止自动复跑/追加）、Topic 删除（K3）均未获批；测试代码新增、Kafka 管理辅助程序、隔离编译、默认禁用检查与离线定向回归纳入 O2-A；真实 Oracle 夹具写入与真实事务 IT 纳入 O2-B；两者分别授权。
+2. `LSA03TR01` 建后复核、实际权限/配额/约束验证尚未执行（需 O1 获批）；O1 建后复核通过是真实事务 IT 的前提之一。K1 创建复核通过亦为真实事务 IT 前提；真实事务 IT 还须 O2-A 已完成、O2-B 与 K2 均明确获批。
+3. Kafka 创建/生产/消费/删除权限尚未证明（只读限制）；专用 Topic 创建前需再次精确确认不存在；Kafka Topic 创建须 `O2-A 已完成 + K1 获批`，删除须 `O2-A 已完成 + K3 获批`；K2 首轮仅 31 条合成消息，禁止自动复跑或追加，复跑须先报告五项状态并取得新授权。
 4. 第二阶段执行前需重新核对：分支/HEAD/工作区、外置配置不可变/0600、Schema 身份与对象精确白名单、Token/Topic 白名单、无既有冲突对象、授权未超期。
-5. 若 O1/O2/O3/K1/K2/K3 中任一未获明确批准，或执行时出现身份不符、资源冲突、真实产品缺陷、错误身份、越界风险、超期，立即停止并保留证据，不自行修复、不扩大权限、不接手既有对象。
+5. 若 O1/O2-A/O2-B/O3/K1/K2/K3 中任一未获明确批准，或执行时出现身份不符、资源冲突、真实产品缺陷、错误身份、越界风险、超期，立即停止并保留证据，不自行修复、不扩大权限、不接手既有对象；创建阶段部分成功时不得直接套用完整 `CLEANUP.sql`，须保留现场并另行申请精确清理授权。
 
 **第一阶段到此停止，等待负责人复审与各审批包分别批准。**
