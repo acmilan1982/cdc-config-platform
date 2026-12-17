@@ -1,0 +1,675 @@
+package com.bsoft.cdcconfig.largescreen.stats.kafka;
+
+import org.apache.kafka.clients.admin.AdminClient;
+import org.apache.kafka.clients.admin.AdminClientConfig;
+import org.apache.kafka.clients.admin.Config;
+import org.apache.kafka.clients.admin.ConfigEntry;
+import org.apache.kafka.clients.admin.CreateTopicsResult;
+import org.apache.kafka.clients.admin.DeleteTopicsResult;
+import org.apache.kafka.clients.admin.DescribeClusterResult;
+import org.apache.kafka.clients.admin.DescribeConfigsResult;
+import org.apache.kafka.clients.admin.DescribeTopicsResult;
+import org.apache.kafka.clients.admin.ListTopicsResult;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.admin.TopicDescription;
+import org.apache.kafka.common.TopicPartitionInfo;
+import org.apache.kafka.common.config.ConfigResource;
+import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
+import org.apache.kafka.common.KafkaFuture;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+/**
+ * Kafka 管理辅助类：仅对 8 个精确专用 Topic 白名单执行 describe/create/delete。
+ * 校验集群 ID 与 Broker 数、单分区/单副本、无自定义 Topic 配置；
+ * 拒绝任何非白名单、通配符或已存在冲突对象；输出仅包含脱敏元数据。
+ */
+public class A03KafkaTopicAdmin implements AutoCloseable {
+
+    private static final long CLUSTER_TIMEOUT_SECONDS = 15L;
+    private static final long DESCRIBE_TIMEOUT_SECONDS = 15L;
+    private static final long CONFIG_TIMEOUT_SECONDS = 15L;
+    private static final long MUTATE_TIMEOUT_SECONDS = 30L;
+    private static final long LIST_TIMEOUT_SECONDS = 15L;
+    private static final long CLOSE_TIMEOUT_SECONDS = 5L;
+    private static final int EXPECTED_PARTITIONS = 1;
+    private static final short EXPECTED_REPLICATION = 1;
+    private static final int EXPECTED_BROKERS = 1;
+
+    public static final class AdminOperationException extends RuntimeException {
+        private final String sanitizedDetails;
+
+        AdminOperationException(String message, String sanitizedDetails) {
+            super(message);
+            this.sanitizedDetails = sanitizedDetails == null ? "" : sanitizedDetails;
+        }
+
+        public String getSanitizedDetails() {
+            return sanitizedDetails;
+        }
+    }
+
+    public static final class ClusterInfo {
+        private final String clusterId;
+        private final int brokerCount;
+
+        private ClusterInfo(String clusterId, int brokerCount) {
+            this.clusterId = clusterId;
+            this.brokerCount = brokerCount;
+        }
+
+        public String getClusterId() { return clusterId; }
+
+        public int getBrokerCount() { return brokerCount; }
+
+        public String describeLine() {
+            return "clusterId=" + clusterId + " brokerCount=" + brokerCount;
+        }
+    }
+
+    public static final class TopicMeta {
+        private final String name;
+        private final boolean exists;
+        private final int partitionCount;
+        private final int replicationFactor;
+        private final boolean partitionZeroPresent;
+        private final List<String> customConfigNames;
+
+        private TopicMeta(String name,
+                          boolean exists,
+                          int partitionCount,
+                          int replicationFactor,
+                          boolean partitionZeroPresent,
+                          List<String> customConfigNames) {
+            this.name = name;
+            this.exists = exists;
+            this.partitionCount = partitionCount;
+            this.replicationFactor = replicationFactor;
+            this.partitionZeroPresent = partitionZeroPresent;
+            this.customConfigNames = Collections.unmodifiableList(
+                    new ArrayList<>(customConfigNames));
+        }
+
+        public String getName() { return name; }
+
+        public boolean isExists() { return exists; }
+
+        public int getPartitionCount() { return partitionCount; }
+
+        public int getReplicationFactor() { return replicationFactor; }
+
+        public boolean isPartitionZeroPresent() { return partitionZeroPresent; }
+
+        public List<String> getCustomConfigNames() { return customConfigNames; }
+
+        public boolean isExpectedShape() {
+            return exists
+                    && partitionCount == EXPECTED_PARTITIONS
+                    && replicationFactor == EXPECTED_REPLICATION
+                    && partitionZeroPresent
+                    && customConfigNames.isEmpty();
+        }
+
+        public String describeLine() {
+            return "topic=" + name
+                    + " exists=" + exists
+                    + " partitions=" + partitionCount
+                    + " replicationFactor=" + replicationFactor
+                    + " partition0=" + partitionZeroPresent
+                    + " customConfigs=" + customConfigNames;
+        }
+    }
+
+    public static final class DescribeResult {
+        private final ClusterInfo cluster;
+        private final Map<String, TopicMeta> topics;
+        private final Set<String> allTopics;
+
+        private DescribeResult(ClusterInfo cluster,
+                               Map<String, TopicMeta> topics,
+                               Set<String> allTopics) {
+            this.cluster = cluster;
+            this.topics = Collections.unmodifiableMap(new LinkedHashMap<>(topics));
+            this.allTopics = Collections.unmodifiableSet(new TreeSet<>(allTopics));
+        }
+
+        public ClusterInfo getCluster() { return cluster; }
+
+        public Map<String, TopicMeta> getTopics() { return topics; }
+
+        public Set<String> getAllTopics() { return allTopics; }
+
+        public String toSanitizedText() {
+            StringBuilder sb = new StringBuilder();
+            sb.append("command=describe status=OK\n");
+            sb.append(cluster.describeLine()).append('\n');
+            for (TopicMeta meta : topics.values()) {
+                sb.append(meta.describeLine()).append('\n');
+            }
+            sb.append("allTopicsCount=").append(allTopics.size()).append('\n');
+            sb.append("allTopics=").append(allTopics).append('\n');
+            return sb.toString();
+        }
+    }
+
+    public static final class CreateResult {
+        private final ClusterInfo cluster;
+        private final Map<String, TopicMeta> preDescribe;
+        private final Map<String, String> statuses;
+        private final Map<String, TopicMeta> postDescribe;
+        private final List<String> errors;
+
+        private CreateResult(ClusterInfo cluster,
+                             Map<String, TopicMeta> preDescribe,
+                             Map<String, String> statuses,
+                             Map<String, TopicMeta> postDescribe,
+                             List<String> errors) {
+            this.cluster = cluster;
+            this.preDescribe = Collections.unmodifiableMap(new LinkedHashMap<>(preDescribe));
+            this.statuses = Collections.unmodifiableMap(new LinkedHashMap<>(statuses));
+            this.postDescribe = Collections.unmodifiableMap(new LinkedHashMap<>(postDescribe));
+            this.errors = Collections.unmodifiableList(new ArrayList<>(errors));
+        }
+
+        public ClusterInfo getCluster() { return cluster; }
+
+        public Map<String, TopicMeta> getPreDescribe() { return preDescribe; }
+
+        public Map<String, String> getStatuses() { return statuses; }
+
+        public Map<String, TopicMeta> getPostDescribe() { return postDescribe; }
+
+        public List<String> getErrors() { return errors; }
+
+        public String toSanitizedText() {
+            StringBuilder sb = new StringBuilder();
+            sb.append("command=create status=").append(errors.isEmpty() ? "OK" : "FAILED")
+                    .append('\n');
+            sb.append(cluster.describeLine()).append('\n');
+            sb.append("preDescribe:\n");
+            for (TopicMeta meta : preDescribe.values()) {
+                sb.append("  ").append(meta.describeLine()).append('\n');
+            }
+            sb.append("createStatus:\n");
+            for (Map.Entry<String, String> entry : statuses.entrySet()) {
+                sb.append("  topic=").append(entry.getKey())
+                        .append(" status=").append(entry.getValue()).append('\n');
+            }
+            sb.append("postDescribe:\n");
+            for (TopicMeta meta : postDescribe.values()) {
+                sb.append("  ").append(meta.describeLine()).append('\n');
+            }
+            if (!errors.isEmpty()) {
+                sb.append("errors:\n");
+                for (String error : errors) {
+                    sb.append("  ").append(error).append('\n');
+                }
+            }
+            return sb.toString();
+        }
+    }
+
+    public static final class DeleteResult {
+        private final ClusterInfo cluster;
+        private final Map<String, TopicMeta> preDescribe;
+        private final Map<String, String> statuses;
+        private final Map<String, TopicMeta> postDescribe;
+        private final Set<String> otherTopicsBefore;
+        private final Set<String> otherTopicsAfter;
+        private final boolean officialTopicBefore;
+        private final boolean officialTopicAfter;
+        private final List<String> errors;
+
+        private DeleteResult(ClusterInfo cluster,
+                             Map<String, TopicMeta> preDescribe,
+                             Map<String, String> statuses,
+                             Map<String, TopicMeta> postDescribe,
+                             Set<String> otherTopicsBefore,
+                             Set<String> otherTopicsAfter,
+                             boolean officialTopicBefore,
+                             boolean officialTopicAfter,
+                             List<String> errors) {
+            this.cluster = cluster;
+            this.preDescribe = Collections.unmodifiableMap(new LinkedHashMap<>(preDescribe));
+            this.statuses = Collections.unmodifiableMap(new LinkedHashMap<>(statuses));
+            this.postDescribe = Collections.unmodifiableMap(new LinkedHashMap<>(postDescribe));
+            this.otherTopicsBefore = Collections.unmodifiableSet(new TreeSet<>(otherTopicsBefore));
+            this.otherTopicsAfter = Collections.unmodifiableSet(new TreeSet<>(otherTopicsAfter));
+            this.officialTopicBefore = officialTopicBefore;
+            this.officialTopicAfter = officialTopicAfter;
+            this.errors = Collections.unmodifiableList(new ArrayList<>(errors));
+        }
+
+        public ClusterInfo getCluster() { return cluster; }
+
+        public Map<String, TopicMeta> getPreDescribe() { return preDescribe; }
+
+        public Map<String, String> getStatuses() { return statuses; }
+
+        public Map<String, TopicMeta> getPostDescribe() { return postDescribe; }
+
+        public Set<String> getOtherTopicsBefore() { return otherTopicsBefore; }
+
+        public Set<String> getOtherTopicsAfter() { return otherTopicsAfter; }
+
+        public boolean isOfficialTopicBefore() { return officialTopicBefore; }
+
+        public boolean isOfficialTopicAfter() { return officialTopicAfter; }
+
+        public List<String> getErrors() { return errors; }
+
+        public String toSanitizedText() {
+            StringBuilder sb = new StringBuilder();
+            sb.append("command=delete status=").append(errors.isEmpty() ? "OK" : "FAILED")
+                    .append('\n');
+            sb.append(cluster.describeLine()).append('\n');
+            sb.append("preDescribe:\n");
+            for (TopicMeta meta : preDescribe.values()) {
+                sb.append("  ").append(meta.describeLine()).append('\n');
+            }
+            sb.append("deleteStatus:\n");
+            for (Map.Entry<String, String> entry : statuses.entrySet()) {
+                sb.append("  topic=").append(entry.getKey())
+                        .append(" status=").append(entry.getValue()).append('\n');
+            }
+            sb.append("postDescribe:\n");
+            for (TopicMeta meta : postDescribe.values()) {
+                sb.append("  ").append(meta.describeLine()).append('\n');
+            }
+            sb.append("otherTopicsBefore=").append(otherTopicsBefore).append('\n');
+            sb.append("otherTopicsAfter=").append(otherTopicsAfter).append('\n');
+            sb.append("officialTopicBefore=").append(officialTopicBefore)
+                    .append(" officialTopicAfter=").append(officialTopicAfter).append('\n');
+            if (!errors.isEmpty()) {
+                sb.append("errors:\n");
+                for (String error : errors) {
+                    sb.append("  ").append(error).append('\n');
+                }
+            }
+            return sb.toString();
+        }
+    }
+
+    private final AdminClient adminClient;
+    private boolean closed;
+
+    public A03KafkaTopicAdmin(A03ExternalConfigLoader.KafkaClientConfig kafkaConfig) {
+        if (kafkaConfig == null) {
+            throw new IllegalArgumentException("kafkaConfig is null");
+        }
+        Map<String, Object> properties = kafkaConfig.copyClientProperties();
+        if (properties.containsKey("group.id")) {
+            throw new IllegalStateException("Admin properties must not contain group.id");
+        }
+        Object bootstrap = properties.get("bootstrap.servers");
+        if (!(bootstrap instanceof String)
+                || !A03TestMessages.APPROVED_BOOTSTRAP.equals(((String) bootstrap).trim())) {
+            throw new IllegalStateException("Admin bootstrap.servers mismatch");
+        }
+        if (!"SASL_PLAINTEXT".equals(properties.get("security.protocol"))
+                || !"PLAIN".equals(properties.get("sasl.mechanism"))) {
+            throw new IllegalStateException("Admin SASL configuration mismatch");
+        }
+        Object jaas = properties.get("sasl.jaas.config");
+        if (!(jaas instanceof String) || !((String) jaas)
+                .startsWith("org.apache.kafka.common.security.plain.PlainLoginModule")) {
+            throw new IllegalStateException("Admin JAAS config has unexpected format");
+        }
+        String suffix = DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS").format(LocalDateTime.now());
+        properties.put(AdminClientConfig.CLIENT_ID_CONFIG, "A03TR01-admin-" + suffix);
+        this.adminClient = AdminClient.create(properties);
+    }
+
+    private static void requireApprovedTopic(String name) {
+        if (name == null || name.trim().isEmpty()) {
+            throw new IllegalArgumentException("Topic name is blank");
+        }
+        if (name.indexOf('*') >= 0 || name.indexOf('?') >= 0) {
+            throw new IllegalArgumentException("Wildcard topic pattern is forbidden: " + name);
+        }
+        if (!A03TestMessages.isApprovedTopic(name)) {
+            throw new IllegalArgumentException("Topic is not in approved whitelist: " + name);
+        }
+    }
+
+    public ClusterInfo validateCluster() {
+        ensureOpen();
+        DescribeClusterResult described = adminClient.describeCluster();
+        String clusterId;
+        int brokerCount;
+        try {
+            clusterId = described.clusterId().get(CLUSTER_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            brokerCount = described.nodes().get(CLUSTER_TIMEOUT_SECONDS, TimeUnit.SECONDS).size();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AdminOperationException("Interrupted while describing Kafka cluster", "");
+        } catch (TimeoutException e) {
+            throw new AdminOperationException("Timed out describing Kafka cluster", "");
+        } catch (ExecutionException e) {
+            throw new AdminOperationException("Failed to describe Kafka cluster: "
+                    + simpleName(e.getCause()), "");
+        }
+        if (!A03TestMessages.APPROVED_CLUSTER_ID.equals(clusterId)) {
+            throw new AdminOperationException(
+                    "Kafka cluster id mismatch: expected=" + A03TestMessages.APPROVED_CLUSTER_ID
+                            + ", actual=" + clusterId, "");
+        }
+        if (brokerCount != EXPECTED_BROKERS) {
+            throw new AdminOperationException(
+                    "Kafka broker count mismatch: expected=" + EXPECTED_BROKERS
+                            + ", actual=" + brokerCount, "");
+        }
+        return new ClusterInfo(clusterId, brokerCount);
+    }
+
+    public TopicMeta describeTopicRaw(String name) {
+        requireApprovedTopic(name);
+        ensureOpen();
+        DescribeTopicsResult described =
+                adminClient.describeTopics(Collections.singletonList(name));
+        KafkaFuture<TopicDescription> future = described.topicNameValues().get(name);
+        if (future == null) {
+            throw new AdminOperationException("Describe topics returned no future for " + name, "");
+        }
+        TopicDescription description;
+        try {
+            description = future.get(DESCRIBE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AdminOperationException("Interrupted while describing topic " + name, "");
+        } catch (TimeoutException e) {
+            throw new AdminOperationException("Timed out describing topic " + name, "");
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof UnknownTopicOrPartitionException) {
+                return new TopicMeta(name, false, 0, 0, false,
+                        Collections.<String>emptyList());
+            }
+            throw new AdminOperationException("Failed to describe topic " + name + ": "
+                    + simpleName(cause), "");
+        }
+        if (description == null) {
+            throw new AdminOperationException("Topic description is null for " + name, "");
+        }
+        int partitionCount = 0;
+        int replicationFactor = 0;
+        boolean partitionZeroPresent = false;
+        if (description.partitions() != null) {
+            partitionCount = description.partitions().size();
+            for (TopicPartitionInfo info : description.partitions()) {
+                if (info.partition() == 0) {
+                    partitionZeroPresent = true;
+                }
+                if (info.replicas() != null) {
+                    replicationFactor = Math.max(replicationFactor, info.replicas().size());
+                }
+            }
+        }
+        List<String> customConfigs = readCustomTopicConfigNames(name);
+        return new TopicMeta(name, true, partitionCount, replicationFactor,
+                partitionZeroPresent, customConfigs);
+    }
+
+    private List<String> readCustomTopicConfigNames(String name) {
+        ConfigResource resource = new ConfigResource(ConfigResource.Type.TOPIC, name);
+        DescribeConfigsResult described =
+                adminClient.describeConfigs(Collections.singletonList(resource));
+        KafkaFuture<Config> future = described.values().get(resource);
+        if (future == null) {
+            throw new AdminOperationException("Describe configs returned no future for " + name, "");
+        }
+        Config config;
+        try {
+            config = future.get(CONFIG_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AdminOperationException("Interrupted while describing configs of " + name, "");
+        } catch (TimeoutException e) {
+            throw new AdminOperationException("Timed out describing configs of " + name, "");
+        } catch (ExecutionException e) {
+            throw new AdminOperationException("Failed to describe configs of " + name + ": "
+                    + simpleName(e.getCause()), "");
+        }
+        List<String> names = new ArrayList<>();
+        if (config != null) {
+            for (ConfigEntry entry : config.entries()) {
+                if (entry.source() == ConfigEntry.ConfigSource.DYNAMIC_TOPIC_CONFIG) {
+                    names.add(entry.name());
+                }
+            }
+        }
+        Collections.sort(names);
+        return names;
+    }
+
+    private Set<String> listAllTopicNames() {
+        ListTopicsResult result = adminClient.listTopics();
+        try {
+            Set<String> names = result.names().get(LIST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            return names == null ? new TreeSet<String>() : new TreeSet<>(names);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AdminOperationException("Interrupted while listing Kafka topics", "");
+        } catch (TimeoutException e) {
+            throw new AdminOperationException("Timed out listing Kafka topics", "");
+        } catch (ExecutionException e) {
+            throw new AdminOperationException("Failed to list Kafka topics: "
+                    + simpleName(e.getCause()), "");
+        }
+    }
+
+    public DescribeResult describe() {
+        ClusterInfo cluster = validateCluster();
+        Map<String, TopicMeta> topics = new LinkedHashMap<>();
+        for (String name : A03TestMessages.APPROVED_TOPICS) {
+            topics.put(name, describeTopicRaw(name));
+        }
+        Set<String> allTopics = listAllTopicNames();
+        return new DescribeResult(cluster, topics, allTopics);
+    }
+
+    public CreateResult create() {
+        ClusterInfo cluster = validateCluster();
+        Map<String, TopicMeta> pre = new LinkedHashMap<>();
+        List<String> preExisting = new ArrayList<>();
+        for (String name : A03TestMessages.APPROVED_TOPICS) {
+            TopicMeta meta = describeTopicRaw(name);
+            pre.put(name, meta);
+            if (meta.isExists()) {
+                preExisting.add(name);
+            }
+        }
+        if (!preExisting.isEmpty()) {
+            CreateResult partial = new CreateResult(cluster, pre,
+                    Collections.<String, String>emptyMap(),
+                    Collections.<String, TopicMeta>emptyMap(),
+                    Collections.singletonList("pre-create conflict, existing topics=" + preExisting));
+            throw new AdminOperationException(
+                    "Pre-create describe found existing approved topics: " + preExisting,
+                    partial.toSanitizedText());
+        }
+
+        Map<String, String> statuses = new LinkedHashMap<>();
+        List<String> errors = new ArrayList<>();
+        boolean stopped = false;
+        for (String name : A03TestMessages.APPROVED_TOPICS) {
+            if (stopped) {
+                statuses.put(name, "NOT_ATTEMPTED");
+                continue;
+            }
+            CreateTopicsResult result = adminClient.createTopics(
+                    Collections.singletonList(
+                            new NewTopic(name, EXPECTED_PARTITIONS, EXPECTED_REPLICATION)));
+            KafkaFuture<Void> future = result.values().get(name);
+            if (future == null) {
+                statuses.put(name, "FAILED:NoFuture");
+                errors.add(name + ": createTopics returned no future");
+                stopped = true;
+                continue;
+            }
+            try {
+                future.get(MUTATE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                statuses.put(name, "CREATED");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                statuses.put(name, "FAILED:InterruptedException");
+                errors.add(name + ": interrupted");
+                stopped = true;
+            } catch (TimeoutException e) {
+                statuses.put(name, "FAILED:TimeoutException");
+                errors.add(name + ": timeout");
+                stopped = true;
+            } catch (ExecutionException e) {
+                Throwable cause = e.getCause();
+                statuses.put(name, "FAILED:" + simpleName(cause));
+                errors.add(name + ": " + simpleName(cause));
+                stopped = true;
+            }
+        }
+
+        Map<String, TopicMeta> post = new LinkedHashMap<>();
+        for (String name : A03TestMessages.APPROVED_TOPICS) {
+            TopicMeta meta = describeTopicRaw(name);
+            post.put(name, meta);
+            String status = statuses.get(name);
+            if ("CREATED".equals(status)) {
+                if (!meta.isExpectedShape()) {
+                    errors.add(name + ": post-create shape mismatch: " + meta.describeLine());
+                }
+            } else if (meta.isExists()) {
+                errors.add(name + ": unexpectedly present after status=" + status);
+            }
+        }
+        CreateResult result = new CreateResult(cluster, pre, statuses, post, errors);
+        if (!errors.isEmpty()) {
+            throw new AdminOperationException(
+                    "Create topics did not complete as expected: " + errors,
+                    result.toSanitizedText());
+        }
+        return result;
+    }
+
+    public DeleteResult delete() {
+        ClusterInfo cluster = validateCluster();
+        Map<String, TopicMeta> pre = new LinkedHashMap<>();
+        List<String> preProblems = new ArrayList<>();
+        for (String name : A03TestMessages.APPROVED_TOPICS) {
+            TopicMeta meta = describeTopicRaw(name);
+            pre.put(name, meta);
+            if (!meta.isExists()) {
+                preProblems.add(name + ": missing");
+            } else if (!meta.isExpectedShape()) {
+                preProblems.add(name + ": unexpected shape " + meta.describeLine());
+            }
+        }
+        if (!preProblems.isEmpty()) {
+            DeleteResult partial = new DeleteResult(cluster, pre,
+                    Collections.<String, String>emptyMap(),
+                    Collections.<String, TopicMeta>emptyMap(),
+                    Collections.<String>emptySet(),
+                    Collections.<String>emptySet(),
+                    false, false,
+                    new ArrayList<>());
+            throw new AdminOperationException(
+                    "Pre-delete describe validation failed: " + preProblems,
+                    partial.toSanitizedText());
+        }
+
+        Set<String> allBefore = listAllTopicNames();
+        Set<String> otherBefore = new TreeSet<>(allBefore);
+        otherBefore.removeAll(A03TestMessages.APPROVED_TOPICS);
+        boolean officialBefore = allBefore.contains(A03TestMessages.FORBIDDEN_OFFICIAL_TOPIC);
+
+        Map<String, String> statuses = new LinkedHashMap<>();
+        List<String> errors = new ArrayList<>();
+        DeleteTopicsResult deleted = adminClient.deleteTopics(A03TestMessages.APPROVED_TOPICS);
+        Map<String, KafkaFuture<Void>> futures = deleted.topicNameValues();
+        for (String name : A03TestMessages.APPROVED_TOPICS) {
+            KafkaFuture<Void> future = futures == null ? null : futures.get(name);
+            if (future == null) {
+                statuses.put(name, "FAILED:NoFuture");
+                errors.add(name + ": deleteTopics returned no future");
+                continue;
+            }
+            try {
+                future.get(MUTATE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                statuses.put(name, "DELETED");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                statuses.put(name, "FAILED:InterruptedException");
+                errors.add(name + ": interrupted");
+            } catch (TimeoutException e) {
+                statuses.put(name, "FAILED:TimeoutException");
+                errors.add(name + ": timeout");
+            } catch (ExecutionException e) {
+                Throwable cause = e.getCause();
+                statuses.put(name, "FAILED:" + simpleName(cause));
+                errors.add(name + ": " + simpleName(cause));
+            }
+        }
+
+        Map<String, TopicMeta> post = new LinkedHashMap<>();
+        for (String name : A03TestMessages.APPROVED_TOPICS) {
+            TopicMeta meta = describeTopicRaw(name);
+            post.put(name, meta);
+            if (meta.isExists()) {
+                errors.add(name + ": still exists after delete");
+            }
+        }
+        Set<String> allAfter = listAllTopicNames();
+        Set<String> otherAfter = new TreeSet<>(allAfter);
+        otherAfter.removeAll(A03TestMessages.APPROVED_TOPICS);
+        boolean officialAfter = allAfter.contains(A03TestMessages.FORBIDDEN_OFFICIAL_TOPIC);
+        if (!otherBefore.equals(otherAfter)) {
+            errors.add("non-whitelist topics changed during delete");
+        }
+        if (officialBefore != officialAfter) {
+            errors.add("official topic presence changed during delete");
+        }
+        DeleteResult result = new DeleteResult(cluster, pre, statuses, post,
+                otherBefore, otherAfter, officialBefore, officialAfter, errors);
+        if (!errors.isEmpty()) {
+            throw new AdminOperationException(
+                    "Delete topics did not complete as expected: " + errors,
+                    result.toSanitizedText());
+        }
+        return result;
+    }
+
+    private void ensureOpen() {
+        if (closed) {
+            throw new IllegalStateException("A03KafkaTopicAdmin is closed");
+        }
+    }
+
+    private static String simpleName(Throwable cause) {
+        return cause == null ? "unknown" : cause.getClass().getSimpleName();
+    }
+
+    @Override
+    public synchronized void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        try {
+            adminClient.close(Duration.ofSeconds(CLOSE_TIMEOUT_SECONDS));
+        } catch (RuntimeException ignored) {
+            // 关闭异常不覆盖主断言结果
+        }
+    }
+}
