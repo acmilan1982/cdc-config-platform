@@ -1,13 +1,15 @@
-# LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001 · 数据库变更审批材料（R1 修订工作副本）
+# LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001 · 数据库变更审批材料（R2 修订工作副本）
 
-- 任务编号：`LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R1`（初版任务编号：`LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001`）
+- 任务编号：`LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R2`（初版任务编号：`LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001`；前轮任务编号：`LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R1`）
 - 分支：`develop`
 - 修订日期：2026-12-18
 - 初版已发布提交：`a47fc77eee1c3d63e621d7e976ba655cdca8d8b5`
 - 初版远程复审结论：`CHANGES_REQUIRED`
-- R1 登记提交：`d1b163b58207c6a6e3c7dcffe9f655dad5d62deb`
-- R1 当前状态：**R1 工作副本静态复核完成，待审阅和发布**
-- 材料性质：本轮仅离线修订审批材料与脚本，**不构成数据库执行授权**。本轮未连接 Oracle、Kafka、ZooKeeper，未执行任何 SQL/PL/SQL/DDL/DML、实际备份/恢复/迁移、构建、集成测试或服务操作，未修改业务代码及正式基线，未 Commit/Push。R1 的提交号、审批结论及后续执行结论均不预填；初版已发布材料经远程复审返回 `CHANGES_REQUIRED` 后进入本轮修订，过期的“尚未发布/工作版本”描述已删除。
+- R1 材料基准提交（R1 实际发布提交）：`0a0f7ca74d40d7bfdcb401c1ffe1fef965a6ee1a`
+- R1 远程复审结论：`CHANGES_REQUIRED`
+- R2 登记提交：`d5a2d280108a4a002769d629a202c7cb76c9dbb6`
+- R2 当前状态：**R2 工作副本离线验证完成，待复审和发布**
+- 材料性质：本轮仅修复 R2 指定的四项问题（R2-01～R2-04），仅修改 `APPROVAL.md`、`BACKUP-VERIFY-RECOVERY.md`、`DEV-BATCH-CHECK.sql`、`PRODUCTION-BATCH-CHECK.sql`；两个 INTERVAL 脚本保持不变。本轮仅离线修订与静态复核，并仅使用合成数据离线运行文档中的 Python 解码器，**不构成数据库执行授权**。本轮未连接 Oracle、Kafka、ZooKeeper，未执行任何 SQL/PL/SQL/DDL/DML、实际试导出、备份/恢复/迁移、构建、集成测试或服务操作；未修改业务代码、正式基线、正式提示词、README 或历史报告；未 `git add`、Commit 或 Push。R1 实际提交与远程复审结论、R2 登记提交已记录；R2 提交号、复审结论及后续执行结论均不预填。
 - A48～A64：**未执行**；A03：仍 **BLOCKED**。
 - 审批状态：
   - 包 A 开发库脚本：`PENDING_APPROVAL`
@@ -31,7 +33,7 @@
 
 ## 1. 两个独立审批包与完整脚本链接
 
-本任务按两个**相互独立**的数据库变更审批包编制：包 A（新增间隔列）与包 B（批量范围约束）。每个包分别提供开发库脚本与生产人工脚本；四条执行路径均必须逐项获得人工明确执行授权，开发库审批不替代生产库审批，包 A 审批不替代包 B 审批，当前工作副本审阅不替代执行授权。完整 SQL/PL/SQL 以下列文件为准（当前为 R1 工作副本，待审阅和发布；审批人须基于经审阅批准的对应版本完整查阅，摘要不替代完整脚本）：
+本任务按两个**相互独立**的数据库变更审批包编制：包 A（新增间隔列）与包 B（批量范围约束）。每个包分别提供开发库脚本与生产人工脚本；四条执行路径均必须逐项获得人工明确执行授权，开发库审批不替代生产库审批，包 A 审批不替代包 B 审批，当前工作副本审阅不替代执行授权。完整 SQL/PL/SQL 以下列文件为准（当前为 R2 工作副本，待复审和发布；两个 INTERVAL 脚本沿用 R1 发布版本且保持不变；审批人须基于经审阅批准的对应版本完整查阅，摘要不替代完整脚本）：
 
 | 审批包 | 执行环境 | 完整脚本 | 状态 |
 |---|---|---|---|
@@ -176,7 +178,7 @@ DDL 优先单条 `ALTER TABLE ... ADD (...)` 同时包含列、默认值、NOT N
 
 ## 2. 静态复核与离线推演（非实测，未连接数据库、未执行 SQL）
 
-以下全部内容均为基于脚本文本与已确认规则的**离线静态推演**，**不是真实环境实测结果**；本轮未连接 Oracle、Kafka、ZooKeeper，未运行任何 SQL/PL/SQL、试写或真实备份/恢复。正式验收 `A48`～`A64` 均未执行，须在获批后的真实环境验证中记录。
+除 §2.8 明确标注的合成数据 Python 解码器离线运行外，以下内容均为基于脚本文本与已确认规则的**离线静态推演**，**不是真实环境实测结果**；本轮未连接 Oracle、Kafka、ZooKeeper，未运行任何 SQL/PL/SQL、试写、真实试导出或真实备份/恢复。正式验收 `A48`～`A64` 均未执行，须在获批后的真实环境验证中记录。
 
 ### 2.1 包 A 间隔值边界（`BETWEEN 10 AND 3600` 且 `= TRUNC(col)`，列 `NOT NULL`）
 
@@ -294,9 +296,72 @@ DDL 优先单条 `ALTER TABLE ... ADD (...)` 同时包含列、默认值、NOT N
 | DDL 已隐式提交后后续步骤失败 | 保留现场与证据，停止 | 否 | `ROLLBACK` 不能撤销已隐式提交 DDL；不得自动重试（恢复另批） |
 | 仅出现 `PRECHECK_OK`/`STATE=`/建后明细但无最终标识 | 未完成 | 否 | 不得把中间输出视为完成 |
 
+<a id="r2-verification"></a>
+### 2.8 R2 四项修订离线验证与静态推演
+
+本节仅记录 R2 四项修订的离线静态核查与合成数据 Python 解码器运行证据。**所有 SQL/PL/SQL 仅做静态核查，未连接 Oracle，未执行任何 SQL、真实试导出、备份、恢复或构建；真实导出、解码和恢复可用性尚待另批验证。** 下方测试为仓库外临时目录中使用合成数据的离线运行，不代表 Oracle 真实导出通过。
+
+#### R2-01 字符串列读取长度（`BACKUP-VERIFY-RECOVERY.md`）
+
+- 修订位置：格式与字节规则（第 137～142 行）、常量与变量（第 165～169、205 行）、`emit_line`/`assert_fetched_token`（第 242～307 行）、`token_expr` 超限哨兵（第 316～335 行）、读取与截断异常处理（第 438～457 行）、未验证声明（第 752～756 行）。
+- 保留数值行号列 3 参数 `DBMS_SQL.DEFINE_COLUMN(v_cur, 1, v_rn)`；对 `VARCHAR2` 类型的 `v_tok_val` 改为 4 参数 `DBMS_SQL.DEFINE_COLUMN(v_cur, i + 1, v_tok_val, c_token_max_bytes)`，`column_size=4000` 与变量 `v_tok_val VARCHAR2(4000)` 容量对齐。
+- 字节边界静态推演：SQL `VARCHAR2` 表达式上限 4000 字节、SQL `RAW`/`UTL_RAW.CAST_TO_RAW` 上限 2000 字节；原始值上限 `c_token_raw_max_bytes=1900`，经 `RAWTOHEX` 膨胀 2 倍后十六进制部分 3800 字节，加 token 前缀（类型 1 + 长度前缀 + `:`）最大约 3807 字节 < 4000，原始值 1900 ≤ 2000；SQL 表达式返回长度不超过 4000。超过 1900 字节的原值由 `CASE` 返回 `!OVER_LIMIT` 哨兵，PL/SQL 收到后显式失败，不再生成 token。
+- 完整性读取校验：读取 `DBMS_SQL.COLUMN_VALUE` 异常时终止并报告；`assert_fetched_token` 对空 token、`!OVER_LIMIT`、超过 4000 字节、类型标记不符、长度前缀非数字、声明长度超限、实际长度与声明长度不一致、十六进制内容非法均显式失败；`emit_line` 对所有输出行检查 `LENGTHB ≤ 30000`（低于 `DBMS_OUTPUT.PUT_LINE`/`LINESIZE 32767` 上限），失败即停止，绝不把截断内容当作成功备份。不修改任何数据库参数。
+
+#### R2-02 导出顺序（`BACKUP-VERIFY-RECOVERY.md`）
+
+- 修订位置：格式约定（第 141 行）、动态 SQL 最外层（第 423～425 行）、解码器行号顺序校验（第 690～694 行）。
+- 保留 `ROW_NUMBER() OVER (ORDER BY <完整主键>) AS RN` 生成逻辑与各列别名 `T1..Tn` 的拼接方式；在动态 SELECT 最外层追加 `ORDER BY RN`，SQL 拼接为 `... FROM <OWNER>.<TABLE> ORDER BY RN`，列位置仍为第 1 列 `RN`、后续为各字段 token。
+- 解码器仍要求 `ROW_BEGIN` 行号从 1 开始、连续且与文件顺序一致，保持 `ROW_BEGIN → FIELD（列顺序）→ ROW_END` 严格校验，不在客户端重排或掩盖乱序错误；离线合成用例“行块乱序”在行号校验处被拒绝。
+
+#### R2-03 解码器非空校验（`BACKUP-VERIFY-RECOVERY.md`）
+
+- 修订位置：`decode_value`（第 574～578 行）、核验范围说明（第 750 行）。
+- `decode_value` 遇到字段 token 为 `N` 时先检查列元数据：`nullable` 为 `N` 立即失败并指出列名；仅 `nullable` 为 `Y` 的可空列返回 `None`。列默认值元数据（`DEFAULT=N` 表示无默认或 `DEFAULT=<token>`）仍在 `COLUMN` 记录解析阶段独立校验，与字段实值 NULL 分开处理。
+- 保留主键非空、组合主键唯一、`COLUMN`/`FIELD` 字段顺序与唯一性、`ROW_BEGIN` 主键 token 与 `FIELD` 一致、行号连续有序、逐行规范化 SHA-256、行数/主键计数及整文件 SHA-256 校验。
+- 实际离线测试方法：用测试脚本从修订后的 `BACKUP-VERIFY-RECOVERY.md` 提取 ` ```python ` 代码块到仓库外 `/tmp/r2_decoder_tests/decode_backup.py`；`/tmp/r2_decoder_tests/run_tests.py` 生成 12 列与 13 列合成导出文件（AL32UTF8，`NLS_NUMERIC_CHARACTERS=.,`，2 行），除“行摘要错误”故意只破坏第 1 行 `ROW_END` 摘要外，所有用例均按合成内容重算行摘要和整文件 SHA-256，并把整文件 SHA-256 作为第二个参数传入，以排除文件摘要误报。实际运行结果（共 11 个用例全部符合预期）：
+
+| 列数 | 合成用例 | 退出码 | 实际输出（stdout/stderr） | 传入文件 SHA-256 |
+|---|---|---|---|---|
+| 12 | 正常多行（含中文、竖线分隔符、换行、尾空格） | 0 | `OK columns=12 rows=2 distinct_pk=2 pk=TASK_CODE sha256=c0af8efae9914dcd387e2613ab2e394a2787fcb76750089c7af3ef5763a38d1b` | `c0af8efae9914dcd387e2613ab2e394a2787fcb76750089c7af3ef5763a38d1b` |
+| 12 | 可空非主键 `UPDATED_BY` 为 NULL | 0 | `OK columns=12 rows=2 distinct_pk=2 pk=TASK_CODE sha256=ee501dc3cfbb6512bce88a65fefc02af12a6fd08fa6e102c753c911df47fcca1` | `ee501dc3cfbb6512bce88a65fefc02af12a6fd08fa6e102c753c911df47fcca1` |
+| 12 | `ENABLED` 标为不可空却为 NULL | 1 | `FAIL: NULL in NOT NULL column: ENABLED` | `095cfb37de5bcac8caa02104d12b7ad30dff522f709d0656d500420e89aabb36` |
+| 12 | 行摘要错误 | 1 | `FAIL: row checksum mismatch at row 1` | `813571f8f8052da23a7cc612e01b88ff45acd11471966d5d3cda3d84b8d28040` |
+| 12 | 行块乱序（交换行 1/2 块） | 1 | `FAIL: bad ROW_BEGIN or non-contiguous row number at row 1` | `5ed832beeec2d67206a3c4f32040468f2c74aeeee1df3e93bf87a72d3bd195fa` |
+| 13 | 正常多行（含中文、竖线分隔符、换行、尾空格） | 0 | `OK columns=13 rows=2 distinct_pk=2 pk=TASK_CODE sha256=e2c75091b12f8389a8b7d2f80bae7040ec86456bfb374f703531391fd5bb2100` | `e2c75091b12f8389a8b7d2f80bae7040ec86456bfb374f703531391fd5bb2100` |
+| 13 | 可空非主键 `UPDATED_BY` 为 NULL | 0 | `OK columns=13 rows=2 distinct_pk=2 pk=TASK_CODE sha256=f713c2df3274c692b409f14a680cd69bdf252470125f1097ddfe27e5d3b696cf` | `f713c2df3274c692b409f14a680cd69bdf252470125f1097ddfe27e5d3b696cf` |
+| 13 | `ENABLED` 标为不可空却为 NULL | 1 | `FAIL: NULL in NOT NULL column: ENABLED` | `91ab9c7ed796a682c7e33fde0ce6a7e400e35f652e8b4c1d75764e962db8ea7b` |
+| 13 | `FLUSH_INTERVAL_SECONDS` 标为不可空却为 NULL | 1 | `FAIL: NULL in NOT NULL column: FLUSH_INTERVAL_SECONDS` | `0d8d695dd58c04a0ed8217dc8aa7e6d25ead6d8b8b7f78aabc3da92162203453` |
+| 13 | 行摘要错误 | 1 | `FAIL: row checksum mismatch at row 1` | `f371c2132e71f142dc97548d41587d08997c67e5d09d6176054f6ee67bc9db97` |
+| 13 | 行块乱序（交换行 1/2 块） | 1 | `FAIL: bad ROW_BEGIN or non-contiguous row number at row 1` | `a6c72b3a9c80f9c007d6ea8a0e741edb8118f7d01c3b761f1b7f3fb8d20eeb47` |
+
+- 结果说明：正常多行与可空列 NULL 通过；`ENABLED`、13 列 `FLUSH_INTERVAL_SECONDS` 的不可空列 NULL 均由 `decode_value` 的元数据校验拒绝并指出列名；行摘要错误与行块乱序分别由对应校验拒绝，证明异常来自目标规则而非文件摘要错误。该测试仅验证文档内 Python 解码器逻辑，不代表真实 Oracle 导出可用性。
+
+#### R2-04 包 B 识别额外 CHECK（`DEV-BATCH-CHECK.sql` / `PRODUCTION-BATCH-CHECK.sql`）
+
+- 修订位置：开发脚本头部说明（第 1～5 行）、`validate_batch_related_constraints`（第 664～743 行）、调用位置（第 847 行）、最终成功标识说明（第 984 行）；生产脚本对应为第 1～5、772～851、963、1104 行。
+- 实现规则：遍历 `ALL_CONSTRAINTS` 中目标表全部 `CONSTRAINT_TYPE='C'` 约束（排除本轮目标旧/新约束），不再仅按 `USER NAME` 筛选；将 `SEARCH_CONDITION_VC` 经保留词法边界的 `canon_cond` 规范化后查找标识符 token `I10:BATCH_SIZE;`，并查询 `ALL_CONS_COLUMNS` 的成员总数、`BATCH_SIZE` 成员数及其他列成员数；条件为空即停止；条件与成员关系冲突（成员含 `BATCH_SIZE` 但条件未引用，或条件引用 `BATCH_SIZE` 但成员不含该列）即停止。判定为涉及 `BATCH_SIZE` 的约束仅当 `ENABLED`、`VALIDATED`、条件规范化恰为 `BATCH_SIZE IS NOT NULL`、`GENERATED NAME` 且成员为空（`ALL_CONS_COLUMNS` 缺行）或恰为 1 行且列名仅 `BATCH_SIZE` 时，才作为合法系统 NOT NULL 放行；其余一律停止。其他列 NOT NULL 因条件不含 `BATCH_SIZE` 且成员无 `BATCH_SIZE` 不被误判为批量约束。开发与生产规则一致，各自保留原有环境身份、版本、基线、数据快照及 DDL 流程校验。
+- 静态推演（未在 Oracle 执行，实际数据字典文本/成员缺行行为待另批只读核验）：
+
+| 场景 | 预期分支 | 是否产生 DDL | 静态推演结论 |
+|---|---|---|---|
+| 仅旧约束有效（`OLD_ONLY_UNEXECUTED`）且无额外相关 CHECK | 验证关系扫描通过 → 验证数据 → 新增新约束 → 复核新旧有效/语义/列/快照 → 删除旧约束 | 是（新增新约束、删除旧约束） | 保持“新增后复核成功才删旧约束”，无无约束窗口 |
+| 仅新约束有效（`COMPLETED_NEW_ONLY`）且无额外相关 CHECK | 完整复核后跳过 | 否 | 不重复 DDL，不删除新约束 |
+| 启动即双约束有效 | 报错停止并保留现场 | 否 | 不自动续删；正向完成或回退另批审批恢复 |
+| 旧/新约束均缺失或任一异常 | 报错停止（DDL 前） | 否 | 不新增/不删除约束 |
+| 合法系统 NOT NULL（`GENERATED NAME`、`ENABLED`、`VALIDATED`、条件 `BATCH_SIZE IS NOT NULL`、成员恰为 `BATCH_SIZE`） | 放行并记录 `RELATED_BATCH_CHECK_ALLOWED` | 按主流程 | 不误判为额外限制 |
+| 合法系统 NOT NULL 但 `ALL_CONS_COLUMNS` 缺行 | 条件证据准确时放行；成员不一致或条件不符时停止 | 按主流程 | 兼顾成员缺失，不单凭成员缺行或列关联放行 |
+| 额外匿名 CHECK `CHECK (BATCH_SIZE >= 1000)` | 条件引用 `BATCH_SIZE` 且规范化不等于 `BATCH_SIZE IS NOT NULL` → 失败 | 否（变更前阻断） | 即使仅新约束已存在，重入时扫描仍拒绝，不误判完成 |
+| 额外具名限制（如 `CK_EXTRA_BATCH` 限制 `BATCH_SIZE`） | 条件引用 `BATCH_SIZE` 且非合法系统 NOT NULL/生成方式不符 → 失败 | 否（变更前阻断） | 不因非 `USER NAME` 或非旧/新名称而漏检 |
+| 多列冲突/条件与成员冲突（条件含 `BATCH_SIZE` 但成员不含、或成员含 `BATCH_SIZE` 但条件未引用、或系统 NOT NULL 成员含其他列/数量不符） | 关系冲突或成员矛盾 → 失败 | 否 | 停止报告，不猜测修复 |
+| 其他列 NOT NULL（条件不引用 `BATCH_SIZE`、成员无 `BATCH_SIZE`） | 不视为批量相关约束 | 否 | 不会误判为批量约束 |
+| `CK_CDC_STATS_CFG_BATCHES`（`MAX_BATCHES_PER_RUN` 相关） | 仅按自身条件/成员判断，与 `BATCH_SIZE` 无关则不动 | 否 | 本批始终不修改该约束 |
+
+- R2 SQL 修订仅静态核查，未连接 Oracle、未执行 SQL/PL/SQL；真实约束元数据形态（`SEARCH_CONDITION_VC`、`ALL_CONS_COLUMNS` 缺行、系统命名）与执行结果待另批获授权后在真实环境验证。
+
 ## 3. 十二项修订对应位置与静态复核结论
 
-以下行号对应本轮工作副本（R1 修订后文件）；静态结论为离线核对，不是执行实测。
+以下行号为 R1 基准位置；R2 局部修订已使 `BACKUP-VERIFY-RECOVERY.md` 与两个 BATCH 脚本的行号相对 R1 基准偏移，当前 R2 四项修订位置见 §3.1。R1 全部保护逻辑继续保留；静态结论为离线核对，不是执行实测。
 
 | 修订项 | 文件与主要行号 | 静态复核结论 |
 |---|---|---|
@@ -313,28 +378,35 @@ DDL 优先单条 `ALTER TABLE ... ADD (...)` 同时包含列、默认值、NOT N
 | P2-05 备份约束状态与恢复旧检查 | `BACKUP-VERIFY-RECOVERY.md:675-690,809-844,846-856` | 区分仅旧/仅新/双约束/异常；双约束仅诊断、正向完成或回退另批；恢复旧约束前只读检查 NULL、<1000、>1000000，冲突即停不改数 |
 | P2-06 版本与状态溯源 | `APPROVAL.md:1-28,§1,§4` | 明确记录初版已发布 SHA `a47fc77...`、复审 `CHANGES_REQUIRED`、R1 登记提交 `d1b163b...` 与“R1 工作副本静态复核完成，待审阅和发布”；删除过期初版未发布描述；不预填 R1 提交号或审批结论；四条路径均 `PENDING_APPROVAL`；A48～A64 未执行、A03 BLOCKED |
 
+### 3.1 R2 四项修订对应位置
+
+| 修订项 | 文件与主要行号（R2 工作副本） | 静态复核 / 离线验证结论 |
+|---|---|---|
+| R2-01 字符串列读取长度 | `BACKUP-VERIFY-RECOVERY.md:137-142,165-169,205,242-307,316-335,438-457,752-756` | 数值 `RN` 保留 3 参数 `DEFINE_COLUMN`；`VARCHAR2` 字段使用 4 参数且 `column_size=4000` 与 `VARCHAR2(4000)` 对齐；1900 字节原始值上限兼顾 SQL `VARCHAR2` 4000 与 `RAW` 2000/hex 膨胀，超限返回 `!OVER_LIMIT` 并失败；读取与实际长度/十六进制完整性校验失败即终止，不生成可误判成功的截断备份；仅静态核查与合成解码测试，未真实导出 |
+| R2-02 导出顺序 | `BACKUP-VERIFY-RECOVERY.md:141,423-425,690-694` | 保留按完整主键 `ROW_NUMBER`；最外层追加 `ORDER BY RN`；保留别名与列位置；解码器仍要求行号从 1 开始、连续有序，乱序用例实际被拒绝；未真实连接 Oracle |
+| R2-03 解码器非空校验 | `BACKUP-VERIFY-RECOVERY.md:574-578,750`；验证证据见 §2.8 | `decode_value` 遇到 `N` 先查列元数据，`nullable=N` 拒绝并指出列名，仅可空列返回 `None`；默认值元数据缺失与实值 NULL 分开；主键非空/组合唯一、字段顺序、行与文件摘要保留；12/13 列合成用例 11 项实际运行全部符合预期 |
+| R2-04 包 B 识别额外 CHECK | `DEV-BATCH-CHECK.sql:1-5,664-743,847,984`；`PRODUCTION-BATCH-CHECK.sql:1-5,772-851,963,1104` | 遍历全部 CHECK，不再仅按 `USER NAME`；结合条件 token 与 `ALL_CONS_COLUMNS` 成员识别涉及 `BATCH_SIZE` 约束，兼容成员缺行、条件/成员冲突及系统命名；仅放行合法系统 NOT NULL；额外匿名/具名限制及多列冲突在变更前阻断且重入不误判完成；保留仅旧新增→验证→删旧、仅新跳过、启动双约束停止、最终成功标识与失败停止；SQL 仅静态核查，未执行 |
+
 ## 4. 待决项与待核实项
 
-1. 本材料仅为离线修订的审批准备，**尚未获得任何数据库执行授权**；R1 工作副本待审阅和发布，生产包与开发包均须分别人工明确同意；四条执行路径全部 `PENDING_APPROVAL`。
-2. 本轮未连接 Oracle、Kafka、ZooKeeper，未执行任何 SQL/PL/SQL、DDL/DML、实际备份/恢复、构建、集成测试或服务操作；A48～A64 未执行，A03 仍 BLOCKED，R1 不进入数据库执行。
+1. 本材料仅为离线修订与验证的审批准备，**尚未获得任何数据库执行授权**；R2 工作副本待复审和发布，生产包与开发包均须分别人工明确同意；四条执行路径全部 `PENDING_APPROVAL`。
+2. 本轮仅修改 R2 允许的四份文件，未连接 Oracle、Kafka、ZooKeeper，未执行任何 SQL/PL/SQL、DDL/DML、实际试导出、备份/恢复、构建、集成测试或服务操作；仅使用合成数据离线运行了文档中的 Python 解码器（结果见 §2.8）。A48～A64 未执行，A03 仍 BLOCKED，R2 不进入数据库执行。
 3. 生产目标参数（连接标识/实际端点、数据库、实例、服务、容器、会话用户、当前 Schema、表属主、版本数字版本段）未知，须由负责人/执行人显式提供并人工核实实际端点；冲突或缺失停止，禁止默认指向开发库。
 4. 生产表实际定义、约束、默认值与数据尚未预检；须在生产执行前以只读核验确认，不得引用开发库两行快照或开发默认值。
-5. 真实备份尚未生成、无损导出与离线解码尚未在真实环境试导出验证、恢复可用性尚未演练；执行前须完成并核对 [BACKUP-VERIFY-RECOVERY.md](BACKUP-VERIFY-RECOVERY.md) 要求。离线解码脚本仅做过本地语法与合成样例级检查（不是 Oracle 实际导出验证）。配置原值恢复如需执行属另行审批写操作。
+5. 真实备份尚未生成、真实试导出/解码/恢复可用性尚待另批验证；R2 §2.8 的 Python 解码器合成用例通过不代表 Oracle 真实导出通过。执行前须完成并核对 [BACKUP-VERIFY-RECOVERY.md](BACKUP-VERIFY-RECOVERY.md) 要求。配置原值恢复如需执行属另行审批写操作。
 6. 前序只读预检 `DBA_MVIEWS.QUERY`（LONG）尚未核实，外部/动态依赖仍未知；上线前建议完成 [BACKUP-VERIFY-RECOVERY.md](BACKUP-VERIFY-RECOVERY.md) 第 5 节只读补核方法或由负责人明确接受该风险。本轮不重连数据库。
 7. `BATCH_SIZE NUMBER(10,0)` 的小数舍入与是否修改列类型/增加应用层整数校验为待决事项，不得扩大本批脚本范围；不宣称 CHECK 可识别已舍入的原始小数。
 8. 新 Kafka 任务默认 `BATCH_SIZE=5000` 的显式初始化、后续删除旧五列/切换实体/服务切换均不在本批；旧任务 `LARGE_SCREEN_STATS` 保持 `ENABLED=1` 历史行不动、不恢复调度。
-9. 当前静态复核与正式验收分开：静态推演不是实测；实际数据库执行与结果验证需在获批后按正式验收流程单独记录。Oracle 字典文本格式（`SEARCH_CONDITION_VC`/`DATA_DEFAULT`）、权限、`STANDARD_HASH`/`UTL_RAW`/`DBMS_OUTPUT` 与 NLS 行为若与脚本假设不符，脚本应停止报告，由负责人判断后另行审批，不得静默放宽脚本。
+9. 当前静态复核与正式验收分开：静态推演不是实测；实际数据库执行与结果验证需在获批后按正式验收流程单独记录。Oracle 字典文本格式（`SEARCH_CONDITION_VC`/`DATA_DEFAULT`）、权限、`STANDARD_HASH`/`UTL_RAW`/`DBMS_OUTPUT`、`DBMS_SQL.DEFINE_COLUMN` 显式 `column_size`、SQL `VARCHAR2` 4000/`RAW` 2000 字节限制、动态查询 `ORDER BY RN`、NLS 行为及 `ALL_CONSTRAINTS`/`ALL_CONS_COLUMNS` 实际元数据形态（含系统命名与成员缺行）若与脚本假设不符，脚本应停止报告，由负责人判断后另行审批，不得静默放宽脚本。
 10. 生产若发现原约束定义/名称/状态与脚本预期不一致，或存在其他用户 CHECK/系统约束冲突，脚本会停止报告；不得静默调整脚本范围或自动修复。
 11. 双约束状态不自动恢复；恢复旧约束前若存在 `NULL`、`<1000` 或 `>1000000` 数据必须停止上报，禁止自动改数；任何恢复/纠正均另行审批。
 
 ## 5. 当前工作副本与待发布文件
 
-- 当前状态：R1 离线修订工作副本已完成静态复核，待审阅和发布；不预填 R1 提交号、审批结论或执行结论。
-- 本轮只允许修改目录内现有六个文件；待审阅/发布文件：
+- 当前状态：**R2 工作副本离线验证完成，待复审和发布**；不预填 R2 提交号、复审结论或执行结论。
+- 相对 R2 登记提交 `d5a2d280108a4a002769d629a202c7cb76c9dbb6`，本轮仅允许修改目录内以下四份现有文件；两个 INTERVAL 脚本（`DEV-INTERVAL.sql`、`PRODUCTION-INTERVAL.sql`）保持不变。待复审/发布文件：
   1. `APPROVAL.md`
   2. `BACKUP-VERIFY-RECOVERY.md`
-  3. `DEV-INTERVAL.sql`
-  4. `PRODUCTION-INTERVAL.sql`
-  5. `DEV-BATCH-CHECK.sql`
-  6. `PRODUCTION-BATCH-CHECK.sql`
-- 未授权且未执行 `git add`、Commit、Push；发布复审与发布授权另行处理，发布后仍不自动进入数据库执行。
+  3. `DEV-BATCH-CHECK.sql`
+  4. `PRODUCTION-BATCH-CHECK.sql`
+- 未授权且未执行 `git add`、Commit、Push；复审与发布授权另行处理，发布后仍不自动进入数据库执行。真实导出、解码和恢复可用性尚待另批验证。

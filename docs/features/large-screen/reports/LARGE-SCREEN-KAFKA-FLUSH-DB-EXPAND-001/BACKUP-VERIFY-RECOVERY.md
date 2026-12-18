@@ -1,6 +1,6 @@
-# LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001 · 备份、校验与失败恢复（R1 修订工作副本）
+# LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001 · 备份、校验与失败恢复（R2 修订工作副本）
 
-状态：PENDING_APPROVAL（R1 工作副本，最高状态“R1 工作副本静态复核完成，待审阅和发布”；仅审批材料，不构成数据库执行授权）。本轮仅离线修订与静态复核，未连接 Oracle、Kafka、ZooKeeper，未执行任何 SQL/PL/SQL，未进行真实备份、恢复或迁移。以下命令均由人工在获得相应执行授权后经批准的连接方式执行；不包含连接命令、密码或密钥。生产执行时必须将 `<OWNER>`、`<ENV>`、`<APPROVAL_ROUND>`、`<SECURE_PATH>` 等占位符替换为已核对的生产实际值，禁止把开发库值当作生产默认值。
+状态：PENDING_APPROVAL（R2 工作副本，最高状态“R2 工作副本离线验证完成，待复审和发布”；仅审批材料，不构成数据库执行授权）。本轮仅离线修订与静态复核，并仅使用合成数据离线运行文档中的 Python 解码器；未连接 Oracle、Kafka、ZooKeeper，未执行任何 SQL/PL/SQL，未进行真实备份、恢复或迁移。以下命令均由人工在获得相应执行授权后经批准的连接方式执行；不包含连接命令、密码或密钥。生产执行时必须将 `<OWNER>`、`<ENV>`、`<APPROVAL_ROUND>`、`<SECURE_PATH>` 等占位符替换为已核对的生产实际值，禁止把开发库值当作生产默认值。
 
 ## 1. 配置定义与原值备份（包 A / 包 B 执行前均需完成）
 
@@ -136,7 +136,9 @@ EXIT 0
 - `M<byte_len>:<UPPER_HEX>` 表示数值（`TO_CHAR(col,'TM9')` 的文本字节，HEADER 同时记录会话 `NLS_NUMERIC_CHARACTERS`）。
 - `D<byte_len>:<UPPER_HEX>` 表示日期（`TO_CHAR(col,'YYYY-MM-DD HH24:MI:SS')` 的字节）。
 - 单条 SQL 字符串以长度前缀定界，字段间与行间不使用裸分隔符，因此换行、`|`、中文、尾空格、文本 `NULL` 均不会产生歧义。
-- 单行长度在数据库输出前检查，超过 30000 字节即报错停止（不得截断）；SQL*Plus 设置 `LINESIZE 32767`，并禁止中间错误后输出成功标识。
+- 单行长度在数据库输出前检查，超过 30000 字节即报错停止（不得截断）；SQL*Plus 设置 `LINESIZE 32767`（`DBMS_OUTPUT.PUT_LINE` 单行上限亦为 32767 字节，30000 为保守余量），并禁止中间错误后输出成功标识。
+- 字段 token 的 SQL 表达式为 SQL `VARCHAR2`，标准上限 4000 字节，`RAWTOHEX` 使原始字节膨胀为 2 倍十六进制字符；`UTL_RAW.CAST_TO_RAW`/SQL `RAW` 亦受 2000 字节上限约束。本工作副本显式将 token 原始值上限设为 1900 字节（token 最大约 3807 字节 < 4000），并以 `DBMS_SQL.DEFINE_COLUMN` 第四参数 `column_size=4000` 与 `VARCHAR2(4000)` 变量容量对齐；读取后校验 token 声明长度、十六进制内容与完整长度，无法证明完整即终止，不把变量容量当作 SQL 可返回长度，也不生成可被误判成功的截断备份。超限原值由 SQL 表达式返回 `!OVER_LIMIT` 哨兵并在 PL/SQL 中显式失败。
+- 动态查询最外层追加 `ORDER BY RN`，保证导出行按完整主键的 `ROW_NUMBER` 顺序稳定输出；解码器仍按 `ROW_BEGIN` 的行号从 1 开始、连续且有序严格校验，不在客户端重排掩盖错误。
 - 行校验和为按列顺序对 `列名=token;` 串联字符串计算 `RAWTOHEX(STANDARD_HASH(canon,'SHA256'))`；离线解码器用相同规则重算核对。
 - 只导出全部可见列（12 或 13 列）；不在脚本中写死只导出旧 12 列；遇到不支持的数据类型或主键缺失即报错停止，不静默丢列。
 
@@ -161,6 +163,9 @@ SET TRANSACTION READ ONLY;
 DECLARE
   c_owner CONSTANT VARCHAR2(128) := '<OWNER>';
   c_table CONSTANT VARCHAR2(128) := 'CDC_STATS_TASK_CONFIG';
+  c_token_max_bytes CONSTANT INTEGER := 4000;
+  c_token_raw_max_bytes CONSTANT INTEGER := 1900;
+  c_line_max_bytes CONSTANT INTEGER := 30000;
   v_q CONSTANT VARCHAR2(1) := '''';
   TYPE t_str_arr IS TABLE OF VARCHAR2(32767) INDEX BY PLS_INTEGER;
   TYPE t_seen_map IS TABLE OF PLS_INTEGER INDEX BY VARCHAR2(32767);
@@ -197,7 +202,7 @@ DECLARE
   v_cur INTEGER;
   v_exec INTEGER;
   v_rn NUMBER;
-  v_tok_val VARCHAR2(32767);
+  v_tok_val VARCHAR2(4000);
   v_canon VARCHAR2(32767);
   v_row_hash VARCHAR2(64);
   v_begin_line VARCHAR2(32767);
@@ -234,6 +239,71 @@ DECLARE
     RAISE_APPLICATION_ERROR(-20001, '[BACKUP-ROWS] ' || p_msg);
   END;
 
+  PROCEDURE emit_line(p_line VARCHAR2) IS
+  BEGIN
+    IF p_line IS NULL THEN
+      fail('输出行为空，停止导出');
+    END IF;
+    IF LENGTHB(p_line) > c_line_max_bytes THEN
+      fail('输出行超过长度上限，停止导出: bytes=' || LENGTHB(p_line) ||
+           ', max=' || c_line_max_bytes);
+    END IF;
+    DBMS_OUTPUT.PUT_LINE(p_line);
+  END;
+
+  PROCEDURE assert_fetched_token(
+    p_tok VARCHAR2,
+    p_expected_tag VARCHAR2,
+    p_col_name VARCHAR2
+  ) IS
+    v_colon PLS_INTEGER;
+    v_prefix VARCHAR2(64);
+    v_declared INTEGER;
+    v_expected_len INTEGER;
+    v_hex VARCHAR2(8192);
+  BEGIN
+    IF p_tok IS NULL THEN
+      fail('字段 token 为空（未读取到值），停止导出: ' || p_col_name);
+    END IF;
+    IF p_tok = 'N' THEN
+      RETURN;
+    END IF;
+    IF p_tok = '!OVER_LIMIT' THEN
+      fail('字段原值超过无损导出字节上限（原始值 > ' || c_token_raw_max_bytes ||
+           ' 字节，hex 膨胀受 SQL VARCHAR2 4000/RAW 2000 限制），停止导出: ' || p_col_name);
+    END IF;
+    IF LENGTHB(p_tok) > c_token_max_bytes THEN
+      fail('字段 token 超过 SQL/缓冲区字节上限，停止导出: ' || p_col_name);
+    END IF;
+    v_colon := INSTR(p_tok, ':');
+    IF v_colon <= 2 THEN
+      fail('字段 token 格式无效或被截断，停止导出: ' || p_col_name || ' ' ||
+           SUBSTR(p_tok, 1, 80));
+    END IF;
+    IF SUBSTR(p_tok, 1, 1) <> p_expected_tag THEN
+      fail('字段 token 类型标记不符，停止导出: ' || p_col_name);
+    END IF;
+    v_prefix := SUBSTR(p_tok, 2, v_colon - 2);
+    IF NOT REGEXP_LIKE(v_prefix, '^[0-9]+$') THEN
+      fail('字段 token 长度前缀无效，停止导出: ' || p_col_name);
+    END IF;
+    v_declared := TO_NUMBER(v_prefix);
+    IF v_declared < 1 OR v_declared > c_token_raw_max_bytes THEN
+      fail('字段 token 声明长度无效或超出安全字节上限，停止导出: ' || p_col_name ||
+           ' declared=' || v_prefix);
+    END IF;
+    v_expected_len := v_colon + 2 * v_declared;
+    IF LENGTHB(p_tok) <> v_expected_len THEN
+      fail('字段 token 实际长度与声明不一致（可能截断），停止导出: ' || p_col_name ||
+           ' actual=' || LENGTHB(p_tok) || ' expected=' || v_expected_len);
+    END IF;
+    v_hex := SUBSTR(p_tok, v_colon + 1);
+    IF v_hex IS NULL OR NOT REGEXP_LIKE(v_hex, '^[0-9A-F]+$')
+       OR LENGTH(v_hex) <> 2 * v_declared THEN
+      fail('字段 token 十六进制内容无效，停止导出: ' || p_col_name);
+    END IF;
+  END;
+
   FUNCTION hex_token(p_val VARCHAR2, p_tag VARCHAR2) RETURN VARCHAR2 IS
   BEGIN
     IF p_val IS NULL THEN
@@ -259,7 +329,9 @@ DECLARE
     ELSE
       fail('不支持无损导出的数据类型: ' || p_type);
     END IF;
-    RETURN 'CASE WHEN ' || p_qcol || ' IS NULL THEN ''N'' ELSE ''' || v_tag ||
+    RETURN 'CASE WHEN ' || p_qcol || ' IS NULL THEN ''N'' ' ||
+           'WHEN LENGTHB(' || v_val || ') > ' || TO_CHAR(c_token_raw_max_bytes) ||
+           ' THEN ''!OVER_LIMIT'' ELSE ''' || v_tag ||
            ''' || TO_CHAR(LENGTHB(' || v_val || ')) || '':'' || ' ||
            'RAWTOHEX(UTL_RAW.CAST_TO_RAW(' || v_val || ')) END';
   END;
@@ -322,12 +394,12 @@ BEGIN
     fail('未找到主键，无法核对主键唯一性');
   END IF;
 
-  DBMS_OUTPUT.PUT_LINE('HEADER|SCHEMA=1|OWNER=' || c_owner || '|TABLE=' || c_table ||
+  emit_line('HEADER|SCHEMA=1|OWNER=' || c_owner || '|TABLE=' || c_table ||
     '|DB_CHARSET=' || v_charset || '|NLS_NUMERIC_CHARACTERS=' || v_nls_num ||
     '|NLS_LANGUAGE=' || v_nls_lang || '|EXPORTED_AT=' || v_exported_at ||
     '|COLUMN_COUNT=' || v_col_cnt);
   FOR i IN 1 .. v_col_cnt LOOP
-    DBMS_OUTPUT.PUT_LINE('COLUMN|' || i || '|' || v_col_name(i) || '|' ||
+    emit_line('COLUMN|' || i || '|' || v_col_name(i) || '|' ||
       v_col_type(i) || '|' || v_col_len(i) || '|' || v_col_prec(i) || '|' ||
       v_col_scale(i) || '|' || v_col_null(i) || '|DEFAULT=' || v_col_def(i));
   END LOOP;
@@ -343,19 +415,19 @@ BEGIN
        AND con.constraint_type = 'P'
      ORDER BY cc.position
   ) LOOP
-    DBMS_OUTPUT.PUT_LINE('PK|' || r.position || '|' || r.column_name);
+    emit_line('PK|' || r.position || '|' || r.column_name);
   END LOOP;
 
   v_sql := 'SELECT ROW_NUMBER() OVER (ORDER BY ' || v_pk_order || ') AS RN';
   FOR i IN 1 .. v_col_cnt LOOP
     v_sql := v_sql || ', ' || v_tok_expr(i) || ' AS T' || i;
   END LOOP;
-  v_sql := v_sql || ' FROM ' || c_owner || '.' || c_table;
+  v_sql := v_sql || ' FROM ' || c_owner || '.' || c_table || ' ORDER BY RN';
   v_cur := DBMS_SQL.OPEN_CURSOR;
   DBMS_SQL.PARSE(v_cur, v_sql, DBMS_SQL.NATIVE);
   DBMS_SQL.DEFINE_COLUMN(v_cur, 1, v_rn);
   FOR i IN 1 .. v_col_cnt LOOP
-    DBMS_SQL.DEFINE_COLUMN(v_cur, i + 1, v_tok_val);
+    DBMS_SQL.DEFINE_COLUMN(v_cur, i + 1, v_tok_val, c_token_max_bytes);
   END LOOP;
   v_exec := DBMS_SQL.EXECUTE(v_cur);
   LOOP
@@ -365,19 +437,28 @@ BEGIN
     v_pk_key := NULL;
     v_field_lines.DELETE;
     FOR i IN 1 .. v_col_cnt LOOP
-      DBMS_SQL.COLUMN_VALUE(v_cur, i + 1, v_tok_val);
-      IF v_tok_val IS NULL OR LENGTH(v_tok_val) > 30000 THEN
-        fail('字段 token 为空或超过长度上限，停止导出: ' || v_col_name(i));
-      END IF;
+      BEGIN
+        DBMS_SQL.COLUMN_VALUE(v_cur, i + 1, v_tok_val);
+      EXCEPTION
+        WHEN OTHERS THEN
+          fail('读取字段 token 失败或发生截断，停止导出: ' || v_col_name(i) ||
+               ' ' || SQLERRM);
+      END;
+      v_tag := CASE v_col_type(i)
+                 WHEN 'DATE' THEN 'D'
+                 WHEN 'NUMBER' THEN 'M'
+                 ELSE 'T'
+               END;
+      assert_fetched_token(v_tok_val, v_tag, v_col_name(i));
       v_row_tokens(i) := v_tok_val;
       v_canon := v_canon || v_col_name(i) || '=' || v_tok_val || ';';
       v_field_line := 'FIELD|' || v_rn || '|' || v_col_name(i) || '|' || v_tok_val;
-      IF LENGTH(v_field_line) > 30000 THEN
+      IF LENGTHB(v_field_line) > c_line_max_bytes THEN
         fail('输出行超过长度上限，停止导出');
       END IF;
       v_field_lines(i) := v_field_line;
     END LOOP;
-    IF LENGTH(v_canon) > 30000 THEN
+    IF LENGTHB(v_canon) > c_line_max_bytes THEN
       fail('行规范化字符串超过长度上限，停止导出');
     END IF;
     v_begin_line := 'ROW_BEGIN|' || v_rn;
@@ -389,7 +470,7 @@ BEGIN
       v_begin_line := v_begin_line || '|' || v_tok_val;
       v_pk_key := v_pk_key || v_tok_val || '|';
     END LOOP;
-    IF LENGTH(v_begin_line) > 30000 OR LENGTH(v_pk_key) > 30000 THEN
+    IF LENGTHB(v_begin_line) > c_line_max_bytes OR LENGTHB(v_pk_key) > c_line_max_bytes THEN
       fail('ROW_BEGIN 或主键行超过长度上限，停止导出');
     END IF;
     IF v_seen.EXISTS(v_pk_key) THEN
@@ -397,11 +478,11 @@ BEGIN
     END IF;
     v_seen(v_pk_key) := 1;
     SELECT RAWTOHEX(STANDARD_HASH(v_canon, 'SHA256')) INTO v_row_hash FROM dual;
-    DBMS_OUTPUT.PUT_LINE(v_begin_line);
+    emit_line(v_begin_line);
     FOR i IN 1 .. v_col_cnt LOOP
-      DBMS_OUTPUT.PUT_LINE(v_field_lines(i));
+      emit_line(v_field_lines(i));
     END LOOP;
-    DBMS_OUTPUT.PUT_LINE('ROW_END|' || v_rn || '|' || v_row_hash);
+    emit_line('ROW_END|' || v_rn || '|' || v_row_hash);
     v_rows := v_rows + 1;
   END LOOP;
   DBMS_SQL.CLOSE_CURSOR(v_cur);
@@ -414,9 +495,9 @@ BEGIN
     fail('导出行数/主键唯一性与只读计数不一致: rows=' || v_rows ||
          ', count=' || v_row_count || ', distinct_pk=' || v_distinct_pk);
   END IF;
-  DBMS_OUTPUT.PUT_LINE('COUNT|ROWS|' || v_row_count);
-  DBMS_OUTPUT.PUT_LINE('COUNT|DISTINCT_PK|' || v_distinct_pk);
-  DBMS_OUTPUT.PUT_LINE('TABLE_END|COLUMNS=' || v_col_cnt || '|ROWS=' || v_row_count);
+  emit_line('COUNT|ROWS|' || v_row_count);
+  emit_line('COUNT|DISTINCT_PK|' || v_distinct_pk);
+  emit_line('TABLE_END|COLUMNS=' || v_col_cnt || '|ROWS=' || v_row_count);
 END;
 /
 COMMIT;
@@ -492,6 +573,8 @@ def col_tag(col_type):
 
 def decode_value(col, tok, charset, nls_dec):
     if tok == "N":
+        if col["nullable"] == "N":
+            fail("NULL in NOT NULL column: " + col["name"])
         return None
     b = parse_token(tok, col_tag(col["type"]))
     try:
@@ -664,12 +747,12 @@ print("OK columns=%d rows=%d distinct_pk=%d pk=%s sha256=%s" %
       (col_count, rows, len(seen_pk), ",".join(pk_cols), actual_sha))
 ```
 
-核验范围：HEADER 字段与字符集映射未知即失败；`COLUMN` 数量、顺序、类型、唯一性及 12/13 列基线与导出文件一致；严格按 `ROW_BEGIN` → `FIELD`（列顺序）→ `ROW_END` 解析，`FIELD` 数必须等于列数且无重复/缺列；`T` 按 `DB_CHARSET` 严格解码，`M` 按记录的 `NLS_NUMERIC_CHARACTERS` 的十进制分隔符转 `Decimal` 并拒绝非法字符，`D` 按 `YYYY-MM-DD HH24:MI:SS` 解析；主键 token 在 `ROW_BEGIN` 与 `FIELD` 一致、非 NULL 且组合唯一并等于 `COUNT|DISTINCT_PK`；行号连续且总数等于 `COUNT|ROWS` 与 `TABLE_END`；逐行按列顺序重算 `列名=token;` 的 SHA-256 与 `ROW_END` 比对；整个文件 SHA-256 与人工记录的 `sha256sum` 比对（或通过第二个参数传入）。任何未知/残缺记录、非 ASCII 字节、行数或主键不符、校验和不符均失败。由于本方法为离线编写，**尚未在真实环境试导出验证**，执行前须在获批只读会话中先试导出并复核；本工作副本不连接数据库。
+核验范围：HEADER 字段与字符集映射未知即失败；`COLUMN` 数量、顺序、类型、唯一性、可空元数据及 12/13 列基线与导出文件一致；`decode_value` 遇到 `N` 标记时先检查列元数据，`nullable=N` 的列出现 NULL 立即拒绝并指出列名，仅可空列返回 `None`，列默认值元数据缺失（`DEFAULT=N`）与字段实值 NULL 分开处理；严格按 `ROW_BEGIN` → `FIELD`（列顺序）→ `ROW_END` 解析，`FIELD` 数必须等于列数且无重复/缺列；`T` 按 `DB_CHARSET` 严格解码，`M` 按记录的 `NLS_NUMERIC_CHARACTERS` 的十进制分隔符转 `Decimal` 并拒绝非法字符，`D` 按 `YYYY-MM-DD HH24:MI:SS` 解析；主键 token 在 `ROW_BEGIN` 与 `FIELD` 一致、非 NULL 且组合唯一并等于 `COUNT|DISTINCT_PK`；行号从 1 开始、连续且按文件顺序校验（不在客户端重排），总数等于 `COUNT|ROWS` 与 `TABLE_END`；逐行按列顺序重算 `列名=token;` 的 SHA-256 与 `ROW_END` 比对；整个文件 SHA-256 与人工记录的 `sha256sum` 比对（或通过第二个参数传入）。任何未知/残缺记录、非 ASCII 字节、行数或主键不符、校验和不符均失败。由于本方法为离线编写，**尚未在真实环境试导出验证**；R2 已从本文档提取实际解码器对 12/13 列合成样例离线运行（见 [APPROVAL.md §2.8](APPROVAL.md#r2-verification)），但仍不是 Oracle 真实试导出验证，执行前须在获批只读会话中先试导出并复核；本工作副本不连接数据库。
 
 ### 1.4 显式声明：未实际验证
 
-- 第 1.2 节元数据导出、第 1.3 节无损导出与离线解码方案均为离线编写的审批材料，**未实际执行验证**；不得把静态推演写成实测结果。
-- 原值导出覆盖 12/13 列、分隔符、换行、中文、尾空格、NULL 与同名文本、日期、数值及客户端截断防护；实际执行前须在批准环境核对 Oracle 版本对 `STANDARD_HASH`、`UTL_RAW`、`TO_CHAR`/`NLS` 行为的兼容性及对导出目录权限。
+- 第 1.2 节元数据导出、第 1.3 节无损导出与离线解码方案均为离线编写的审批材料，**未实际执行验证**；不得把静态推演写成实测结果。R2 仅完成静态修订及提取文档内 Python 解码器对合成数据的离线运行，未连接数据库，不代表真实试导出通过。
+- 原值导出覆盖 12/13 列、分隔符、换行、中文、尾空格、NULL 与同名文本、日期、数值及客户端截断防护；实际执行前须在批准环境核对 Oracle 版本对 `STANDARD_HASH`、`UTL_RAW`、`TO_CHAR`/`NLS`、`DBMS_SQL.DEFINE_COLUMN` 显式 `column_size`、SQL `VARCHAR2` 4000/`RAW` 2000 字节限制、动态查询 `ORDER BY RN` 行为、`DBMS_OUTPUT` 行限制及对导出目录权限的兼容性。
 - 导出/解码失败时保留原始错误与不完整文件，不得将其当作有效备份，不得在失败后自动重试或降低校验标准。
 
 ## 2. 恢复可用性校验（与备份动作分开执行）

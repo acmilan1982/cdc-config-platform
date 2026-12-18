@@ -1,7 +1,9 @@
 -- ============================================================================
--- 任务：LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001（R1 修订工作副本）
+-- 任务：LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R2（R2 修订工作副本）
 -- 文件：DEV-BATCH-CHECK.sql（开发库包 B）
--- 状态：PENDING_APPROVAL（R1 工作副本，仅审批材料；本文件不构成数据库执行授权）
+-- 状态：PENDING_APPROVAL（R2 工作副本，仅审批材料；本文件不构成数据库执行授权）
+-- 检查：遍历所有涉及 BATCH_SIZE 的 CHECK（含系统命名、匿名及成员缺失），仅放行
+--       经当前阶段验证的目标旧/新约束和语义/状态/列归属可确认的合法系统 NOT NULL。
 -- 目标：开发库 192.168.174.65:1521/prod.enmotech.com
 --       实例 prod、DB_NAME=PROD、会话用户 CDC、Schema CDC
 --       对象 CDC.CDC_STATS_TASK_CONFIG
@@ -96,7 +98,6 @@ DECLARE
   v_old_state VARCHAR2(32);
   v_new_state VARCHAR2(32);
   v_final_state VARCHAR2(64);
-  v_other_check_cnt INTEGER;
   v_old_rows INTEGER;
   v_target_rows INTEGER;
   v_low_target_rows INTEGER;
@@ -660,6 +661,87 @@ DECLARE
     END IF;
   END;
 
+  PROCEDURE validate_batch_related_constraints IS
+    v_expected_nn VARCHAR2(32767);
+    v_batch_ident VARCHAR2(64);
+    v_canon VARCHAR2(32767);
+    v_related_cnt INTEGER := 0;
+    v_cc_total INTEGER;
+    v_cc_member INTEGER;
+    v_cc_other INTEGER;
+    v_cond_related BOOLEAN;
+    v_member_related BOOLEAN;
+    v_related BOOLEAN;
+  BEGIN
+    v_expected_nn := canon_cond('BATCH_SIZE IS NOT NULL');
+    v_batch_ident := 'I' || TO_CHAR(LENGTH('BATCH_SIZE')) || ':BATCH_SIZE;';
+    FOR r IN (
+      SELECT con.constraint_name, con.constraint_type, con.status, con.validated,
+             con.generated, con.search_condition_vc
+        FROM all_constraints con
+       WHERE con.owner = c_owner
+         AND con.table_name = c_table
+         AND con.constraint_type = 'C'
+       ORDER BY con.constraint_name
+    ) LOOP
+      IF r.constraint_name <> c_old_ck AND r.constraint_name <> c_new_ck THEN
+        IF r.search_condition_vc IS NULL THEN
+          fail('CHECK 约束条件为空，无法判断与 BATCH_SIZE 的关系: ' || r.constraint_name);
+        END IF;
+        v_canon := canon_cond(r.search_condition_vc);
+        v_cond_related := (INSTR(v_canon, v_batch_ident) > 0);
+        SELECT COUNT(*),
+               NVL(SUM(CASE WHEN column_name = 'BATCH_SIZE' THEN 1 ELSE 0 END), 0),
+               NVL(SUM(CASE WHEN column_name <> 'BATCH_SIZE' THEN 1 ELSE 0 END), 0)
+          INTO v_cc_total, v_cc_member, v_cc_other
+          FROM all_cons_columns
+         WHERE owner = c_owner
+           AND table_name = c_table
+           AND constraint_name = r.constraint_name;
+        v_member_related := (v_cc_member > 0);
+        IF v_cc_total > 0 THEN
+          IF v_member_related AND NOT v_cond_related THEN
+            fail('CHECK 约束列成员包含 BATCH_SIZE 但条件未引用，关系冲突: ' ||
+                 r.constraint_name);
+          END IF;
+          IF v_cond_related AND NOT v_member_related THEN
+            fail('CHECK 约束条件引用 BATCH_SIZE 但列成员不含该列，关系冲突: ' ||
+                 r.constraint_name);
+          END IF;
+        END IF;
+        v_related := v_cond_related OR v_member_related;
+        IF v_related THEN
+          v_related_cnt := v_related_cnt + 1;
+          IF r.status IS NULL OR r.status <> 'ENABLED' THEN
+            fail('BATCH_SIZE 相关 CHECK 约束未启用: ' || r.constraint_name ||
+                 ' status=' || NVL(r.status, '<NULL>'));
+          END IF;
+          IF r.validated IS NULL OR r.validated <> 'VALIDATED' THEN
+            fail('BATCH_SIZE 相关 CHECK 约束未验证: ' || r.constraint_name ||
+                 ' validated=' || NVL(r.validated, '<NULL>'));
+          END IF;
+          IF v_canon <> v_expected_nn THEN
+            fail('BATCH_SIZE 存在额外 CHECK 限制或条件冲突: ' || r.constraint_name ||
+                 ' cond=' || r.search_condition_vc);
+          END IF;
+          IF r.generated IS NULL OR r.generated <> 'GENERATED NAME' THEN
+            fail('BATCH_SIZE 相关 CHECK 不是系统生成 NOT NULL，停止: ' ||
+                 r.constraint_name || ' generated=' || NVL(r.generated, '<NULL>'));
+          END IF;
+          IF v_cc_total <> 0 AND NOT (v_cc_total = 1 AND v_cc_member = 1 AND v_cc_other = 0) THEN
+            fail('BATCH_SIZE 系统 NOT NULL 约束列成员矛盾: ' || r.constraint_name ||
+                 ' total=' || v_cc_total || ' member=' || v_cc_member ||
+                 ' other=' || v_cc_other);
+          END IF;
+          DBMS_OUTPUT.PUT_LINE('RELATED_BATCH_CHECK_ALLOWED|' || r.constraint_name ||
+                               '|members=' || v_cc_total || '|generated=' || r.generated);
+        END IF;
+      END IF;
+    END LOOP;
+    DBMS_OUTPUT.PUT_LINE('BATCH_RELATED_CHECK_COUNT=' || v_related_cnt ||
+                         ' (仅放行合法系统 NOT NULL，无额外限制)');
+  END;
+
 BEGIN
   -- 1) 连接端点与身份核验（执行前；建后再次核验）
   verify_identity('PRE');
@@ -762,22 +844,7 @@ BEGIN
     fail('约束状态异常（均缺失或任一异常）: old=' || v_old_state || ', new=' || v_new_state);
   END IF;
 
-  SELECT COUNT(*)
-    INTO v_other_check_cnt
-    FROM all_constraints con
-    JOIN all_cons_columns cc
-      ON cc.owner = con.owner
-     AND cc.table_name = con.table_name
-     AND cc.constraint_name = con.constraint_name
-   WHERE con.owner = c_owner
-     AND con.table_name = c_table
-     AND con.constraint_type = 'C'
-     AND con.generated = 'USER NAME'
-     AND con.constraint_name NOT IN (c_old_ck, c_new_ck)
-     AND cc.column_name = 'BATCH_SIZE';
-  IF v_other_check_cnt > 0 THEN
-    fail('BATCH_SIZE 存在其他用户 CHECK 约束冲突，数量=' || v_other_check_cnt);
-  END IF;
+  validate_batch_related_constraints;
 
   DBMS_OUTPUT.PUT_LINE('PRE_STATE=' || v_final_state ||
                        ' old=' || v_old_state || ' new=' || v_new_state ||
@@ -914,6 +981,6 @@ SELECT task_code, enabled, batch_size
   FROM cdc.cdc_stats_task_config
  ORDER BY task_code;
 
-PROMPT === R1 SUCCESS MARKER (must appear exactly once) ===
+PROMPT === R2 SUCCESS MARKER (must appear exactly once) ===
 PROMPT LSKAFKA_FLUSH_DB_EXPAND_001_DEV_BATCH_CHECK_SUCCESS_MARKER
 EXIT 0
