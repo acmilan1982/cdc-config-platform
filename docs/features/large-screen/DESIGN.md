@@ -147,7 +147,9 @@ cdc:
 <a id="timed-flush-design"></a>
 ## Kafka 跨批聚合与按时间提交（R40～R46）
 
-2026-12-18 · `DRAFT_PENDING_USER_REVIEW` · 依据 [R40～R46](REQUIREMENTS.md#flush-requirements) 和 [A48～A64](ACCEPTANCE.md#flush-acceptance)，批准基准 `05009fc664eec66e614cca82a35e485fe9b01f3d`。本节为待审设计，尚未实现或验收。获批后取代前文“每个非空批次立即提交”和“空 poll 无写入”的相应语义。保留消息分类、SASL、单分区、边界处置和查询规则。配置及事务细节见[数据库设计](DATABASE.md#timed-flush-database)。
+2026-12-18 · `APPROVED` · 项目负责人批准 R40～R46 的技术与数据库设计。批准记录编号 `LARGE-SCREEN-KAFKA-FLUSH-DESIGN-APPROVAL-001`，审阅版本 `b7a81c5277c70a130adc5cf0bf4fb555d0ff622e`。实现、验收、开发库依赖核查和 A03 补验待执行。批准范围不含数据库操作或服务切换。
+
+依据 [R40～R46](REQUIREMENTS.md#flush-requirements) 和 [A48～A64](ACCEPTANCE.md#flush-acceptance)，批准基准 `05009fc664eec66e614cca82a35e485fe9b01f3d`。本节取代前文“每个非空批次立即提交”和“空 poll 无写入”的相应语义。保留消息分类、SASL、单分区、边界处置和查询规则。配置及事务细节见[数据库设计](DATABASE.md#timed-flush-database)。
 
 ### 运行模型
 

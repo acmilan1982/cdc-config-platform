@@ -72,7 +72,9 @@
 <a id="timed-flush-database"></a>
 ## Kafka 按时间写入的配置与事务（R40～R46）
 
-2026-12-18 · `DRAFT_PENDING_USER_REVIEW` · 对应 [R40～R46](REQUIREMENTS.md#flush-requirements)、[A48～A64](ACCEPTANCE.md#flush-acceptance) 和[消费设计](DESIGN.md#timed-flush-design)。需求批准基准 `05009fc664eec66e614cca82a35e485fe9b01f3d`。本节描述目标结构，尚未核对本轮开发库现场，不是执行脚本。获批后替代前文仅加载启停和批量的规则。原位点表和五张结果表结构不变。
+2026-12-18 · `APPROVED` · 项目负责人批准 R40～R46 的技术与数据库设计。批准记录编号 `LARGE-SCREEN-KAFKA-FLUSH-DESIGN-APPROVAL-001`，审阅版本 `b7a81c5277c70a130adc5cf0bf4fb555d0ff622e`。实现、验收、开发库依赖核查和 A03 补验待执行。批准范围不含数据库操作或服务切换。
+
+对应 [R40～R46](REQUIREMENTS.md#flush-requirements)、[A48～A64](ACCEPTANCE.md#flush-acceptance) 和[消费设计](DESIGN.md#timed-flush-design)。需求批准基准 `05009fc664eec66e614cca82a35e485fe9b01f3d`。本节描述目标结构，尚未核对本轮开发库现场，不是执行脚本。本节替代前文仅加载启停和批量的规则。原位点表和五张结果表结构不变。
 
 ### CDC_STATS_TASK_CONFIG 目标结构（A48～A50）
 
