@@ -11,7 +11,7 @@
 | 步骤 | 工作与完成条件 | 状态 |
 |---|---|---|
 | 1 | 开发库只读核查。列清结构、配置、旧列依赖、版本兼容和迁移风险，交负责人复审。 | 核查完成，已复审，删列依赖待补证 |
-| 2 | 准备备份、迁移及恢复材料。获批后先扩展开发库，核验新间隔及原配置，保留旧列。生产仅交人工脚本。 | 仅登记材料准备，未批准执行 |
+| 2 | 准备备份、迁移及恢复材料。获批后先扩展开发库，核验新间隔及原配置，保留旧列。生产仅交人工脚本。 | R2 材料复审通过，已授权开发库只读验证，未批准变更 |
 | 3 | 改造配置映射、跨批聚合、计时与恢复。完成隔离编译、定向测试及远程代码复审。 | 待实施 |
 | 4 | 获批后单实例切换，确认原位点续读、新配置及实际生成 SQL。确认无旧列依赖且可恢复，单独批准后删列并核对八列结构。 | 待实施 |
 | 5 | 适配 A03 测试与 O2-A 五项修正，完成离线验证和复审。后续真实操作按包另批。 | 原 R3 暂缓 |
@@ -24,7 +24,8 @@
 | 1 | [LARGE-SCREEN-KAFKA-FLUSH-DB-PRECHECK-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-PRECHECK-001.md) | 新会话恢复现场，只读核查 CDC_STATS_TASK_CONFIG 及依赖。 | 2026-12-18 已完成只读核查，复审同意准备扩展材料。 |
 | 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001.md) | 离线准备间隔列、批量约束及配套备份、复核与恢复材料。 | [初版审批材料](reports/LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001/APPROVAL.md) 已发布（a47fc77），远程复审 CHANGES_REQUIRED，转 R1。 |
 | 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R1.md) | 离线修订四份脚本及审批、备份恢复说明，复核执行顺序、约束和失败处理。 | 已发布（0a0f7ca），远程复审 CHANGES_REQUIRED，转 R2。 |
-| 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R2](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R2.md) | 离线修正备份列长度、输出顺序、非空校验和包 B 额外约束识别。 | 待执行。只读试导出与四条变更路径均未批准。 |
+| 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R2](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R2.md) | 离线修正备份列长度、输出顺序、非空校验和包 B 额外约束识别。 | 已发布（15d2004），四项离线修订复审通过。Oracle 实测待下项执行。 |
+| 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-BACKUP-VERIFY-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-BACKUP-VERIFY-001.md) | 新会话验证开发库配置备份、离线解码和逐字段一致性，记录六表快照并补核物化视图。 | 已授权只读执行，待回传。开发库及生产 A/B 均待独立审批。 |
 
 **2026-12-18 核查与决定。** 据 Agent 在 `85cb726` 的开发库只读报告，配置表有 12 列、2 行，尚无 FLUSH_INTERVAL_SECONDS。负责人确认废弃直接读取 CDC_LOG_CORRECT 和 CDC_LOG_ERROR 的旧任务 LARGE_SCREEN_STATS，保留旧行及其现值（ENABLED=1、BATCH_SIZE=100000），不恢复旧调度。当前 LARGE_SCREEN_KAFKA_STATS 保留 BATCH_SIZE=1000，5000 仅供新建 Kafka 配置显式初始化。原共享列默认 200000，CHECK 下限 1000，目标任务下限 1 的兼容调整单列审批。五个旧列仍被当前实体映射，物化视图定义检查及外部依赖仍有盲区，本阶段不删列。
 
