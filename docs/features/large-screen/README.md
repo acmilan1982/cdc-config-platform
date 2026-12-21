@@ -4,7 +4,7 @@
 
 ## Kafka 跨批聚合与按时间写入（2026-12-21 修订）
 
-负责人已批准[需求 R40～R46](REQUIREMENTS.md#flush-requirements)、[验收 A48～A64](ACCEPTANCE.md#flush-acceptance)、[技术设计](DESIGN.md#timed-flush-design)及[数据库设计](DATABASE.md#timed-flush-database)。12 月 18 日原需求批准记录见 `05009fc`，设计审阅版本为 `b7a81c5277c70a130adc5cf0bf4fb555d0ff622e`。现行代码仍按非空批次提交。本轮尚未实现，17 项专项验收均为 `NOT_RUN`。沿用 Dashboard 接口及页面，不新增配置入口。
+负责人已批准[需求 R40～R46](REQUIREMENTS.md#flush-requirements)、[验收 A48～A64](ACCEPTANCE.md#flush-acceptance)、[技术设计](DESIGN.md#timed-flush-design)及[数据库设计](DATABASE.md#timed-flush-database)。12 月 18 日原需求批准记录见 `05009fc`，设计审阅版本为 `b7a81c5277c70a130adc5cf0bf4fb555d0ff622e`。开发库已完成跨批聚合、按时间提交改造及单实例联调，17 项专项正式验收均为 `NOT_RUN`。沿用 Dashboard 接口及页面，不新增配置入口。
 
 **2026-12-21 已批准修订。** 退役 Oracle 日志扫描统计，清理其专属代码、对象和历史行。两个参数使用可空 `NUMBER(9,0)`，Java 用 Integer 接收并在启动时兜底。批量范围 100～10000，写入间隔 10～3600 秒。保留 Kafka 配置、统计结果和位点。
 
@@ -15,10 +15,10 @@
 | 步骤 | 工作与完成条件 | 状态 |
 |---|---|---|
 | 1 | 开发库原结构、配置及依赖只读核查。 | 已复审，新增范围转步骤 2 补核 |
-| 2 | 开发库核查已复审。采用下方 Oracle 19c 简版脚本，执行时先备份。 | 简版已入库，未在 Oracle 执行 |
+| 2 | 开发库核查已复审。采用下方 Oracle 19c 简版脚本，执行时先备份。 | 简版已入库，步骤 4 已执行 |
 | 3 | 清理旧链路残余代码，改造映射、启动校验、告警、跨批聚合、计时与恢复。隔离编译、测试及远程复审。 | R1 已发布，远程源码复审通过 |
-| 4 | 停旧实例，按 01 → 02 → 03 完成开发迁移并核对八列、Kafka 五表和位点。单实例启动验证续读与 SQL。 | 开发库迁移核验通过，真实联调已另获授权，待回传 |
-| 5 | 适配 A03 测试与 O2-A 五项修正，完成离线验证和复审。后续真实操作按包另批。 | 原 R3 暂缓 |
+| 4 | 停旧实例，按 01 → 02 → 03 完成开发迁移并核对八列、Kafka 五表和位点。单实例启动验证续读与 SQL。 | 已完成，见[真实消费联调报告](reports/LARGE-SCREEN-KAFKA-FLUSH-DEV-RUNTIME-001/REPORT.md) |
+| 5 | 适配 A03 测试与 O2-A 五项修正，完成离线验证和复审。后续真实操作按包另批。 | 待开展离线适配，原 R3 暂缓 |
 | 6 | 按批准范围执行 A48～A64 和关联回归，留存故障恢复及性能对照证据。隔离资源清理另批，负责人批准后收口。 | 待实施 |
 
 ### 已下发任务
@@ -36,7 +36,7 @@
 | 3 | [LARGE-SCREEN-KAFKA-FLUSH-JAVA-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-JAVA-001.md) | 后端跨批聚合、按时间提交、配置兜底和故障恢复，隔离测试。 | 已发布 `5576280`，Agent 回传 132 项定向测试通过，远程复审 CHANGES_REQUIRED，转 R1。 |
 | 3 | [LARGE-SCREEN-KAFKA-FLUSH-JAVA-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-JAVA-001-R1.md) | 提交失败后重放退避，恢复及越界时区分 Kafka 终止类异常与临时故障。 | 已发布 `2fe1706`，Agent 回传 142 项定向测试通过，远程源码复审通过。 |
 | 4 | [LARGE-SCREEN-KAFKA-FLUSH-DEV-MIGRATION-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DEV-MIGRATION-001.md) | 停旧后端，执行 dev19 三份 SQL，核对配置、备份、五表及位点。 | 2026-12-21 Agent 回传核验通过，配置八列、批量 1000、间隔 60 秒，四份备份保留，五表和位点逐值零差异，迁移后位点 119369278，后端当时未运行。 |
-| 4 | [LARGE-SCREEN-KAFKA-FLUSH-DEV-RUNTIME-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DEV-RUNTIME-001.md) | 新版开发后端单实例续读，观察定时写入、积压及资源占用。 | 本次启动及程序正常统计写入已授权，待执行回传。 |
+| 4 | [LARGE-SCREEN-KAFKA-FLUSH-DEV-RUNTIME-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DEV-RUNTIME-001.md) | 新版开发后端单实例续读，观察定时写入、积压及资源占用。 | 2026-12-21 [运行观察复审通过](reports/LARGE-SCREEN-KAFKA-FLUSH-DEV-RUNTIME-001/REPORT.md)，9 次提交后追平，观察结束时后端保持运行。 |
 
 ### 现行迁移入口（2026-12-21 负责人确认）
 
@@ -48,7 +48,7 @@
 
 **2026-12-21 退役范围复审（登记版本 `062b698`）。** 据 Agent 开发库只读报告，旧配置 `LARGE_SCREEN_STATS` 1 行。累计、每日、维度累计、维度每日、小时五表旧任务均 0 行，Kafka 分别 1、9、3、20、35 行，仅为采样值。旧水位表为空，无可见依赖。负责人确认其他程序未直接使用旧配置行、五个旧调度字段或 `CDC_STATS_WATERMARK`，三者纳入退役范围。动态引用无法单凭字典排除，迁移前仍须核实依赖、配置备份时效并补齐水位表定义备份。生产另核。
 
-**复审修正。** 保留批量字段及 Kafka 原值 1000，移除 `CK_CDC_STATS_CFG_BATCH` 及批量非空限制，不新增范围约束。用临时列无损迁移精度。现有实体自动查询仍依赖旧列，提前删除会使 Kafka 统计任务无法启动。先完成代码改造，再按获批窗口迁移。回退旧版前须恢复其依赖的结构和数据。
+**复审修正。** 保留批量字段及 Kafka 原值 1000，移除 `CK_CDC_STATS_CFG_BATCH` 及批量非空限制，不新增范围约束。用临时列无损迁移精度。旧版实体自动查询依赖旧列。新版已移除相关映射并完成开发库迁移。回退旧版前须恢复其依赖的结构和数据。
 
 **2026-12-18 现场记录。** 据 Agent 回传，配置表 12 列、2 行，无间隔列。旧任务批量 100000，Kafka 任务批量 1000，原列默认 200000。保留旧任务的原决定已由本次修订取代。
 
