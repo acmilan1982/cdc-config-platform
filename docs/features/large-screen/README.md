@@ -2,18 +2,22 @@
 
 [项目基线入口](../../baseline/README.md) → [功能总索引](../README.md) → 数据同步统计大屏
 
-## Kafka 跨批聚合与按时间写入（2026-12-18）
+## Kafka 跨批聚合与按时间写入（2026-12-21 修订）
 
-负责人已批准[需求 R40～R46](REQUIREMENTS.md#flush-requirements)、[验收 A48～A64](ACCEPTANCE.md#flush-acceptance)、[技术设计](DESIGN.md#timed-flush-design)及[数据库设计](DATABASE.md#timed-flush-database)。需求批准记录见 `05009fc`，设计审阅版本为 `b7a81c5277c70a130adc5cf0bf4fb555d0ff622e`。现行代码仍按非空批次提交。本轮尚未实现，17 项专项验收均为 `NOT_RUN`。沿用 Dashboard 接口及页面，不新增配置入口。
+负责人已批准[需求 R40～R46](REQUIREMENTS.md#flush-requirements)、[验收 A48～A64](ACCEPTANCE.md#flush-acceptance)、[技术设计](DESIGN.md#timed-flush-design)及[数据库设计](DATABASE.md#timed-flush-database)。12 月 18 日原需求批准记录见 `05009fc`，设计审阅版本为 `b7a81c5277c70a130adc5cf0bf4fb555d0ff622e`。现行代码仍按非空批次提交。本轮尚未实现，17 项专项验收均为 `NOT_RUN`。沿用 Dashboard 接口及页面，不新增配置入口。
+
+**2026-12-21 已批准修订。** 退役 Oracle 日志扫描统计，清理其专属代码、对象和历史行。两个参数使用可空 `NUMBER(9,0)`，Java 用 Integer 接收并在启动时兜底。批量范围 100～10000，写入间隔 10～3600 秒。保留 Kafka 配置、统计结果和位点。
+
+**旧 A/B 方案已被统一迁移取代。** 下方初版、R1、R2 及开发、生产四份脚本仅供追溯，禁止据此执行。原脚本要求保留旧任务行和旧约束，与新目标冲突。此次批准仅涉及五份文档，未授权数据库变更、程序实施或服务切换。
 
 ### 实施计划
 
 | 步骤 | 工作与完成条件 | 状态 |
 |---|---|---|
-| 1 | 开发库只读核查。列清结构、配置、旧列依赖、版本兼容和迁移风险，交负责人复审。 | 核查完成，已复审，删列依赖待补证 |
-| 2 | 准备备份、迁移及恢复材料。获批后先扩展开发库，核验新间隔及原配置，保留旧列。生产仅交人工脚本。 | R2 材料复审通过，已授权开发库只读验证，未批准变更 |
-| 3 | 改造配置映射、跨批聚合、计时与恢复。完成隔离编译、定向测试及远程代码复审。 | 待实施 |
-| 4 | 获批后单实例切换，确认原位点续读、新配置及实际生成 SQL。确认无旧列依赖且可恢复，单独批准后删列并核对八列结构。 | 待实施 |
+| 1 | 开发库原结构、配置及依赖只读核查。 | 已复审，新增范围转步骤 2 补核 |
+| 2 | 复用原配置核验结果。先补查旧代码、专属对象、按任务归属的行数及外部依赖，再准备开发与生产各自的统一迁移脚本、补充备份与恢复方案。 | 原配置备份验证通过，下一项为退役范围只读补核，尚未下发 |
+| 3 | 清理旧链路残余代码，改造映射、启动校验、告警、跨批聚合、计时与恢复。隔离编译、测试及远程复审。 | 待实施 |
+| 4 | 经单独授权，在开发维护窗口停旧、完成统一迁移及清理、核对八列与 Kafka 数据，再单实例启动并验证原位点续读和实际 SQL。生产仅交人工脚本。 | 待实施 |
 | 5 | 适配 A03 测试与 O2-A 五项修正，完成离线验证和复审。后续真实操作按包另批。 | 原 R3 暂缓 |
 | 6 | 按批准范围执行 A48～A64 和关联回归，留存故障恢复及性能对照证据。隔离资源清理另批，负责人批准后收口。 | 待实施 |
 
@@ -25,9 +29,11 @@
 | 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001.md) | 离线准备间隔列、批量约束及配套备份、复核与恢复材料。 | [初版审批材料](reports/LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001/APPROVAL.md) 已发布（a47fc77），远程复审 CHANGES_REQUIRED，转 R1。 |
 | 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R1.md) | 离线修订四份脚本及审批、备份恢复说明，复核执行顺序、约束和失败处理。 | 已发布（0a0f7ca），远程复审 CHANGES_REQUIRED，转 R2。 |
 | 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R2](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R2.md) | 离线修正备份列长度、输出顺序、非空校验和包 B 额外约束识别。 | 已发布（15d2004），四项离线修订复审通过。Oracle 实测待下项执行。 |
-| 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-BACKUP-VERIFY-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-BACKUP-VERIFY-001.md) | 新会话验证开发库配置备份、离线解码和逐字段一致性，记录六表快照并补核物化视图。 | 已授权只读执行，待回传。开发库及生产 A/B 均待独立审批。 |
+| 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-BACKUP-VERIFY-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-BACKUP-VERIFY-001.md) | 新会话验证开发库配置备份、离线解码和逐字段一致性，记录六表快照并补核物化视图。 | 2026-12-18 已回传并复审通过，未执行恢复演练或数据库变更。 |
 
-**2026-12-18 核查与决定。** 据 Agent 在 `85cb726` 的开发库只读报告，配置表有 12 列、2 行，尚无 FLUSH_INTERVAL_SECONDS。负责人确认废弃直接读取 CDC_LOG_CORRECT 和 CDC_LOG_ERROR 的旧任务 LARGE_SCREEN_STATS，保留旧行及其现值（ENABLED=1、BATCH_SIZE=100000），不恢复旧调度。当前 LARGE_SCREEN_KAFKA_STATS 保留 BATCH_SIZE=1000，5000 仅供新建 Kafka 配置显式初始化。原共享列默认 200000，CHECK 下限 1000，目标任务下限 1 的兼容调整单列审批。五个旧列仍被当前实体映射，物化视图定义检查及外部依赖仍有盲区，本阶段不删列。
+**2026-12-18 现场记录。** 据 Agent 回传，配置表 12 列、2 行，无间隔列。旧任务批量 100000，Kafka 任务批量 1000，原列默认 200000。保留旧任务的原决定已由本次修订取代。
+
+**备份验证结果（登记提交 `38d939a`）。** Agent 报告身份核验 16/16，七份元数据和一份原值备份已受限保存在仓库外，正式导出解码通过，独立在线逐字段核对 24/24 一致。已留存六表一致语句快照，仅供观察。完整读取的 `CDC.MV_CDC_STATS` 未发现目标配置依赖，外部动态依赖仍未知。原配置核验不覆盖本次新增的历史行及专用对象清理，不能替代恢复演练或专项验收。
 
 **A03 接续状态。** 下文原任务及 R1、R2 行记录各自当时的结果。按负责人转交的现场报告，O1 首次段 C 失败后，R2 修订及 O1-C 单独只读复核通过，O1 整体 PASSED，保留两次证据。O2-A 的 13 个测试文件已在 `14cf7fe` 提交，复审结论为 `CHANGES_REQUIRED`。原 A03 历史子项仍为 `BLOCKED`，真实 T01～T08 未执行。旧审批窗口不沿用。
 

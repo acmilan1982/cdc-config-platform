@@ -149,7 +149,16 @@ cdc:
 
 2026-12-18 · `APPROVED` · 项目负责人批准 R40～R46 的技术与数据库设计。批准记录编号 `LARGE-SCREEN-KAFKA-FLUSH-DESIGN-APPROVAL-001`，审阅版本 `b7a81c5277c70a130adc5cf0bf4fb555d0ff622e`。实现、验收、开发库依赖核查和 A03 补验待执行。批准范围不含数据库操作或服务切换。
 
+2026-12-21 · `APPROVED` · 负责人批准旧统计退役、统一迁移、参数精度及 Java 兜底规则。以下修订以 `38d939a` 为起点，取代此前冲突条款。实施与正式验收待执行，数据库及服务操作另批。
+
 依据 [R40～R46](REQUIREMENTS.md#flush-requirements) 和 [A48～A64](ACCEPTANCE.md#flush-acceptance)，批准基准 `05009fc664eec66e614cca82a35e485fe9b01f3d`。本节取代前文“每个非空批次立即提交”和“空 poll 无写入”的相应语义。保留消息分类、SASL、单分区、边界处置和查询规则。配置及事务细节见[数据库设计](DATABASE.md#timed-flush-database)。
+
+### 配置加载与旧链路清理（A48～A50）
+
+1. 显式读取唯一的 `LARGE_SCREEN_KAFKA_STATS` 行。缺行、重复或 ENABLED 为空或超出 0/1 时记录脱敏错误，仅阻止该统计任务启动。禁用时不创建消费者。
+2. 实体用可空 `Integer` 接收两个 `NUMBER(9,0)` 字段。以 Oracle 实际存储值为准，先判空再拆箱。批量为空用 100，否则限制在 100～10000。间隔为空或小于 10 用 60，否则最多 3600 秒。数据库省略列的默认值分别为 5000、60。
+3. 加载器一次生成不可变运行配置，向 `max.poll.records` 和单调计时逻辑传入生效的 int 值。移除旧批量上限及遇空即拒绝的逻辑。每个调整项输出一次 WARN，含原值、字段、范围和生效值。成功加载后 INFO 输出任务编码、开关及两个生效值。禁止回写配置、循环内重复告警或打印凭据。
+4. 只清理经核实属于旧扫描任务的残余调度、读取、映射、配置及测试。去掉五个旧列的实体属性，核验实际 SQL。保留共享统计逻辑、日志查询、Kafka 消费和 A03 隔离证据。迁移顺序见数据库设计。
 
 ### 运行模型
 
@@ -157,7 +166,7 @@ cdc:
 
 | 组件 | 变更及责任 |
 |---|---|
-| StatsTaskConfigEntity、KafkaStatsConfigLoader、KafkaStatsTaskConfig | 去除旧列映射，加载唯一任务的启停、批大小和写入间隔。启动时校验一次，非法配置阻止本统计任务启动，不影响其他页面。 |
+| StatsTaskConfigEntity、KafkaStatsConfigLoader、KafkaStatsTaskConfig | 按上节区分严格校验和参数兜底，重启后才重新加载。 |
 | KafkaStatsConsumerStartup | 保持单线程，在工作线程开始时记录计时起点。关闭时停止循环、释放消费者，不新增提交回调。 |
 | KafkaStatsConsumerEngine | 管理 P、Q、待提交增量、计时与恢复状态。原 currentOffset 的读位置语义对应 Q，CAS 只使用 P。重启从库内进度定位，禁用 Kafka 自动提交。 |
 | KafkaBatchAggregator、KafkaBatchAggregationResult | 先聚合本次 poll，再将五组同键计数逐项相加，连同成功、错误和双空时间等计数一起累计。避免共享可变数组，跨批计数使用 long，检查溢出。跨小时和跨日不切断区间。 |
