@@ -15,7 +15,7 @@
 | 步骤 | 工作与完成条件 | 状态 |
 |---|---|---|
 | 1 | 开发库原结构、配置及依赖只读核查。 | 已复审，新增范围转步骤 2 补核 |
-| 2 | 复用原配置核验结果。先补查旧代码、专属对象、按任务归属的行数及外部依赖，再准备开发与生产各自的统一迁移脚本、补充备份与恢复方案。 | 原配置备份验证及退役范围补核已复审通过，统一迁移材料待编制 |
+| 2 | 复用原配置核验结果。先补查旧代码、专属对象、按任务归属的行数及外部依赖，再准备开发与生产各自的统一迁移脚本、补充备份与恢复方案。 | 原配置备份验证及退役范围补核已复审通过，初版迁移材料复审要求修正，R1 已登记 |
 | 3 | 清理旧链路残余代码，改造映射、启动校验、告警、跨批聚合、计时与恢复。隔离编译、测试及远程复审。 | 待实施 |
 | 4 | 经单独授权，在开发维护窗口停旧、完成统一迁移及清理、核对八列与 Kafka 数据，再单实例启动并验证原位点续读和实际 SQL。生产仅交人工脚本。 | 待实施 |
 | 5 | 适配 A03 测试与 O2-A 五项修正，完成离线验证和复审。后续真实操作按包另批。 | 原 R3 暂缓 |
@@ -31,7 +31,8 @@
 | 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R2](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-EXPAND-001-R2.md) | 离线修正备份列长度、输出顺序、非空校验和包 B 额外约束识别。 | 已发布（15d2004），四项离线修订复审通过。Oracle 实测待下项执行。 |
 | 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-BACKUP-VERIFY-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-BACKUP-VERIFY-001.md) | 新会话验证开发库配置备份、离线解码和逐字段一致性，记录六表快照并补核物化视图。 | 2026-12-18 已回传并复审通过，未执行恢复演练或数据库变更。 |
 | 2 | [LARGE-SCREEN-KAFKA-FLUSH-LEGACY-AUDIT-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-LEGACY-AUDIT-001.md) | 只读补核旧代码、专用水位表、五表旧任务行数、依赖及备份缺口。 | 2026-12-21 已回传，核查通过，复审修正见下。 |
-| 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001.md) | 离线编制开发及生产统一迁移、验证、备份恢复材料。 | 已登记，待回传。未授权执行脚本、清理或切换。 |
+| 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001.md) | 离线编制开发及生产统一迁移、验证、备份恢复材料。 | [初版报告](reports/LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001/REPORT.md) 已发布（`0715071`），远程静态复审 `CHANGES_REQUIRED`，禁止执行初版。 |
+| 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001-R1.md) | 大幅精简三份 SQL，修正删除后校验、空确认、归属、变量及验证问题，更新恢复方案与报告。 | 已登记，待离线修订回传。未授权迁移、备份、恢复或服务切换。 |
 
 **2026-12-21 退役范围复审（登记版本 `062b698`）。** 据 Agent 开发库只读报告，旧配置 `LARGE_SCREEN_STATS` 1 行。累计、每日、维度累计、维度每日、小时五表旧任务均 0 行，Kafka 分别 1、9、3、20、35 行，仅为采样值。旧水位表为空，无可见依赖。负责人确认其他程序未直接使用旧配置行、五个旧调度字段或 `CDC_STATS_WATERMARK`，三者纳入退役范围。动态引用无法单凭字典排除，迁移前仍须核实依赖、配置备份时效并补齐水位表定义备份。生产另核。
 
