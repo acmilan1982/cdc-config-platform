@@ -17,7 +17,7 @@
 | 1 | 开发库原结构、配置及依赖只读核查。 | 已复审，新增范围转步骤 2 补核 |
 | 2 | 开发库核查已复审。采用下方 Oracle 19c 简版脚本，执行时先备份。 | 简版已入库，未在 Oracle 执行 |
 | 3 | 清理旧链路残余代码，改造映射、启动校验、告警、跨批聚合、计时与恢复。隔离编译、测试及远程复审。 | R1 已发布，远程源码复审通过 |
-| 4 | 停旧实例，按 01 → 02 → 03 完成开发迁移并核对八列、Kafka 五表和位点。单实例启动验证续读与 SQL 另批。 | 迁移已授权，待执行回传，未授权启动 |
+| 4 | 停旧实例，按 01 → 02 → 03 完成开发迁移并核对八列、Kafka 五表和位点。单实例启动验证续读与 SQL。 | 开发库迁移核验通过，真实联调已另获授权，待回传 |
 | 5 | 适配 A03 测试与 O2-A 五项修正，完成离线验证和复审。后续真实操作按包另批。 | 原 R3 暂缓 |
 | 6 | 按批准范围执行 A48～A64 和关联回归，留存故障恢复及性能对照证据。隔离资源清理另批，负责人批准后收口。 | 待实施 |
 
@@ -35,7 +35,8 @@
 | 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001-R1.md) | 大幅精简三份 SQL，修正删除后校验、空确认、归属、变量及验证问题，更新恢复方案与报告。 | 已发布 `82b9d87`，复审 CHANGES_REQUIRED，停止使用。 |
 | 3 | [LARGE-SCREEN-KAFKA-FLUSH-JAVA-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-JAVA-001.md) | 后端跨批聚合、按时间提交、配置兜底和故障恢复，隔离测试。 | 已发布 `5576280`，Agent 回传 132 项定向测试通过，远程复审 CHANGES_REQUIRED，转 R1。 |
 | 3 | [LARGE-SCREEN-KAFKA-FLUSH-JAVA-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-JAVA-001-R1.md) | 提交失败后重放退避，恢复及越界时区分 Kafka 终止类异常与临时故障。 | 已发布 `2fe1706`，Agent 回传 142 项定向测试通过，远程源码复审通过。 |
-| 4 | [LARGE-SCREEN-KAFKA-FLUSH-DEV-MIGRATION-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DEV-MIGRATION-001.md) | 停旧后端，执行 dev19 三份 SQL，核对配置、备份、五表及位点。 | 2026-12-21 已单独授权本次开发库迁移，待回传；核验后保持后端停止。 |
+| 4 | [LARGE-SCREEN-KAFKA-FLUSH-DEV-MIGRATION-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DEV-MIGRATION-001.md) | 停旧后端，执行 dev19 三份 SQL，核对配置、备份、五表及位点。 | 2026-12-21 Agent 回传核验通过，配置八列、批量 1000、间隔 60 秒，四份备份保留，五表和位点逐值零差异，迁移后位点 119369278，后端当时未运行。 |
+| 4 | [LARGE-SCREEN-KAFKA-FLUSH-DEV-RUNTIME-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DEV-RUNTIME-001.md) | 新版开发后端单实例续读，观察定时写入、积压及资源占用。 | 本次启动及程序正常统计写入已授权，待执行回传。 |
 
 ### 现行迁移入口（2026-12-21 负责人确认）
 
