@@ -15,9 +15,9 @@
 | 步骤 | 工作与完成条件 | 状态 |
 |---|---|---|
 | 1 | 开发库原结构、配置及依赖只读核查。 | 已复审，新增范围转步骤 2 补核 |
-| 2 | 复用原配置核验结果。先补查旧代码、专属对象、按任务归属的行数及外部依赖，再准备开发与生产各自的统一迁移脚本、补充备份与恢复方案。 | 原配置备份验证及退役范围补核已复审通过，初版迁移材料复审要求修正，R1 已登记 |
-| 3 | 清理旧链路残余代码，改造映射、启动校验、告警、跨批聚合、计时与恢复。隔离编译、测试及远程复审。 | 待实施 |
-| 4 | 经单独授权，在开发维护窗口停旧、完成统一迁移及清理、核对八列与 Kafka 数据，再单实例启动并验证原位点续读和实际 SQL。生产仅交人工脚本。 | 待实施 |
+| 2 | 开发库核查已复审。采用下方 Oracle 19c 简版脚本，执行时先备份。 | 简版已入库，未在 Oracle 执行 |
+| 3 | 清理旧链路残余代码，改造映射、启动校验、告警、跨批聚合、计时与恢复。隔离编译、测试及远程复审。 | 已登记，待 Agent 实施回传 |
+| 4 | Java 改造复审后另批。停旧实例，按 01 → 02 → 03 完成开发迁移并核对八列、Kafka 五表和位点，单实例启动验证续读与 SQL。 | 待实施 |
 | 5 | 适配 A03 测试与 O2-A 五项修正，完成离线验证和复审。后续真实操作按包另批。 | 原 R3 暂缓 |
 | 6 | 按批准范围执行 A48～A64 和关联回归，留存故障恢复及性能对照证据。隔离资源清理另批，负责人批准后收口。 | 待实施 |
 
@@ -32,7 +32,16 @@
 | 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-BACKUP-VERIFY-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-BACKUP-VERIFY-001.md) | 新会话验证开发库配置备份、离线解码和逐字段一致性，记录六表快照并补核物化视图。 | 2026-12-18 已回传并复审通过，未执行恢复演练或数据库变更。 |
 | 2 | [LARGE-SCREEN-KAFKA-FLUSH-LEGACY-AUDIT-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-LEGACY-AUDIT-001.md) | 只读补核旧代码、专用水位表、五表旧任务行数、依赖及备份缺口。 | 2026-12-21 已回传，核查通过，复审修正见下。 |
 | 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001.md) | 离线编制开发及生产统一迁移、验证、备份恢复材料。 | [初版报告](reports/LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001/REPORT.md) 已发布（`0715071`），远程静态复审 `CHANGES_REQUIRED`，禁止执行初版。 |
-| 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001-R1.md) | 大幅精简三份 SQL，修正删除后校验、空确认、归属、变量及验证问题，更新恢复方案与报告。 | 已登记，待离线修订回传。未授权迁移、备份、恢复或服务切换。 |
+| 2 | [LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001-R1.md) | 大幅精简三份 SQL，修正删除后校验、空确认、归属、变量及验证问题，更新恢复方案与报告。 | 已发布 `82b9d87`，复审 CHANGES_REQUIRED，停止使用。 |
+| 3 | [LARGE-SCREEN-KAFKA-FLUSH-JAVA-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-JAVA-001.md) | 后端跨批聚合、按时间提交、配置兜底和故障恢复，隔离测试。 | 已登记，待回传，禁止执行迁移。 |
+
+### 现行迁移入口（2026-12-21 负责人确认）
+
+仅用于 Oracle 19c 开发库。旧 A/B、统一迁移初版及 R1 均只供追溯。生产尚无这些表，负责人后续从开发环境复制目标表结构及所需配置，不再准备生产原地升级脚本。不得将开发统计数据、位点或备份表带入生产。此决定取代旧方案中的生产脚本安排。
+
+1. [01_precheck.sql](reports/LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001/dev19/01_precheck.sql) 只读核对现场。保留停服后五表 Kafka 行及位点的逐键逐值基准，脚本中的行数不能代替该基准。
+2. [02_migrate.sql](reports/LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001/dev19/02_migrate.sql) 一次性 CTAS 备份配置和水位表，另存建表语句与注释，调整配置、删除旧任务及空水位表。不改共享五表和位点。固定备份表不得覆盖。DDL 失败保留现场，不直接重跑。
+3. [03_verify.sql](reports/LARGE-SCREEN-KAFKA-FLUSH-DB-MIGRATION-001/dev19/03_verify.sql) 只读核对结果，另将五表 Kafka 行及位点与停服基准对比。脚本入库不代表已执行或授权启停。
 
 **2026-12-21 退役范围复审（登记版本 `062b698`）。** 据 Agent 开发库只读报告，旧配置 `LARGE_SCREEN_STATS` 1 行。累计、每日、维度累计、维度每日、小时五表旧任务均 0 行，Kafka 分别 1、9、3、20、35 行，仅为采样值。旧水位表为空，无可见依赖。负责人确认其他程序未直接使用旧配置行、五个旧调度字段或 `CDC_STATS_WATERMARK`，三者纳入退役范围。动态引用无法单凭字典排除，迁移前仍须核实依赖、配置备份时效并补齐水位表定义备份。生产另核。
 
