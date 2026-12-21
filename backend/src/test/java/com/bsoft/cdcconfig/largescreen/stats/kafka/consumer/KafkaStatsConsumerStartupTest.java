@@ -617,6 +617,238 @@ class KafkaStatsConsumerStartupTest {
         assertNoSensitive(logs);
     }
 
+    @Test
+    void recoveryBoundaryTerminalFailuresStopWorkerWithoutRetryOrLeak() throws Exception {
+        String[] kinds = {"AUTH", "AUTH_WRAPPED", "AUTHZ", "AUTHZ_WRAPPED",
+                "CONFIG", "CONFIG_WRAPPED"};
+        for (String kind : kinds) {
+            for (boolean failBeginning : new boolean[]{true, false}) {
+                assertRecoveryBoundaryTerminal(boundaryFailure(kind), failBeginning,
+                        expectedTerminalLog(kind));
+            }
+        }
+    }
+
+    @Test
+    void outOfRangeBoundaryTerminalFailuresStopWorkerWithoutRetryOrLeak() throws Exception {
+        String[] kinds = {"AUTH", "AUTH_WRAPPED", "AUTHZ", "AUTHZ_WRAPPED",
+                "CONFIG", "CONFIG_WRAPPED"};
+        for (String kind : kinds) {
+            for (boolean failBeginning : new boolean[]{true, false}) {
+                assertOutOfRangeBoundaryTerminal(boundaryFailure(kind), failBeginning,
+                        expectedTerminalLog(kind));
+            }
+        }
+    }
+
+    @Test
+    void transientBoundaryFailuresInRecoveryAndOutOfRangeBackOffThenRecover()
+            throws Exception {
+        for (boolean failBeginning : new boolean[]{true, false}) {
+            assertRecoveryBoundaryTransient(failBeginning);
+        }
+        for (boolean failBeginning : new boolean[]{true, false}) {
+            assertOutOfRangeBoundaryTransient(failBeginning);
+        }
+    }
+
+    private void assertRecoveryBoundaryTerminal(RuntimeException failure,
+                                                boolean failBeginning,
+                                                String expectedLog) throws Exception {
+        Fixture f = new Fixture(validConnection());
+        ScriptedConsumer consumer = consumer(0L, 1L);
+        addRecord(consumer, 0L, success("1"));
+        if (failBeginning) {
+            consumer.failBeginningOnCall(3, failure);
+        } else {
+            consumer.failEndOnCall(3, failure);
+        }
+        f.factory.enqueue(consumer);
+        f.committer.nextCommitFailure = new RuntimeException("write failed RAW_WRITE_ONCE");
+        clearLogs();
+        start(f);
+        awaitWorkerStopped(f.startup.getWorker());
+        f.startup.shutdown();
+
+        assertEquals(1, f.factory.createCalls.get());
+        assertEquals(1, consumer.closeCount());
+        assertEquals(1, consumer.pollAttempts());
+        assertEquals(3, consumer.beginningCalls());
+        assertEquals(failBeginning ? 2 : 3, consumer.endCalls());
+        assertEquals(2, f.committer.reads);
+        assertEquals(1, f.committer.initializes);
+        assertEquals(1, f.committer.commitAttempts);
+        assertEquals(0, f.committer.commits);
+        assertTrue(f.committer.committedRanges.isEmpty());
+        assertEquals(0, f.sleeper.sleepCount());
+        assertEquals(0L, f.startup.getEngine().getCurrentOffset());
+        assertEquals(0L, f.startup.getEngine().getCommittedOffset());
+        String logs = joined(logs());
+        assertTrue(logs.contains(expectedLog), logs);
+        assertTrue(logs.contains(failure.getClass().getSimpleName()), logs);
+        assertTrue(logs.contains("Kafka 待提交区间异常"), logs);
+        assertFalse(logs.contains("RAW_"), logs);
+        assertFalse(logs.contains("Kafka 进度恢复完成"), logs);
+        assertFalse(logs.contains("恢复确认"), logs);
+        assertNoSensitive(logs);
+    }
+
+    private void assertOutOfRangeBoundaryTerminal(RuntimeException failure,
+                                                  boolean failBeginning,
+                                                  String expectedLog) throws Exception {
+        Fixture f = new Fixture(validConnection());
+        ScriptedConsumer consumer = consumer(0L, 1L);
+        addRecord(consumer, 0L, success("1"));
+        consumer.failNextPollsWithOutOfRange(1);
+        if (failBeginning) {
+            consumer.failBeginningOnCall(3, failure);
+        } else {
+            consumer.failEndOnCall(3, failure);
+        }
+        f.factory.enqueue(consumer);
+        clearLogs();
+        start(f);
+        awaitWorkerStopped(f.startup.getWorker());
+        f.startup.shutdown();
+
+        assertEquals(1, f.factory.createCalls.get());
+        assertEquals(1, consumer.closeCount());
+        assertEquals(1, consumer.pollAttempts());
+        assertEquals(3, consumer.beginningCalls());
+        assertEquals(failBeginning ? 2 : 3, consumer.endCalls());
+        assertEquals(2, f.committer.reads);
+        assertEquals(1, f.committer.initializes);
+        assertEquals(0, f.committer.commitAttempts);
+        assertEquals(0, f.committer.commits);
+        assertTrue(f.committer.committedRanges.isEmpty());
+        assertEquals(0, f.sleeper.sleepCount());
+        assertEquals(0L, f.startup.getEngine().getCurrentOffset());
+        assertEquals(0L, f.startup.getEngine().getCommittedOffset());
+        String logs = joined(logs());
+        assertTrue(logs.contains(expectedLog), logs);
+        assertTrue(logs.contains(failure.getClass().getSimpleName()), logs);
+        assertFalse(logs.contains("RAW_"), logs);
+        assertFalse(logs.contains("Kafka 进度恢复完成"), logs);
+        assertFalse(logs.contains("Kafka 待提交区间异常"), logs);
+        assertNoSensitive(logs);
+    }
+
+    private void assertRecoveryBoundaryTransient(boolean failBeginning) throws Exception {
+        Fixture f = new Fixture(validConnection());
+        ScriptedConsumer consumer = consumer(0L, 1L);
+        addRecord(consumer, 0L, success("1"));
+        RuntimeException timeout = new TimeoutException(
+                "boundary timeout RAW_TIMEOUT");
+        if (failBeginning) {
+            consumer.failBeginningOnCall(3, timeout);
+        } else {
+            consumer.failEndOnCall(3, timeout);
+        }
+        f.factory.enqueue(consumer);
+        f.committer.nextCommitFailure = new RuntimeException("write failed RAW_WRITE_ONCE");
+        clearLogs();
+        start(f);
+
+        assertTrue(f.committer.commitLatch.await(3, TimeUnit.SECONDS));
+        f.startup.shutdown();
+
+        assertEquals(1, f.factory.createCalls.get());
+        assertEquals(1, consumer.closeCount());
+        assertEquals(2, consumer.pollAttempts());
+        assertTrue(consumer.beginningCalls() >= 5, "beg=" + consumer.beginningCalls());
+        assertTrue(consumer.endCalls() >= (failBeginning ? 4 : 5),
+                "end=" + consumer.endCalls());
+        assertEquals(3, f.committer.reads);
+        assertEquals(1, f.committer.initializes);
+        assertEquals(2, f.committer.commitAttempts);
+        assertEquals(1, f.committer.commits);
+        assertEquals(1L, f.committer.dbOffset.longValue());
+        assertEquals(1, f.committer.committedRanges.size());
+        assertEquals(0L, f.committer.committedRanges.get(0)[0]);
+        assertEquals(1L, f.committer.committedRanges.get(0)[1]);
+        assertEquals(1L, f.startup.getEngine().getCommittedOffset());
+        assertEquals(1L, f.startup.getEngine().getCurrentOffset());
+        String logs = joined(logs());
+        assertTrue(logs.contains("恢复时读取 Kafka 分区边界失败"), logs);
+        assertTrue(logs.contains("TimeoutException"), logs);
+        assertTrue(logs.contains("Kafka 进度恢复完成"), logs);
+        assertFalse(logs.contains("RAW_"), logs);
+        assertNoSensitive(logs);
+    }
+
+    private void assertOutOfRangeBoundaryTransient(boolean failBeginning) throws Exception {
+        Fixture f = new Fixture(validConnection());
+        ScriptedConsumer consumer = consumer(0L, 1L);
+        addRecord(consumer, 0L, success("1"));
+        consumer.failNextPollsWithOutOfRange(1);
+        RuntimeException timeout = new TimeoutException(
+                "boundary timeout RAW_TIMEOUT");
+        if (failBeginning) {
+            consumer.failBeginningOnCall(3, timeout);
+        } else {
+            consumer.failEndOnCall(3, timeout);
+        }
+        f.factory.enqueue(consumer);
+        clearLogs();
+        start(f);
+
+        assertTrue(f.committer.commitLatch.await(3, TimeUnit.SECONDS));
+        f.startup.shutdown();
+
+        assertEquals(1, f.factory.createCalls.get());
+        assertEquals(1, consumer.closeCount());
+        assertEquals(2, consumer.pollAttempts());
+        assertTrue(consumer.beginningCalls() >= 5, "beg=" + consumer.beginningCalls());
+        assertTrue(consumer.endCalls() >= (failBeginning ? 4 : 5),
+                "end=" + consumer.endCalls());
+        assertEquals(3, f.committer.reads);
+        assertEquals(1, f.committer.initializes);
+        assertEquals(1, f.committer.commitAttempts);
+        assertEquals(1, f.committer.commits);
+        assertEquals(1L, f.committer.dbOffset.longValue());
+        assertEquals(1, f.committer.committedRanges.size());
+        assertEquals(0L, f.committer.committedRanges.get(0)[0]);
+        assertEquals(1L, f.committer.committedRanges.get(0)[1]);
+        assertEquals(1L, f.startup.getEngine().getCommittedOffset());
+        assertEquals(1L, f.startup.getEngine().getCurrentOffset());
+        String logs = joined(logs());
+        assertTrue(logs.contains("越界处理时读取 Kafka 分区边界失败"), logs);
+        assertTrue(logs.contains("TimeoutException"), logs);
+        assertTrue(logs.contains("Kafka 进度恢复完成"), logs);
+        assertFalse(logs.contains("RAW_"), logs);
+        assertNoSensitive(logs);
+    }
+
+    private RuntimeException boundaryFailure(String kind) {
+        switch (kind) {
+            case "AUTH":
+                return new SaslAuthenticationException("boundary auth RAW_DIRECT_AUTH");
+            case "AUTH_WRAPPED":
+                return new RuntimeException("outer RAW_WRAP_AUTH",
+                        new SaslAuthenticationException("inner RAW_NESTED_AUTH"));
+            case "AUTHZ":
+                return new TopicAuthorizationException("boundary authz RAW_DIRECT_AUTHZ");
+            case "AUTHZ_WRAPPED":
+                return new RuntimeException("outer RAW_WRAP_AUTHZ",
+                        new TopicAuthorizationException("inner RAW_NESTED_AUTHZ"));
+            case "CONFIG":
+                return new ConfigException("boundary config RAW_DIRECT_CONFIG");
+            default:
+                return new RuntimeException("outer RAW_WRAP_CONFIG",
+                        new ConfigException("inner RAW_NESTED_CONFIG"));
+        }
+    }
+
+    private String expectedTerminalLog(String kind) {
+        if (kind.startsWith("AUTHZ")) {
+            return "Topic 访问被拒绝";
+        }
+        if (kind.startsWith("AUTH")) {
+            return "认证失败";
+        }
+        return "客户端配置错误";
+    }
+
     private KafkaConnectionProperties validConnection() {
         return KafkaConnectionProperties.of(
                 "broker:19092", "SASL_PLAINTEXT", "PLAIN", VALID_USER, VALID_PASS);
@@ -772,7 +1004,11 @@ class KafkaStatsConsumerStartupTest {
         private RuntimeException assignFailure;
         private RuntimeException beginningFailure;
         private RuntimeException endFailure;
+        private final Map<Integer, RuntimeException> beginningFailuresByCall = new HashMap<>();
+        private final Map<Integer, RuntimeException> endFailuresByCall = new HashMap<>();
         private final Deque<RuntimeException> pollFailures = new ArrayDeque<>();
+        private int beginningCalls;
+        private int endCalls;
         private int closeCount;
         private int pollAttempts;
 
@@ -784,8 +1020,16 @@ class KafkaStatsConsumerStartupTest {
             this.beginningFailure = failure;
         }
 
+        synchronized void failBeginningOnCall(int call, RuntimeException failure) {
+            this.beginningFailuresByCall.put(call, failure);
+        }
+
         synchronized void failEnd(RuntimeException failure) {
             this.endFailure = failure;
+        }
+
+        synchronized void failEndOnCall(int call, RuntimeException failure) {
+            this.endFailuresByCall.put(call, failure);
         }
 
         synchronized void failNextPoll(RuntimeException failure) {
@@ -803,6 +1047,11 @@ class KafkaStatsConsumerStartupTest {
         @Override
         public synchronized Map<TopicPartition, Long> beginningOffsets(
                 Collection<TopicPartition> partitions) {
+            beginningCalls++;
+            RuntimeException callFailure = beginningFailuresByCall.remove(beginningCalls);
+            if (callFailure != null) {
+                throw callFailure;
+            }
             if (beginningFailure != null) {
                 throw beginningFailure;
             }
@@ -812,10 +1061,23 @@ class KafkaStatsConsumerStartupTest {
         @Override
         public synchronized Map<TopicPartition, Long> endOffsets(
                 Collection<TopicPartition> partitions) {
+            endCalls++;
+            RuntimeException callFailure = endFailuresByCall.remove(endCalls);
+            if (callFailure != null) {
+                throw callFailure;
+            }
             if (endFailure != null) {
                 throw endFailure;
             }
             return super.endOffsets(partitions);
+        }
+
+        synchronized int beginningCalls() {
+            return beginningCalls;
+        }
+
+        synchronized int endCalls() {
+            return endCalls;
         }
 
         @Override
@@ -847,7 +1109,9 @@ class KafkaStatsConsumerStartupTest {
         Long dbOffset;
         int reads;
         int initializes;
+        int commitAttempts;
         int commits;
+        RuntimeException nextCommitFailure;
         final List<long[]> committedRanges = new ArrayList<>();
         final CountDownLatch commitLatch = new CountDownLatch(1);
         final CountDownLatch readLatch = new CountDownLatch(1);
@@ -873,9 +1137,15 @@ class KafkaStatsConsumerStartupTest {
         public synchronized void commitBatch(String taskCode, String topic, int partition,
                                              long expectedOldOffset, long newOffset,
                                              KafkaBatchAggregationResult result) {
+            commitAttempts++;
             if (dbOffset == null || dbOffset.longValue() != expectedOldOffset) {
                 throw new IllegalStateException(
                         "expected offset " + expectedOldOffset + " but was " + dbOffset);
+            }
+            if (nextCommitFailure != null) {
+                RuntimeException failure = nextCommitFailure;
+                nextCommitFailure = null;
+                throw failure;
             }
             commits++;
             committedRanges.add(new long[]{expectedOldOffset, newOffset});

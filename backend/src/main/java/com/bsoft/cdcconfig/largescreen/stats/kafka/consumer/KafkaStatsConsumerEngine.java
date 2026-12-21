@@ -83,6 +83,7 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
     private Long failedCommitQ;
     private Long lastAlarmMillis;
     private boolean recovering;
+    private boolean replayBackoffPending;
     private State state = State.CLOSED;
 
     public KafkaStatsConsumerEngine(String taskCode,
@@ -262,6 +263,12 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
             attemptRecovery();
             return;
         }
+        if (replayBackoffPending) {
+            if (!pause(retryBackoffMs)) {
+                return;
+            }
+            replayBackoffPending = false;
+        }
 
         long beginning = beginningOffset(consumer);
         long end = endOffset(consumer);
@@ -291,6 +298,7 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
         pending = new KafkaBatchAggregationResult();
         failedCommitP = null;
         failedCommitQ = null;
+        replayBackoffPending = false;
 
         Long stored;
         try {
@@ -304,8 +312,14 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
         try {
             beginning = beginningOffset(consumer);
             end = endOffset(consumer);
-        } catch (RuntimeException e) {
-            enterRecovery("OUT_OF_RANGE_BOUNDARY", null, null, e);
+        } catch (RuntimeException boundaryError) {
+            if (isTerminalConsumerFailure(boundaryError)) {
+                throw boundaryError;
+            }
+            log.error("越界处理时读取 Kafka 分区边界失败，保持恢复状态，{}ms 后重试，异常类型：{}",
+                    retryBackoffMs, boundaryError.getClass().getSimpleName());
+            enterRecoveryState("OUT_OF_RANGE_BOUNDARY", null, null, boundaryError);
+            pause(retryBackoffMs);
             return;
         }
 
@@ -428,6 +442,7 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
         }
         committedOffset = targetQ;
         pending = new KafkaBatchAggregationResult();
+        replayBackoffPending = false;
         timerStartNanos = monotonicClock.nanoTime();
         return true;
     }
@@ -437,6 +452,12 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
      * 重读库内进度成功前不 poll、不解析、不重提批次。
      */
     private void enterRecovery(String phase, Long attemptP, Long attemptQ, RuntimeException cause) {
+        enterRecoveryState(phase, attemptP, attemptQ, cause);
+        attemptRecovery();
+    }
+
+    private void enterRecoveryState(String phase, Long attemptP, Long attemptQ,
+                                    RuntimeException cause) {
         log.warn("Kafka 待提交区间异常，废弃未确认增量并重读库内进度：phase={} oldP={} targetQ={} "
                         + "异常类型={}",
                 phase, attemptP != null ? attemptP : committedOffset,
@@ -445,6 +466,7 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
         nextOffset = committedOffset;
         recovering = true;
         state = State.RECOVERING;
+        replayBackoffPending = false;
         if (attemptP != null) {
             failedCommitP = attemptP;
             failedCommitQ = attemptQ;
@@ -452,7 +474,6 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
             failedCommitP = null;
             failedCommitQ = null;
         }
-        attemptRecovery();
     }
 
     /**
@@ -476,6 +497,9 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
             beginning = beginningOffset(consumer);
             end = endOffset(consumer);
         } catch (RuntimeException boundaryError) {
+            if (isTerminalConsumerFailure(boundaryError)) {
+                throw boundaryError;
+            }
             log.error("恢复时读取 Kafka 分区边界失败，保持恢复状态，{}ms 后重试，异常类型：{}",
                     retryBackoffMs, boundaryError.getClass().getSimpleName());
             pause(retryBackoffMs);
@@ -499,10 +523,15 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
         boolean confirmedCommit = stored != null && failedCommitP != null && failedCommitQ != null
                 && base == failedCommitQ.longValue()
                 && failedCommitQ.longValue() > failedCommitP.longValue();
+        boolean replayAtOriginalP = !confirmedCommit && stored != null
+                && failedCommitP != null && failedCommitQ != null
+                && base == failedCommitP.longValue()
+                && failedCommitQ.longValue() > failedCommitP.longValue();
         committedOffset = base;
         nextOffset = base;
         pending = new KafkaBatchAggregationResult();
         recovering = false;
+        replayBackoffPending = false;
         failedCommitP = null;
         failedCommitQ = null;
         if (confirmedCommit) {
@@ -544,8 +573,16 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
             return;
         }
         state = State.READY;
+        if (replayAtOriginalP) {
+            replayBackoffPending = true;
+        }
         consumer.seek(topicPartition, base);
         log.info("Kafka 进度恢复完成，按库内位置 {} 继续消费", base);
+    }
+
+    private boolean isTerminalConsumerFailure(RuntimeException error) {
+        return KafkaConsumerFailureClassifier.classify(error)
+                != KafkaConsumerFailureClassifier.Category.TRANSIENT;
     }
 
     private void enterOutOfRange(long offset, long end) {
@@ -625,6 +662,7 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
             consumer = null;
         }
         pending = new KafkaBatchAggregationResult();
+        replayBackoffPending = false;
         state = State.CLOSED;
     }
 

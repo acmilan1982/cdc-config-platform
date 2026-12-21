@@ -14,7 +14,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.CommonClientConfigs;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.config.ConfigException;
 import org.apache.kafka.common.config.SaslConfigs;
+import org.apache.kafka.common.errors.SaslAuthenticationException;
+import org.apache.kafka.common.errors.TimeoutException;
+import org.apache.kafka.common.errors.TopicAuthorizationException;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
@@ -22,6 +26,8 @@ import org.junit.jupiter.api.Test;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -31,6 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class KafkaStatsConsumerEngineTest {
@@ -520,6 +528,470 @@ class KafkaStatsConsumerEngineTest {
         assertEquals(0L, committer.lastOld);
         assertEquals(2L, committer.lastNew);
         assertEquals(2L, committer.lastResult.getTotalSuccessIncrement());
+    }
+
+    @Test
+    void consecutiveCommitFailuresWithSuccessfulRereadBackOffBeforeEveryReplayAndCountOnce() {
+        RetainingMockConsumer c = consumer(0, 2);
+        addRecord(c, 0, successSameKey());
+        addRecord(c, 1, successSameKey());
+        FakeCommitter committer = new FakeCommitter(0L);
+        FakeMonotonicClock clock = new FakeMonotonicClock();
+        RecordingSleeper sleeper = new RecordingSleeper();
+        KafkaStatsConsumerEngine engine = engine(c, committer, 100, clock, 60, 7L, sleeper);
+
+        engine.open();
+        clock.advanceSeconds(60);
+        committer.nextFailure = new RuntimeException("write fail 1");
+        engine.processOnce();
+
+        assertEquals(KafkaStatsConsumerEngine.State.READY, engine.getState());
+        assertEquals(0L, engine.getCurrentOffset());
+        assertEquals(0L, engine.getCommittedOffset());
+        assertEquals(1, c.getPollCount());
+        assertEquals(1, committer.commitAttempts);
+        assertEquals(0, committer.commits);
+        assertTrue(sleeper.durations.isEmpty());
+
+        committer.nextFailure = new RuntimeException("write fail 2");
+        engine.processOnce();
+
+        assertEquals(KafkaStatsConsumerEngine.State.READY, engine.getState());
+        assertEquals(0L, engine.getCurrentOffset());
+        assertEquals(0L, engine.getCommittedOffset());
+        assertEquals(2, c.getPollCount());
+        assertEquals(2, committer.commitAttempts);
+        assertEquals(0, committer.commits);
+        assertEquals(Collections.singletonList(7L), sleeper.durations);
+
+        engine.processOnce();
+
+        assertEquals(2L, engine.getCurrentOffset());
+        assertEquals(2L, engine.getCommittedOffset());
+        assertEquals(3, c.getPollCount());
+        assertEquals(3, committer.commitAttempts);
+        assertEquals(1, committer.commits);
+        assertEquals(0L, committer.lastOld);
+        assertEquals(2L, committer.lastNew);
+        assertEquals(2L, committer.lastResult.getTotalSuccessIncrement());
+        assertEquals(2L, committer.committedTotal.getTotalSuccessIncrement());
+        assertEquals(Arrays.asList(7L, 7L), sleeper.durations);
+
+        engine.processOnce();
+        assertEquals(1, committer.commits);
+        assertEquals(3, c.getPollCount());
+        assertEquals(KafkaStatsConsumerEngine.State.WAITING_END, engine.getState());
+        assertEquals(2L, committer.committedTotal.getTotalSuccessIncrement());
+        assertEquals(Arrays.asList(7L, 7L, 10L), sleeper.durations);
+    }
+
+    @Test
+    void recoveryReadFailureBacksOffOnceForReadAndOnceBeforeReplayWithoutTimerReset() {
+        RetainingMockConsumer c = consumer(0, 2);
+        addRecord(c, 0, successSameKey());
+        addRecord(c, 1, successSameKey());
+        FakeCommitter committer = new FakeCommitter(0L);
+        FakeMonotonicClock clock = new FakeMonotonicClock();
+        RecordingSleeper sleeper = new RecordingSleeper();
+        KafkaStatsConsumerEngine engine = engine(c, committer, 100, clock, 60, 7L, sleeper);
+
+        engine.open();
+        clock.advanceSeconds(60);
+        committer.nextFailure = new RuntimeException("write fail");
+        committer.readFailuresRemaining = 1;
+
+        engine.processOnce();
+        assertEquals(KafkaStatsConsumerEngine.State.RECOVERING, engine.getState());
+        assertEquals(0L, engine.getCurrentOffset());
+        assertEquals(0L, engine.getCommittedOffset());
+        assertEquals(1, c.getPollCount());
+        assertEquals(1, committer.commitAttempts);
+        assertEquals(0, committer.commits);
+        assertEquals(Collections.singletonList(7L), sleeper.durations);
+
+        engine.processOnce();
+        assertEquals(KafkaStatsConsumerEngine.State.READY, engine.getState());
+        assertEquals(0L, engine.getCurrentOffset());
+        assertEquals(0L, engine.getCommittedOffset());
+        assertEquals(1, c.getPollCount());
+        assertEquals(1, committer.commitAttempts);
+        assertEquals(0, committer.commits);
+        assertEquals(Collections.singletonList(7L), sleeper.durations);
+
+        engine.processOnce();
+        assertEquals(2L, engine.getCurrentOffset());
+        assertEquals(2L, engine.getCommittedOffset());
+        assertEquals(2, c.getPollCount());
+        assertEquals(2, committer.commitAttempts);
+        assertEquals(1, committer.commits);
+        assertEquals(0L, committer.lastOld);
+        assertEquals(2L, committer.lastNew);
+        assertEquals(2L, committer.lastResult.getTotalSuccessIncrement());
+        assertEquals(2L, committer.committedTotal.getTotalSuccessIncrement());
+        assertEquals(Arrays.asList(7L, 7L), sleeper.durations);
+    }
+
+    @Test
+    void confirmedCommitAndCasConflictResetTimerWithoutReplayBackoff() {
+        RetainingMockConsumer unknown = consumer(0, 2);
+        addRecord(unknown, 0, successSameKey());
+        addRecord(unknown, 1, successSameKey());
+        FakeCommitter unknownCommitter = new FakeCommitter(0L);
+        FakeMonotonicClock unknownClock = new FakeMonotonicClock();
+        RecordingSleeper unknownSleeper = new RecordingSleeper();
+        KafkaStatsConsumerEngine unknownEngine = engine(unknown, unknownCommitter, 100,
+                unknownClock, 60, 7L, unknownSleeper);
+
+        unknownEngine.open();
+        unknownClock.advanceSeconds(60);
+        unknownCommitter.failAfterApply = true;
+        unknownEngine.processOnce();
+
+        assertEquals(KafkaStatsConsumerEngine.State.WAITING_END, unknownEngine.getState());
+        assertEquals(2L, unknownEngine.getCurrentOffset());
+        assertEquals(2L, unknownEngine.getCommittedOffset());
+        assertEquals(1, unknownCommitter.commitAttempts);
+        assertEquals(1, unknownCommitter.commits);
+        assertTrue(unknownSleeper.durations.isEmpty());
+
+        unknownCommitter.failAfterApply = false;
+        addRecord(unknown, 2, successSameKey());
+        unknown.setEnd(TP, 3);
+        unknownClock.advanceSeconds(59);
+        unknownEngine.processOnce();
+        assertEquals(3L, unknownEngine.getCurrentOffset());
+        assertEquals(2L, unknownEngine.getCommittedOffset());
+        assertEquals(1, unknownCommitter.commits);
+        assertTrue(unknownSleeper.durations.isEmpty());
+
+        unknownClock.advanceSeconds(1);
+        unknownEngine.processOnce();
+        assertEquals(3L, unknownEngine.getCommittedOffset());
+        assertEquals(2, unknownCommitter.commitAttempts);
+        assertEquals(2, unknownCommitter.commits);
+        assertEquals(2L, unknownCommitter.lastOld);
+        assertEquals(3L, unknownCommitter.lastNew);
+        assertEquals(1L, unknownCommitter.lastResult.getTotalSuccessIncrement());
+        assertEquals(3L, unknownCommitter.committedTotal.getTotalSuccessIncrement());
+        assertEquals(Collections.singletonList(10L), unknownSleeper.durations);
+
+        RetainingMockConsumer targetQ = consumer(0, 2);
+        addRecord(targetQ, 0, "bad-1");
+        addRecord(targetQ, 1, "bad-2");
+        FakeCommitter targetQCommitter = new FakeCommitter(0L);
+        FakeMonotonicClock targetQClock = new FakeMonotonicClock();
+        RecordingSleeper targetQSleeper = new RecordingSleeper();
+        KafkaStatsConsumerEngine targetQEngine = engine(targetQ, targetQCommitter, 100,
+                targetQClock, 60, 7L, targetQSleeper);
+
+        targetQEngine.open();
+        targetQClock.advanceSeconds(60);
+        targetQCommitter.raceAdvanceTo = 2L;
+        targetQEngine.processOnce();
+
+        assertEquals(KafkaStatsConsumerEngine.State.WAITING_END, targetQEngine.getState());
+        assertEquals(2L, targetQEngine.getCurrentOffset());
+        assertEquals(2L, targetQEngine.getCommittedOffset());
+        assertEquals(1, targetQCommitter.commitAttempts);
+        assertEquals(0, targetQCommitter.commits);
+        assertTrue(targetQSleeper.durations.isEmpty());
+
+        addRecord(targetQ, 2, "bad-3");
+        targetQ.setEnd(TP, 3);
+        targetQClock.advanceSeconds(59);
+        targetQEngine.processOnce();
+        assertEquals(3L, targetQEngine.getCurrentOffset());
+        assertEquals(2L, targetQEngine.getCommittedOffset());
+        assertEquals(0, targetQCommitter.commits);
+        assertTrue(targetQSleeper.durations.isEmpty());
+
+        targetQClock.advanceSeconds(1);
+        targetQEngine.processOnce();
+        assertEquals(3L, targetQEngine.getCommittedOffset());
+        assertEquals(1, targetQCommitter.commits);
+        assertEquals(2L, targetQCommitter.lastOld);
+        assertEquals(3L, targetQCommitter.lastNew);
+        assertEquals(Collections.singletonList(10L), targetQSleeper.durations);
+
+        RetainingMockConsumer other = consumer(0, 4);
+        addRecord(other, 0, success("1"));
+        addRecord(other, 1, success("2"));
+        FakeCommitter otherCommitter = new FakeCommitter(0L);
+        FakeMonotonicClock otherClock = new FakeMonotonicClock();
+        RecordingSleeper otherSleeper = new RecordingSleeper();
+        KafkaStatsConsumerEngine otherEngine = engine(other, otherCommitter, 100,
+                otherClock, 60, 7L, otherSleeper);
+
+        otherEngine.open();
+        otherClock.advanceSeconds(60);
+        otherCommitter.raceAdvanceTo = 3L;
+        otherEngine.processOnce();
+
+        assertEquals(KafkaStatsConsumerEngine.State.READY, otherEngine.getState());
+        assertEquals(3L, otherEngine.getCurrentOffset());
+        assertEquals(3L, otherEngine.getCommittedOffset());
+        assertEquals(1, otherCommitter.commitAttempts);
+        assertEquals(0, otherCommitter.commits);
+        assertTrue(otherSleeper.durations.isEmpty());
+
+        addRecord(other, 3, success("3"));
+        otherEngine.processOnce();
+        assertEquals(1, otherCommitter.commits);
+        assertEquals(3L, otherCommitter.lastOld);
+        assertEquals(4L, otherCommitter.lastNew);
+        assertEquals(1L, otherCommitter.lastResult.getTotalSuccessIncrement());
+        assertTrue(otherSleeper.durations.isEmpty());
+    }
+
+    @Test
+    void interruptedReplayBackoffExitsWithoutPollOrWrite() {
+        RetainingMockConsumer c = consumer(0, 2);
+        addRecord(c, 0, successSameKey());
+        addRecord(c, 1, successSameKey());
+        FakeCommitter committer = new FakeCommitter(0L);
+        FakeMonotonicClock clock = new FakeMonotonicClock();
+        List<Long> sleeps = new ArrayList<>();
+        KafkaStatsConsumerEngine engine = engine(c, committer, 100, clock, 60, 7L, millis -> {
+            sleeps.add(millis);
+            throw new InterruptedException("stop");
+        });
+
+        engine.open();
+        clock.advanceSeconds(60);
+        committer.nextFailure = new RuntimeException("write fail");
+        engine.processOnce();
+
+        assertEquals(KafkaStatsConsumerEngine.State.READY, engine.getState());
+        assertEquals(0L, engine.getCurrentOffset());
+        assertEquals(0L, engine.getCommittedOffset());
+        assertEquals(1, c.getPollCount());
+        assertEquals(1, committer.commitAttempts);
+        assertEquals(0, committer.commits);
+        assertTrue(sleeps.isEmpty());
+        try {
+            engine.processOnce();
+
+            assertTrue(Thread.currentThread().isInterrupted());
+            assertEquals(KafkaStatsConsumerEngine.State.READY, engine.getState());
+            assertEquals(0L, engine.getCurrentOffset());
+            assertEquals(0L, engine.getCommittedOffset());
+            assertEquals(1, c.getPollCount());
+            assertEquals(1, committer.commitAttempts);
+            assertEquals(0, committer.commits);
+            assertEquals(Collections.singletonList(7L), sleeps);
+            assertTrue(committer.calls.isEmpty());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void recoveryBoundaryTerminalErrorsPropagateWithoutRetryWriteOrOffsetAdvance() {
+        List<Object[]> failures = new ArrayList<>();
+        failures.add(new Object[]{new SaslAuthenticationException("RAW_DIRECT_AUTH")});
+        failures.add(new Object[]{new RuntimeException("outer RAW_WRAP_AUTH",
+                new SaslAuthenticationException("inner RAW_NESTED_AUTH"))});
+        failures.add(new Object[]{new TopicAuthorizationException("RAW_DIRECT_AUTHZ")});
+        failures.add(new Object[]{new RuntimeException("outer RAW_WRAP_AUTHZ",
+                new TopicAuthorizationException("inner RAW_NESTED_AUTHZ"))});
+        failures.add(new Object[]{new ConfigException("RAW_DIRECT_CONFIG")});
+        failures.add(new Object[]{new RuntimeException("outer RAW_WRAP_CONFIG",
+                new ConfigException("inner RAW_NESTED_CONFIG"))});
+        for (Object[] item : failures) {
+            for (boolean failBeginning : new boolean[]{true, false}) {
+                assertRecoveryBoundaryTerminal((RuntimeException) item[0], failBeginning);
+            }
+        }
+    }
+
+    private void assertRecoveryBoundaryTerminal(RuntimeException failure,
+                                                boolean failBeginning) {
+        BoundaryFailingConsumer c = new BoundaryFailingConsumer();
+        c.assign(Collections.singletonList(TP));
+        c.setBeginning(TP, 0L);
+        c.setEnd(TP, 2L);
+        addRecord(c, 0, successSameKey());
+        addRecord(c, 1, successSameKey());
+        FakeCommitter committer = new FakeCommitter(0L);
+        FakeMonotonicClock clock = new FakeMonotonicClock();
+        RecordingSleeper sleeper = new RecordingSleeper();
+        KafkaStatsConsumerEngine engine = engine(c, committer, 100, clock, 60, 7L, sleeper);
+        engine.open();
+        clock.advanceSeconds(60);
+        if (failBeginning) {
+            c.failBeginningOnCall(3, failure);
+        } else {
+            c.failEndOnCall(3, failure);
+        }
+        committer.nextFailure = new RuntimeException("write failed RAW_WRITE");
+
+        RuntimeException thrown = assertThrows(RuntimeException.class, engine::processOnce);
+
+        assertSame(failure, thrown);
+        assertEquals(KafkaStatsConsumerEngine.State.RECOVERING, engine.getState());
+        assertEquals(0L, engine.getCurrentOffset());
+        assertEquals(0L, engine.getCommittedOffset());
+        assertEquals(1, c.getPollCount());
+        assertEquals(3, c.beginningCalls());
+        assertEquals(failBeginning ? 2 : 3, c.endCalls());
+        assertEquals(1, committer.commitAttempts);
+        assertEquals(0, committer.commits);
+        assertEquals(0, committer.initializes);
+        assertTrue(committer.calls.isEmpty());
+        assertTrue(sleeper.durations.isEmpty());
+    }
+
+    @Test
+    void outOfRangeBoundaryTerminalErrorsPropagateWithoutRetryWriteOrOffsetAdvance() {
+        List<Object[]> failures = new ArrayList<>();
+        failures.add(new Object[]{new SaslAuthenticationException("RAW_DIRECT_AUTH")});
+        failures.add(new Object[]{new RuntimeException("outer RAW_WRAP_AUTH",
+                new SaslAuthenticationException("inner RAW_NESTED_AUTH"))});
+        failures.add(new Object[]{new TopicAuthorizationException("RAW_DIRECT_AUTHZ")});
+        failures.add(new Object[]{new RuntimeException("outer RAW_WRAP_AUTHZ",
+                new TopicAuthorizationException("inner RAW_NESTED_AUTHZ"))});
+        failures.add(new Object[]{new ConfigException("RAW_DIRECT_CONFIG")});
+        failures.add(new Object[]{new RuntimeException("outer RAW_WRAP_CONFIG",
+                new ConfigException("inner RAW_NESTED_CONFIG"))});
+        for (Object[] item : failures) {
+            for (boolean failBeginning : new boolean[]{true, false}) {
+                assertOutOfRangeBoundaryTerminal((RuntimeException) item[0], failBeginning);
+            }
+        }
+    }
+
+    private void assertOutOfRangeBoundaryTerminal(RuntimeException failure,
+                                                  boolean failBeginning) {
+        BoundaryFailingConsumer c = new BoundaryFailingConsumer();
+        c.assign(Collections.singletonList(TP));
+        c.setBeginning(TP, 0L);
+        c.setEnd(TP, 10L);
+        FakeCommitter committer = new FakeCommitter(0L);
+        FakeMonotonicClock clock = new FakeMonotonicClock();
+        RecordingSleeper sleeper = new RecordingSleeper();
+        KafkaStatsConsumerEngine engine = engine(c, committer, 100, clock, 60, 7L, sleeper);
+        engine.open();
+        c.setBeginning(TP, 5L);
+        if (failBeginning) {
+            c.failBeginningOnCall(3, failure);
+        } else {
+            c.failEndOnCall(3, failure);
+        }
+
+        RuntimeException thrown = assertThrows(RuntimeException.class, engine::processOnce);
+
+        assertSame(failure, thrown);
+        assertEquals(0L, engine.getCurrentOffset());
+        assertEquals(0L, engine.getCommittedOffset());
+        assertEquals(0, c.getPollCount());
+        assertEquals(3, c.beginningCalls());
+        assertEquals(failBeginning ? 2 : 3, c.endCalls());
+        assertEquals(0, committer.commitAttempts);
+        assertEquals(0, committer.commits);
+        assertEquals(0, committer.initializes);
+        assertTrue(committer.calls.isEmpty());
+        assertTrue(sleeper.durations.isEmpty());
+    }
+
+    @Test
+    void transientBoundaryErrorsInRecoveryAndOutOfRangeBackOffThenRecover() {
+        for (boolean failBeginning : new boolean[]{true, false}) {
+            BoundaryFailingConsumer boundaryConsumer = new BoundaryFailingConsumer();
+            boundaryConsumer.assign(Collections.singletonList(TP));
+            boundaryConsumer.setBeginning(TP, 0L);
+            boundaryConsumer.setEnd(TP, 2L);
+            addRecord(boundaryConsumer, 0, successSameKey());
+            addRecord(boundaryConsumer, 1, successSameKey());
+            FakeCommitter committer = new FakeCommitter(0L);
+            FakeMonotonicClock clock = new FakeMonotonicClock();
+            RecordingSleeper sleeper = new RecordingSleeper();
+            KafkaStatsConsumerEngine engine = engine(boundaryConsumer, committer, 100,
+                    clock, 60, 7L, sleeper);
+            engine.open();
+            clock.advanceSeconds(60);
+            RuntimeException timeout = new TimeoutException("boundary timeout RAW_TIMEOUT");
+            if (failBeginning) {
+                boundaryConsumer.failBeginningOnCall(3, timeout);
+            } else {
+                boundaryConsumer.failEndOnCall(3, timeout);
+            }
+            committer.nextFailure = new RuntimeException("write failed RAW_WRITE");
+
+            engine.processOnce();
+
+            assertEquals(KafkaStatsConsumerEngine.State.RECOVERING, engine.getState());
+            assertEquals(0L, engine.getCurrentOffset());
+            assertEquals(0L, engine.getCommittedOffset());
+            assertEquals(1, boundaryConsumer.getPollCount());
+            assertEquals(1, committer.commitAttempts);
+            assertEquals(0, committer.commits);
+            assertEquals(Collections.singletonList(7L), sleeper.durations);
+
+            engine.processOnce();
+
+            assertEquals(KafkaStatsConsumerEngine.State.READY, engine.getState());
+            assertEquals(0L, engine.getCurrentOffset());
+            assertEquals(0L, engine.getCommittedOffset());
+            assertEquals(1, boundaryConsumer.getPollCount());
+            assertEquals(1, committer.commitAttempts);
+            assertEquals(0, committer.commits);
+            assertEquals(4, boundaryConsumer.beginningCalls());
+            assertEquals(failBeginning ? 3 : 4, boundaryConsumer.endCalls());
+            assertEquals(Collections.singletonList(7L), sleeper.durations);
+
+            engine.processOnce();
+
+            assertEquals(2L, engine.getCurrentOffset());
+            assertEquals(2L, engine.getCommittedOffset());
+            assertEquals(2, boundaryConsumer.getPollCount());
+            assertEquals(2, committer.commitAttempts);
+            assertEquals(1, committer.commits);
+            assertEquals(2L, committer.lastResult.getTotalSuccessIncrement());
+            assertEquals(2L, committer.committedTotal.getTotalSuccessIncrement());
+            assertEquals(Arrays.asList(7L, 7L), sleeper.durations);
+        }
+
+        for (boolean failBeginning : new boolean[]{true, false}) {
+            BoundaryFailingConsumer c = new BoundaryFailingConsumer();
+            c.assign(Collections.singletonList(TP));
+            c.setBeginning(TP, 0L);
+            c.setEnd(TP, 10L);
+            FakeCommitter committer = new FakeCommitter(0L);
+            FakeMonotonicClock clock = new FakeMonotonicClock();
+            RecordingSleeper sleeper = new RecordingSleeper();
+            KafkaStatsConsumerEngine engine = engine(c, committer, 100, clock, 60, 7L, sleeper);
+            engine.open();
+            c.setBeginning(TP, 5L);
+            RuntimeException timeout = new TimeoutException("boundary timeout RAW_TIMEOUT");
+            if (failBeginning) {
+                c.failBeginningOnCall(3, timeout);
+            } else {
+                c.failEndOnCall(3, timeout);
+            }
+
+            engine.processOnce();
+
+            assertEquals(KafkaStatsConsumerEngine.State.RECOVERING, engine.getState());
+            assertEquals(0L, engine.getCurrentOffset());
+            assertEquals(0L, engine.getCommittedOffset());
+            assertEquals(0, c.getPollCount());
+            assertEquals(0, committer.commitAttempts);
+            assertEquals(0, committer.commits);
+            assertEquals(0, committer.initializes);
+            assertTrue(committer.calls.isEmpty());
+            assertEquals(Collections.singletonList(7L), sleeper.durations);
+
+            engine.processOnce();
+
+            assertEquals(KafkaStatsConsumerEngine.State.READY, engine.getState());
+            assertEquals(5L, engine.getCurrentOffset());
+            assertEquals(5L, engine.getCommittedOffset());
+            assertEquals(0, c.getPollCount());
+            assertEquals(1, committer.calls.size());
+            assertCommit(committer.calls.get(0), 0L, 5L, false);
+            assertEquals(0L, committer.calls.get(0).successIncrement);
+            assertEquals(Collections.singletonList(7L), sleeper.durations);
+        }
     }
 
     @Test
@@ -1335,11 +1807,57 @@ class KafkaStatsConsumerEngineTest {
         }
     }
 
+    static final class BoundaryFailingConsumer extends RetainingMockConsumer {
+        private final Map<Integer, RuntimeException> beginningFailures = new HashMap<>();
+        private final Map<Integer, RuntimeException> endFailures = new HashMap<>();
+        private int beginningCalls;
+        private int endCalls;
+
+        synchronized void failBeginningOnCall(int call, RuntimeException failure) {
+            beginningFailures.put(call, failure);
+        }
+
+        synchronized void failEndOnCall(int call, RuntimeException failure) {
+            endFailures.put(call, failure);
+        }
+
+        @Override
+        public synchronized Map<TopicPartition, Long> beginningOffsets(
+                Collection<TopicPartition> partitions) {
+            beginningCalls++;
+            RuntimeException failure = beginningFailures.remove(beginningCalls);
+            if (failure != null) {
+                throw failure;
+            }
+            return super.beginningOffsets(partitions);
+        }
+
+        @Override
+        public synchronized Map<TopicPartition, Long> endOffsets(
+                Collection<TopicPartition> partitions) {
+            endCalls++;
+            RuntimeException failure = endFailures.remove(endCalls);
+            if (failure != null) {
+                throw failure;
+            }
+            return super.endOffsets(partitions);
+        }
+
+        synchronized int beginningCalls() {
+            return beginningCalls;
+        }
+
+        synchronized int endCalls() {
+            return endCalls;
+        }
+    }
+
     static final class FakeCommitter implements KafkaStatsBatchCommitter {
 
         Long dbOffset;
         int commits;
         int commitAttempts;
+        int initializes;
         long lastOld = Long.MIN_VALUE;
         long lastNew = Long.MIN_VALUE;
         KafkaBatchAggregationResult lastResult;
@@ -1366,6 +1884,7 @@ class KafkaStatsConsumerEngineTest {
         @Override
         public long initializeOffset(String taskCode, String topic, int partition,
                                      long beginningOffset) {
+            initializes++;
             if (dbOffset == null) {
                 dbOffset = beginningOffset;
             }
