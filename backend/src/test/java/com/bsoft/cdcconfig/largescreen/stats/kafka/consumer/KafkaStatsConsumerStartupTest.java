@@ -47,7 +47,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
@@ -174,7 +173,7 @@ class KafkaStatsConsumerStartupTest {
     @Test
     void disabledTaskSkipsDependenciesAndReenabledTaskStillValidatesThem() throws Exception {
         Fixture disabled = new Fixture(validConnection());
-        disabled.task(new KafkaStatsTaskConfig(TASK, 0, 100));
+        disabled.task(new KafkaStatsTaskConfig(TASK, 0, 100, 60));
         clearLogs();
         start(disabled);
 
@@ -188,12 +187,12 @@ class KafkaStatsConsumerStartupTest {
         clearLogs();
         Fixture invalidTask = new Fixture(validConnection());
         invalidTask.configLoadFails(new KafkaStatsStartupException(
-                "TASK_CODE='" + TASK + "' 的 BATCH_SIZE 为空"));
+                "CDC_STATS_TASK_CONFIG 缺少 TASK_CODE='" + TASK + "' 配置"));
         start(invalidTask);
         assertNull(invalidTask.startup.getEngine());
         assertEquals(0, invalidTask.factory.createCalls.get());
         verify(invalidTask.resolver, never()).resolveTopic();
-        assertTrue(joined(logs()).contains("BATCH_SIZE 为空"), joined(logs()));
+        assertTrue(joined(logs()).contains("缺少"), joined(logs()));
 
         clearLogs();
         Fixture missingTopic = new Fixture(validConnection());
@@ -206,7 +205,7 @@ class KafkaStatsConsumerStartupTest {
 
         clearLogs();
         Fixture enabled = new Fixture(validConnection());
-        enabled.task(new KafkaStatsTaskConfig(TASK, 1, 7));
+        enabled.task(new KafkaStatsTaskConfig(TASK, 1, 100, 60));
         ScriptedConsumer consumer = consumer(0L, 1L);
         addRecord(consumer, 0L, success("1"));
         enabled.factory.enqueue(consumer);
@@ -219,12 +218,13 @@ class KafkaStatsConsumerStartupTest {
 
         assertEquals(1, enabled.committer.commits);
         assertEquals(1, enabled.factory.createCalls.get());
-        assertEquals(7, number(enabled.factory.configs.get(0)
+        assertEquals(100, number(enabled.factory.configs.get(0)
                 .get(ConsumerConfig.MAX_POLL_RECORDS_CONFIG)).intValue());
         verify(enabled.loader, times(1)).load();
         verify(enabled.resolver, times(1)).resolveTopic();
         String logs = joined(logs());
         assertTrue(logs.contains("大屏 Kafka 消费线程已启动"), logs);
+        assertTrue(logs.contains("flushIntervalSeconds=60"), logs);
         assertNoSensitive(logs);
     }
 
@@ -521,7 +521,7 @@ class KafkaStatsConsumerStartupTest {
 
         assertEquals(2, f.factory.createCalls.get());
         assertEquals(1, first.closeCount());
-        assertEquals(Collections.singletonList(7L), f.sleeper.durationsSnapshot());
+        assertBackoffThenPollPauses(f.sleeper.durationsSnapshot());
         assertEquals(1, f.committer.commits);
         assertEquals(1L, f.committer.dbOffset.longValue());
         String logs = joined(logs());
@@ -538,7 +538,7 @@ class KafkaStatsConsumerStartupTest {
     void runtimeDisconnectBacksOffAndResumesFromCommittedProgressWithoutDoubleCounting()
             throws Exception {
         Fixture f = new Fixture(validConnection());
-        f.task(new KafkaStatsTaskConfig(TASK, 1, 1));
+        f.task(new KafkaStatsTaskConfig(TASK, 1, 100, 60));
         ScriptedConsumer consumer = consumer(0L, 2L);
         addRecord(consumer, 0L, success("1"));
         addRecord(consumer, 1L, success("2"));
@@ -547,19 +547,17 @@ class KafkaStatsConsumerStartupTest {
         clearLogs();
         start(f);
 
-        awaitCondition(() -> f.committer.commits == 2, "two batch commits");
+        awaitCondition(() -> f.committer.commits == 1, "one timed interval commit");
         f.startup.shutdown();
 
-        assertEquals(2, f.committer.commits);
+        assertEquals(1, f.committer.commits);
         assertEquals(2L, f.committer.dbOffset.longValue());
-        assertEquals(2, f.committer.committedRanges.size());
+        assertEquals(1, f.committer.committedRanges.size());
         assertEquals(0L, f.committer.committedRanges.get(0)[0]);
-        assertEquals(1L, f.committer.committedRanges.get(0)[1]);
-        assertEquals(1L, f.committer.committedRanges.get(1)[0]);
-        assertEquals(2L, f.committer.committedRanges.get(1)[1]);
+        assertEquals(2L, f.committer.committedRanges.get(0)[1]);
         assertEquals(1, f.factory.createCalls.get());
-        assertEquals(Collections.singletonList(7L), f.sleeper.durationsSnapshot());
-        assertTrue(consumer.pollAttempts() >= 3);
+        assertBackoffThenPollPauses(f.sleeper.durationsSnapshot());
+        assertEquals(2, consumer.pollAttempts());
         String logs = joined(logs());
         assertTrue(logs.contains("临时失败"), logs);
         assertTrue(logs.contains("退避 7ms"), logs);
@@ -675,6 +673,14 @@ class KafkaStatsConsumerStartupTest {
         assertFalse(worker.isAlive(), "worker thread should stop");
     }
 
+    private static void assertBackoffThenPollPauses(List<Long> durations) {
+        assertFalse(durations.isEmpty(), "expected at least one backoff sleep");
+        assertEquals(7L, durations.get(0).longValue(), durations.toString());
+        for (int i = 1; i < durations.size(); i++) {
+            assertEquals(10L, durations.get(i).longValue(), durations.toString());
+        }
+    }
+
     private ScriptedConsumer consumer(long beginning, long end) {
         ScriptedConsumer consumer = new ScriptedConsumer();
         consumer.setBeginning(TP, beginning);
@@ -698,10 +704,11 @@ class KafkaStatsConsumerStartupTest {
         final ScriptedFactory factory = new ScriptedFactory();
         final RecordingCommitter committer = new RecordingCommitter();
         final RecordingSleeper sleeper = new RecordingSleeper();
+        final SteppingMonotonicClock monotonicClock = new SteppingMonotonicClock();
         final KafkaStatsConsumerStartup startup;
 
         Fixture(KafkaConnectionProperties connection) {
-            when(loader.load()).thenReturn(new KafkaStatsTaskConfig(TASK, 1, 100));
+            when(loader.load()).thenReturn(new KafkaStatsTaskConfig(TASK, 1, 100, 60));
             when(resolver.resolveTopic()).thenReturn(TOPIC);
             KafkaStatsProperties properties = new KafkaStatsProperties();
             properties.setPollTimeoutMs(10L);
@@ -710,7 +717,7 @@ class KafkaStatsConsumerStartupTest {
             startup = new KafkaStatsConsumerStartup(connection,
                     new KafkaClientPropertiesBuilder(), properties, loader, resolver, factory,
                     committer, new KafkaLogMessageParser(new ObjectMapper()),
-                    new KafkaBatchAggregator(), Clock.systemUTC(), sleeper);
+                    new KafkaBatchAggregator(), Clock.systemUTC(), monotonicClock, sleeper);
         }
 
         void task(KafkaStatsTaskConfig taskConfig) {
@@ -874,6 +881,18 @@ class KafkaStatsConsumerStartupTest {
             committedRanges.add(new long[]{expectedOldOffset, newOffset});
             dbOffset = newOffset;
             commitLatch.countDown();
+        }
+    }
+
+    private static final class SteppingMonotonicClock
+            implements KafkaStatsConsumerEngine.MonotonicClock {
+
+        private long nanos;
+
+        @Override
+        public synchronized long nanoTime() {
+            nanos += 61_000_000_000L;
+            return nanos;
         }
     }
 

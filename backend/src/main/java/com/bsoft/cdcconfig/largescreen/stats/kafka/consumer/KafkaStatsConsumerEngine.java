@@ -27,19 +27,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 单实例独占消费者的 poll/seek 主循环。
- * 只消费配置 Topic 的分区 0；关闭自动提交与自动重置；
- * 以库内进度为唯一起点，保存位置取本批最后一条记录 offset + 1。
- *
- * 运行中每轮重新核对 Kafka 起止边界；位点越界时先重读 Oracle 已提交进度再决定
- * 推进/等待/暂停。提交失败或结果未知时丢弃内存批次，重读库内位点成功前不 poll、
- * 不解析、不重提。追平和越界时以可中断的有界间隔复查，避免紧循环。
+ * 单实例独占消费者的 poll/seek 主循环，按时间把跨 poll 增量一次性写入 Oracle。
+ * 只消费配置 Topic 的分区 0；关闭自动提交与自动重置。
+ * P 为 Oracle 已提交的下一位置，Q 为内存下一待读位置；未提交区间 [P,Q) 的增量
+ * 只保存在内存，正常统计仅在到期检查点以 CAS P->Q 与五表增量同事务提交。
  */
 public class KafkaStatsConsumerEngine implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(KafkaStatsConsumerEngine.class);
 
     public static final int PARTITION = 0;
+
+    private static final int DEFAULT_FLUSH_INTERVAL_SECONDS = 60;
 
     public enum State { CLOSED, READY, WAITING_END, OUT_OF_RANGE, RECOVERING }
 
@@ -49,9 +48,17 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
         void sleep(long millis) throws InterruptedException;
     }
 
+    /** 可注入的单调时间源，生产使用 System.nanoTime() 的差值。 */
+    @FunctionalInterface
+    public interface MonotonicClock {
+        long nanoTime();
+    }
+
     private final String taskCode;
     private final String topic;
     private final int batchSize;
+    private final int flushIntervalSeconds;
+    private final long flushIntervalNanos;
     private final Map<String, Object> clientProperties;
     private final String clientId;
     private final long pollTimeoutMs;
@@ -62,11 +69,18 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
     private final KafkaLogMessageParser parser;
     private final KafkaBatchAggregator aggregator;
     private final Clock clock;
+    private final MonotonicClock monotonicClock;
     private final Sleeper sleeper;
 
     private final TopicPartition topicPartition;
     private Consumer<String, String> consumer;
-    private long currentOffset;
+    private long committedOffset;
+    private long nextOffset;
+    private KafkaBatchAggregationResult pending = new KafkaBatchAggregationResult();
+    private long timerStartNanos;
+    private boolean timingStarted;
+    private Long failedCommitP;
+    private Long failedCommitQ;
     private Long lastAlarmMillis;
     private boolean recovering;
     private State state = State.CLOSED;
@@ -81,8 +95,9 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
                                     KafkaLogMessageParser parser,
                                     KafkaBatchAggregator aggregator,
                                     Clock clock) {
-        this(taskCode, topic, batchSize, clientProperties, properties, consumerFactory,
-                committer, parser, aggregator, clock, Thread::sleep);
+        this(taskCode, topic, batchSize, DEFAULT_FLUSH_INTERVAL_SECONDS, clientProperties,
+                properties, consumerFactory, committer, parser, aggregator, clock,
+                System::nanoTime, Thread::sleep);
     }
 
     public KafkaStatsConsumerEngine(String taskCode,
@@ -96,13 +111,56 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
                                     KafkaBatchAggregator aggregator,
                                     Clock clock,
                                     Sleeper sleeper) {
+        this(taskCode, topic, batchSize, DEFAULT_FLUSH_INTERVAL_SECONDS, clientProperties,
+                properties, consumerFactory, committer, parser, aggregator, clock,
+                System::nanoTime, sleeper);
+    }
+
+    public KafkaStatsConsumerEngine(String taskCode,
+                                    String topic,
+                                    int batchSize,
+                                    int flushIntervalSeconds,
+                                    Map<String, Object> clientProperties,
+                                    KafkaStatsProperties properties,
+                                    KafkaConsumerFactory consumerFactory,
+                                    KafkaStatsBatchCommitter committer,
+                                    KafkaLogMessageParser parser,
+                                    KafkaBatchAggregator aggregator,
+                                    Clock clock,
+                                    MonotonicClock monotonicClock) {
+        this(taskCode, topic, batchSize, flushIntervalSeconds, clientProperties, properties,
+                consumerFactory, committer, parser, aggregator, clock, monotonicClock,
+                Thread::sleep);
+    }
+
+    public KafkaStatsConsumerEngine(String taskCode,
+                                    String topic,
+                                    int batchSize,
+                                    int flushIntervalSeconds,
+                                    Map<String, Object> clientProperties,
+                                    KafkaStatsProperties properties,
+                                    KafkaConsumerFactory consumerFactory,
+                                    KafkaStatsBatchCommitter committer,
+                                    KafkaLogMessageParser parser,
+                                    KafkaBatchAggregator aggregator,
+                                    Clock clock,
+                                    MonotonicClock monotonicClock,
+                                    Sleeper sleeper) {
         if (clientProperties == null || clientProperties.isEmpty()) {
             throw new KafkaClientConfigurationException(
                     "Kafka 客户端连接属性缺失，请检查 cdc.kafka 配置后重启");
         }
+        if (batchSize < 1) {
+            throw new IllegalArgumentException("batchSize must be positive");
+        }
+        if (flushIntervalSeconds < 1) {
+            throw new IllegalArgumentException("flushIntervalSeconds must be positive");
+        }
         this.taskCode = taskCode;
         this.topic = topic;
         this.batchSize = batchSize;
+        this.flushIntervalSeconds = flushIntervalSeconds;
+        this.flushIntervalNanos = flushIntervalSeconds * 1_000_000_000L;
         this.clientProperties = Collections.unmodifiableMap(new HashMap<>(clientProperties));
         this.clientId = properties.getClientId();
         this.pollTimeoutMs = properties.getPollTimeoutMs();
@@ -113,19 +171,29 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
         this.parser = parser;
         this.aggregator = aggregator;
         this.clock = clock;
+        this.monotonicClock = monotonicClock;
         this.sleeper = sleeper;
         this.topicPartition = new TopicPartition(topic, PARTITION);
     }
 
     /**
+     * 消费线程开始运行时调用，记录首次计时起点；重复调用不重置。
+     */
+    public synchronized void startTiming() {
+        ensureTimingStarted();
+    }
+
+    /**
      * 打开消费者并以库内进度定位；库无进度时以最早位置初始化。
-     * 允许重复调用：已在运行状态时直接返回。
+     * 允许重复调用：已在运行状态时直接返回。首次定位和过期缺口修正不刷新计时。
      */
     public synchronized void open() {
+        ensureTimingStarted();
         if (consumer != null) {
             return;
         }
         Consumer<String, String> created = consumerFactory.create(buildConsumerProperties());
+        this.consumer = created;
         try {
             created.assign(Collections.singletonList(topicPartition));
 
@@ -141,14 +209,24 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
             } else {
                 start = stored;
             }
-            currentOffset = start;
+            committedOffset = start;
+            nextOffset = start;
+            pending = new KafkaBatchAggregationResult();
 
             if (start < beginning) {
                 log.warn("Kafka 进度 {} 早于最早可读位置 {}（缺口 {} 条无法补算），条件推进到可读起点",
                         start, beginning, beginning - start);
-                committer.commitBatch(taskCode, topic, PARTITION, start, beginning,
-                        new KafkaBatchAggregationResult());
-                currentOffset = beginning;
+                try {
+                    committer.commitBatch(taskCode, topic, PARTITION, start, beginning,
+                            new KafkaBatchAggregationResult());
+                } catch (RuntimeException e) {
+                    log.warn("首次过期缺口推进冲突，按库内已提交位置恢复，异常类型：{}",
+                            e.getClass().getSimpleName());
+                    enterRecovery("OPEN_GAP_COMMIT", null, null, e);
+                    return;
+                }
+                committedOffset = beginning;
+                nextOffset = beginning;
                 state = State.READY;
                 created.seek(topicPartition, beginning);
                 logOffsetReady();
@@ -163,19 +241,20 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
                 created.seek(topicPartition, start);
                 logOffsetReady();
             }
-            this.consumer = created;
         } catch (RuntimeException e) {
             closeQuietly(created);
+            this.consumer = null;
             state = State.CLOSED;
             throw e;
         }
     }
 
     /**
-     * 执行一轮：恢复中只重读库内位点；否则刷新起止边界并决定等待/告警/消费。
-     * 空 poll 不写任何结果；全部跳过的批次只推进进度。
+     * 执行一轮：恢复中只重读库内位点和分区边界；否则刷新起止边界并决定消费或越界处理。
+     * 每轮最多一次 poll；批后、空 poll 和追平共用到期检查点。
      */
     public synchronized void processOnce() {
+        ensureTimingStarted();
         if (consumer == null) {
             open();
         }
@@ -187,13 +266,16 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
         long beginning = beginningOffset(consumer);
         long end = endOffset(consumer);
 
-        if (currentOffset < beginning || currentOffset > end) {
-            handleOutOfRange(beginning, end);
+        if (nextOffset < beginning || nextOffset > end) {
+            handleOutOfRange();
             return;
         }
-        if (currentOffset == end) {
+        if (nextOffset == end) {
+            if (!checkExpiryAndCommit()) {
+                return;
+            }
             state = State.WAITING_END;
-            consumer.seek(topicPartition, currentOffset);
+            consumer.seek(topicPartition, nextOffset);
             pause(pollTimeoutMs);
             return;
         }
@@ -202,20 +284,45 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
     }
 
     /**
-     * 位点越界：先重读 Oracle 已提交的 NEXT_OFFSET，再按 Kafka 起止边界决定推进缺口、
-     * 等待还是暂停告警。处理完即结束本轮，由外层循环调度下一轮，本方法不再 poll；
-     * 保证每轮最多一次 poll，避免越界异常在轮内递归重试绕过退避。
+     * 位点越界：废弃内存未确认增量，独立重读库内进度与分区边界后再定位。
+     * 处理完即结束本轮，不在本方法内 poll；恢复或补位失败时按退避重读。
      */
-    private void handleOutOfRange(long beginning, long end) {
+    private void handleOutOfRange() {
+        pending = new KafkaBatchAggregationResult();
+        failedCommitP = null;
+        failedCommitQ = null;
+
         Long stored;
         try {
             stored = committer.readNextOffset(taskCode, topic, PARTITION);
         } catch (RuntimeException e) {
-            enterRecovery(e);
+            enterRecovery("OUT_OF_RANGE_READ", null, null, e);
             return;
         }
-        long base = stored != null ? stored : currentOffset;
-        currentOffset = base;
+        long beginning;
+        long end;
+        try {
+            beginning = beginningOffset(consumer);
+            end = endOffset(consumer);
+        } catch (RuntimeException e) {
+            enterRecovery("OUT_OF_RANGE_BOUNDARY", null, null, e);
+            return;
+        }
+
+        long base;
+        if (stored == null) {
+            try {
+                base = committer.initializeOffset(taskCode, topic, PARTITION, beginning);
+            } catch (RuntimeException e) {
+                enterRecovery("OUT_OF_RANGE_INIT", null, null, e);
+                return;
+            }
+        } else {
+            base = stored;
+        }
+        committedOffset = base;
+        nextOffset = base;
+        recovering = false;
 
         if (base < beginning) {
             log.warn("Kafka 进度低于最早可读位置，仅推进进度并跳过缺口 task={} topic={} partition={} "
@@ -227,12 +334,13 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
             } catch (RuntimeException e) {
                 log.warn("越界推进冲突，按库内已提交位置恢复，异常类型：{}",
                         e.getClass().getSimpleName());
-                enterRecovery(e);
+                enterRecovery("OUT_OF_RANGE_GAP_COMMIT", null, null, e);
                 return;
             }
-            currentOffset = beginning;
+            committedOffset = beginning;
+            nextOffset = beginning;
             state = State.READY;
-            consumer.seek(topicPartition, currentOffset);
+            consumer.seek(topicPartition, beginning);
             pause(retryBackoffMs);
             return;
         }
@@ -256,16 +364,17 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
 
     private void readBatch() {
         state = State.READY;
-        consumer.seek(topicPartition, currentOffset);
+        consumer.seek(topicPartition, nextOffset);
         ConsumerRecords<String, String> fetched;
         try {
             fetched = consumer.poll(Duration.ofMillis(pollTimeoutMs));
         } catch (OffsetOutOfRangeException e) {
-            handleOutOfRange(beginningOffset(consumer), endOffset(consumer));
+            handleOutOfRange();
             return;
         }
         List<ConsumerRecord<String, String>> records = fetched.records(topicPartition);
         if (records.isEmpty()) {
+            checkExpiryAndCommit();
             return;
         }
 
@@ -273,42 +382,82 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
         List<ConsumerRecord<String, String>> slice = records.subList(0, limit);
 
         List<ParsedKafkaLog> valid = new ArrayList<>(slice.size());
-        long lastProcessedOffset = currentOffset - 1;
-        for (ConsumerRecord<String, String> record : slice) {
-            long offset = record.offset();
-            try {
-                valid.add(parser.parse(record.value()));
-            } catch (BadKafkaMessageException e) {
-                log.warn("跳过无法处理的 Kafka 日志消息 topic={} partition={} offset={} 原因={}",
-                        topic, PARTITION, offset, e.getMessage());
-            }
-            lastProcessedOffset = Math.max(lastProcessedOffset, offset);
-        }
-        long newOffset = lastProcessedOffset + 1;
-
-        KafkaBatchAggregationResult result = aggregator.aggregate(taskCode, valid);
+        long lastProcessedOffset = nextOffset - 1;
         try {
-            committer.commitBatch(taskCode, topic, PARTITION, currentOffset, newOffset, result);
-            currentOffset = newOffset;
+            for (ConsumerRecord<String, String> record : slice) {
+                long offset = record.offset();
+                try {
+                    valid.add(parser.parse(record.value()));
+                } catch (BadKafkaMessageException e) {
+                    log.warn("跳过无法处理的 Kafka 日志消息 topic={} partition={} offset={} 原因={}",
+                            topic, PARTITION, offset, e.getMessage());
+                }
+                lastProcessedOffset = Math.max(lastProcessedOffset, offset);
+            }
+            long newOffset = Math.addExact(lastProcessedOffset, 1L);
+            KafkaBatchAggregationResult pollResult = aggregator.aggregate(taskCode, valid);
+            pending.mergeFrom(pollResult);
+            nextOffset = newOffset;
         } catch (RuntimeException e) {
-            enterRecovery(e);
+            enterRecovery("AGGREGATE", null, null, e);
+            return;
         }
+
+        checkExpiryAndCommit();
     }
 
     /**
-     * 提交失败或结果未知：丢弃内存批次并进入恢复状态。
-     * 重读库内位点成功前不 poll、不解析、不重提批次。
+     * 到期检查点：存在待提交进度且距计时起点达到间隔时，整个 [P,Q) 区间只提交一次。
+     * 提交成功后置 P=Q、清空增量并从完成时刻重新计时。
      */
-    private void enterRecovery(RuntimeException cause) {
-        log.warn("Kafka 批次提交结果未知或失败，丢弃内存批次并重新读取库内已提交进度，异常类型：{}",
-                cause.getClass().getSimpleName());
+    private boolean checkExpiryAndCommit() {
+        if (nextOffset <= committedOffset) {
+            return true;
+        }
+        long now = monotonicClock.nanoTime();
+        if (now - timerStartNanos < flushIntervalNanos) {
+            return true;
+        }
+        long expectedP = committedOffset;
+        long targetQ = nextOffset;
+        try {
+            committer.commitBatch(taskCode, topic, PARTITION, expectedP, targetQ, pending);
+        } catch (RuntimeException e) {
+            enterRecovery("COMMIT", expectedP, targetQ, e);
+            return false;
+        }
+        committedOffset = targetQ;
+        pending = new KafkaBatchAggregationResult();
+        timerStartNanos = monotonicClock.nanoTime();
+        return true;
+    }
+
+    /**
+     * 提交失败、结果未知、CAS 冲突、聚合完整性异常或越界异常：废弃未确认缓存并进入恢复。
+     * 重读库内进度成功前不 poll、不解析、不重提批次。
+     */
+    private void enterRecovery(String phase, Long attemptP, Long attemptQ, RuntimeException cause) {
+        log.warn("Kafka 待提交区间异常，废弃未确认增量并重读库内进度：phase={} oldP={} targetQ={} "
+                        + "异常类型={}",
+                phase, attemptP != null ? attemptP : committedOffset,
+                attemptQ != null ? attemptQ : nextOffset, cause.getClass().getSimpleName());
+        pending = new KafkaBatchAggregationResult();
+        nextOffset = committedOffset;
         recovering = true;
         state = State.RECOVERING;
+        if (attemptP != null) {
+            failedCommitP = attemptP;
+            failedCommitQ = attemptQ;
+        } else {
+            failedCommitP = null;
+            failedCommitQ = null;
+        }
         attemptRecovery();
     }
 
     /**
-     * 重读 Oracle 已提交位点；失败时按回退间隔等待，保持恢复状态待下一轮。
+     * 独立重读 Oracle 已提交位点与分区边界，再按库内位置定位。
+     * 读取失败时按退避间隔等待并保持恢复状态，期间不 poll、不写入。
      */
     private void attemptRecovery() {
         Long stored;
@@ -321,16 +470,82 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
             return;
         }
 
-        if (stored == null) {
-            long beginning = beginningOffset(consumer);
-            currentOffset = committer.initializeOffset(taskCode, topic, PARTITION, beginning);
-        } else {
-            currentOffset = stored;
+        long beginning;
+        long end;
+        try {
+            beginning = beginningOffset(consumer);
+            end = endOffset(consumer);
+        } catch (RuntimeException boundaryError) {
+            log.error("恢复时读取 Kafka 分区边界失败，保持恢复状态，{}ms 后重试，异常类型：{}",
+                    retryBackoffMs, boundaryError.getClass().getSimpleName());
+            pause(retryBackoffMs);
+            return;
         }
+
+        long base;
+        if (stored == null) {
+            try {
+                base = committer.initializeOffset(taskCode, topic, PARTITION, beginning);
+            } catch (RuntimeException initError) {
+                log.error("恢复时重新建立 Kafka 进度失败，保持恢复状态，{}ms 后重试，异常类型：{}",
+                        retryBackoffMs, initError.getClass().getSimpleName());
+                pause(retryBackoffMs);
+                return;
+            }
+        } else {
+            base = stored;
+        }
+
+        boolean confirmedCommit = stored != null && failedCommitP != null && failedCommitQ != null
+                && base == failedCommitQ.longValue()
+                && failedCommitQ.longValue() > failedCommitP.longValue();
+        committedOffset = base;
+        nextOffset = base;
+        pending = new KafkaBatchAggregationResult();
         recovering = false;
+        failedCommitP = null;
+        failedCommitQ = null;
+        if (confirmedCommit) {
+            timerStartNanos = monotonicClock.nanoTime();
+            log.info("恢复确认上次统计事务已提交：task={} topic={} partition={} P=Q={}，重新计时",
+                    taskCode, topic, PARTITION, base);
+        }
+
+        if (base < beginning) {
+            log.warn("恢复后 Kafka 进度低于最早可读位置，仅推进进度并跳过缺口 task={} topic={} "
+                            + "partition={} 旧位点={} 起点={} 跳过区间=[{}, {}) 共{}条",
+                    taskCode, topic, PARTITION, base, beginning, base, beginning, beginning - base);
+            try {
+                committer.commitBatch(taskCode, topic, PARTITION, base, beginning,
+                        new KafkaBatchAggregationResult());
+            } catch (RuntimeException e) {
+                log.warn("恢复后越界推进冲突，保持恢复状态，{}ms 后重试，异常类型：{}",
+                        retryBackoffMs, e.getClass().getSimpleName());
+                recovering = true;
+                state = State.RECOVERING;
+                pause(retryBackoffMs);
+                return;
+            }
+            committedOffset = beginning;
+            nextOffset = beginning;
+            state = State.READY;
+            consumer.seek(topicPartition, beginning);
+            log.info("Kafka 进度恢复完成，按库内位置 {} 继续消费", beginning);
+            return;
+        }
+        if (base > end) {
+            enterOutOfRange(base, end);
+            return;
+        }
+        if (base == end) {
+            state = State.WAITING_END;
+            consumer.seek(topicPartition, base);
+            log.info("Kafka 进度恢复完成，按库内位置 {} 继续消费", base);
+            return;
+        }
         state = State.READY;
-        consumer.seek(topicPartition, currentOffset);
-        log.info("Kafka 进度恢复完成，按库内位置 {} 继续消费", currentOffset);
+        consumer.seek(topicPartition, base);
+        log.info("Kafka 进度恢复完成，按库内位置 {} 继续消费", base);
     }
 
     private void enterOutOfRange(long offset, long end) {
@@ -340,6 +555,13 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
                 || now - lastAlarmMillis >= alarmIntervalSeconds * 1000L) {
             log.warn("Kafka 进度 {} 超出末尾位置 {}，暂停大屏消费并等待人工核对", offset, end);
             lastAlarmMillis = now;
+        }
+    }
+
+    private void ensureTimingStarted() {
+        if (!timingStarted) {
+            timingStarted = true;
+            timerStartNanos = monotonicClock.nanoTime();
         }
     }
 
@@ -372,8 +594,9 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
     }
 
     private void logOffsetReady() {
-        log.info("Kafka 消费位点就绪：task={} topic={} partition={} state={} offset={}",
-                taskCode, topic, PARTITION, state, currentOffset);
+        log.info("Kafka 消费位点就绪：task={} topic={} partition={} state={} offset={} "
+                        + "flushIntervalSeconds={}",
+                taskCode, topic, PARTITION, state, nextOffset, flushIntervalSeconds);
     }
 
     private Map<String, Object> buildConsumerProperties() {
@@ -401,10 +624,15 @@ public class KafkaStatsConsumerEngine implements AutoCloseable {
             closeQuietly(consumer);
             consumer = null;
         }
+        pending = new KafkaBatchAggregationResult();
         state = State.CLOSED;
     }
 
-    public synchronized long getCurrentOffset() { return currentOffset; }
+    /** 内存下一待读位置 Q。 */
+    public synchronized long getCurrentOffset() { return nextOffset; }
+
+    /** Oracle 已提交的下一位置 P。 */
+    public synchronized long getCommittedOffset() { return committedOffset; }
 
     public synchronized State getState() { return state; }
 

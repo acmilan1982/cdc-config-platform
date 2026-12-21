@@ -25,6 +25,7 @@ import java.util.Map;
 /**
  * 应用就绪后启动单实例大屏 Kafka 消费线程。
  * 地址为空、配置错误、认证失败或 Topic 授权失败时只记录安全原因并暂停消费，不阻塞应用启动。
+ * 关闭时停止循环并释放消费者，不增加任何强制提交逻辑。
  */
 @Component
 public class KafkaStatsConsumerStartup implements ApplicationListener<ApplicationReadyEvent> {
@@ -41,6 +42,7 @@ public class KafkaStatsConsumerStartup implements ApplicationListener<Applicatio
     private final KafkaLogMessageParser parser;
     private final KafkaBatchAggregator aggregator;
     private final Clock clock;
+    private final KafkaStatsConsumerEngine.MonotonicClock monotonicClock;
     private final KafkaStatsConsumerEngine.Sleeper backoffSleeper;
 
     private volatile KafkaStatsConsumerEngine engine;
@@ -57,10 +59,11 @@ public class KafkaStatsConsumerStartup implements ApplicationListener<Applicatio
                                      KafkaStatsBatchCommitter committer,
                                      KafkaLogMessageParser parser,
                                      KafkaBatchAggregator aggregator,
-                                     Clock clock) {
+                                     Clock clock,
+                                     KafkaStatsConsumerEngine.MonotonicClock monotonicClock) {
         this(connectionProperties, clientPropertiesBuilder, properties, configLoader,
                 topicResolver, consumerFactory, committer, parser, aggregator, clock,
-                Thread::sleep);
+                monotonicClock, Thread::sleep);
     }
 
     KafkaStatsConsumerStartup(KafkaConnectionProperties connectionProperties,
@@ -73,6 +76,7 @@ public class KafkaStatsConsumerStartup implements ApplicationListener<Applicatio
                               KafkaLogMessageParser parser,
                               KafkaBatchAggregator aggregator,
                               Clock clock,
+                              KafkaStatsConsumerEngine.MonotonicClock monotonicClock,
                               KafkaStatsConsumerEngine.Sleeper backoffSleeper) {
         this.connectionProperties = connectionProperties;
         this.clientPropertiesBuilder = clientPropertiesBuilder;
@@ -84,6 +88,7 @@ public class KafkaStatsConsumerStartup implements ApplicationListener<Applicatio
         this.parser = parser;
         this.aggregator = aggregator;
         this.clock = clock;
+        this.monotonicClock = monotonicClock;
         this.backoffSleeper = backoffSleeper;
     }
 
@@ -141,8 +146,9 @@ public class KafkaStatsConsumerStartup implements ApplicationListener<Applicatio
         KafkaStatsConsumerEngine created;
         try {
             created = new KafkaStatsConsumerEngine(taskConfig.getTaskCode(), topic,
-                    taskConfig.getBatchSize(), clientProperties, properties,
-                    consumerFactory, committer, parser, aggregator, clock);
+                    taskConfig.getBatchSize(), taskConfig.getFlushIntervalSeconds(),
+                    clientProperties, properties, consumerFactory, committer, parser, aggregator,
+                    clock, monotonicClock);
         } catch (KafkaClientConfigurationException e) {
             log.warn("大屏 Kafka 消费已暂停：{}", e.getMessage());
             return;
@@ -154,13 +160,16 @@ public class KafkaStatsConsumerStartup implements ApplicationListener<Applicatio
         thread.setDaemon(true);
         this.worker = thread;
         thread.start();
-        log.info("大屏 Kafka 消费线程已启动：task={} topic={} partition={} batchSize={}",
-                taskConfig.getTaskCode(), topic, KafkaStatsConsumerEngine.PARTITION,
-                taskConfig.getBatchSize());
+        log.info("大屏 Kafka 消费线程已启动：task={} enabled={} topic={} partition={} "
+                        + "batchSize={} flushIntervalSeconds={}",
+                taskConfig.getTaskCode(), taskConfig.getEnabled(), topic,
+                KafkaStatsConsumerEngine.PARTITION, taskConfig.getBatchSize(),
+                taskConfig.getFlushIntervalSeconds());
     }
 
     private void runLoop(KafkaStatsConsumerEngine target, String topic) {
         try {
+            target.startTiming();
             while (!stopRequested && !Thread.currentThread().isInterrupted()) {
                 try {
                     target.processOnce();

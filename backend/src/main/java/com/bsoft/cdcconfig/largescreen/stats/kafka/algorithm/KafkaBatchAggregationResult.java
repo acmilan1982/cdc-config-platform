@@ -1,27 +1,43 @@
 package com.bsoft.cdcconfig.largescreen.stats.kafka.algorithm;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 单批 Kafka 日志的五类增量。
+ * 待提交区间的五类增量及计数。
  * 键格式：
  * 累计 taskCode
  * 每日 taskCode|yyyy-MM-dd
  * 小时 taskCode|yyyy-MM-dd HH
  * 维度累计 taskCode|DIM_TYPE|DIM_VALUE
  * 维度每日 taskCode|DIM_TYPE|DIM_VALUE|yyyy-MM-dd
+ * 增量值不可变，跨 poll 合并时逐项检查 long 溢出。
  */
 public class KafkaBatchAggregationResult {
 
-    private final Map<String, long[]> cumulativeIncrements = new LinkedHashMap<>();
-    private final Map<String, long[]> dailyIncrements = new LinkedHashMap<>();
-    private final Map<String, long[]> hourlyIncrements = new LinkedHashMap<>();
-    private final Map<String, long[]> dimCumulativeIncrements = new LinkedHashMap<>();
-    private final Map<String, long[]> dimDailyIncrements = new LinkedHashMap<>();
+    public static final class Increment {
+        private final long success;
+        private final long error;
 
-    private int totalRecords;
-    private int dualNullTimeRecords;
+        public Increment(long success, long error) {
+            this.success = success;
+            this.error = error;
+        }
+
+        public long getSuccess() { return success; }
+
+        public long getError() { return error; }
+    }
+
+    private final Map<String, Increment> cumulativeIncrements = new LinkedHashMap<>();
+    private final Map<String, Increment> dailyIncrements = new LinkedHashMap<>();
+    private final Map<String, Increment> hourlyIncrements = new LinkedHashMap<>();
+    private final Map<String, Increment> dimCumulativeIncrements = new LinkedHashMap<>();
+    private final Map<String, Increment> dimDailyIncrements = new LinkedHashMap<>();
+
+    private long totalRecords;
+    private long dualNullTimeRecords;
     private long totalSuccessIncrement;
     private long totalErrorIncrement;
 
@@ -45,33 +61,71 @@ public class KafkaBatchAggregationResult {
         merge(dimDailyIncrements, key, successInc, errorInc);
     }
 
-    private void merge(Map<String, long[]> map, String key, long successInc, long errorInc) {
-        long[] current = map.get(key);
-        if (current == null) {
-            map.put(key, new long[]{successInc, errorInc});
-        } else {
-            current[0] += successInc;
-            current[1] += errorInc;
+    public void mergeFrom(KafkaBatchAggregationResult other) {
+        if (other == null) {
+            return;
+        }
+        mergeMap(cumulativeIncrements, other.cumulativeIncrements);
+        mergeMap(dailyIncrements, other.dailyIncrements);
+        mergeMap(hourlyIncrements, other.hourlyIncrements);
+        mergeMap(dimCumulativeIncrements, other.dimCumulativeIncrements);
+        mergeMap(dimDailyIncrements, other.dimDailyIncrements);
+        totalRecords = Math.addExact(totalRecords, other.totalRecords);
+        dualNullTimeRecords = Math.addExact(dualNullTimeRecords, other.dualNullTimeRecords);
+        totalSuccessIncrement = Math.addExact(totalSuccessIncrement, other.totalSuccessIncrement);
+        totalErrorIncrement = Math.addExact(totalErrorIncrement, other.totalErrorIncrement);
+    }
+
+    private static void mergeMap(Map<String, Increment> target,
+                                 Map<String, Increment> source) {
+        for (Map.Entry<String, Increment> entry : source.entrySet()) {
+            Increment inc = entry.getValue();
+            merge(target, entry.getKey(), inc.getSuccess(), inc.getError());
         }
     }
 
-    public Map<String, long[]> getCumulativeIncrements() { return cumulativeIncrements; }
+    private static void merge(Map<String, Increment> map, String key,
+                              long successInc, long errorInc) {
+        Increment current = map.get(key);
+        long newSuccess;
+        long newError;
+        if (current == null) {
+            newSuccess = successInc;
+            newError = errorInc;
+        } else {
+            newSuccess = Math.addExact(current.getSuccess(), successInc);
+            newError = Math.addExact(current.getError(), errorInc);
+        }
+        map.put(key, new Increment(newSuccess, newError));
+    }
 
-    public Map<String, long[]> getDailyIncrements() { return dailyIncrements; }
+    public Map<String, Increment> getCumulativeIncrements() {
+        return Collections.unmodifiableMap(cumulativeIncrements);
+    }
 
-    public Map<String, long[]> getHourlyIncrements() { return hourlyIncrements; }
+    public Map<String, Increment> getDailyIncrements() {
+        return Collections.unmodifiableMap(dailyIncrements);
+    }
 
-    public Map<String, long[]> getDimCumulativeIncrements() { return dimCumulativeIncrements; }
+    public Map<String, Increment> getHourlyIncrements() {
+        return Collections.unmodifiableMap(hourlyIncrements);
+    }
 
-    public Map<String, long[]> getDimDailyIncrements() { return dimDailyIncrements; }
+    public Map<String, Increment> getDimCumulativeIncrements() {
+        return Collections.unmodifiableMap(dimCumulativeIncrements);
+    }
 
-    public int getTotalRecords() { return totalRecords; }
+    public Map<String, Increment> getDimDailyIncrements() {
+        return Collections.unmodifiableMap(dimDailyIncrements);
+    }
 
-    public void setTotalRecords(int totalRecords) { this.totalRecords = totalRecords; }
+    public long getTotalRecords() { return totalRecords; }
 
-    public int getDualNullTimeRecords() { return dualNullTimeRecords; }
+    public void setTotalRecords(long totalRecords) { this.totalRecords = totalRecords; }
 
-    public void setDualNullTimeRecords(int dualNullTimeRecords) {
+    public long getDualNullTimeRecords() { return dualNullTimeRecords; }
+
+    public void setDualNullTimeRecords(long dualNullTimeRecords) {
         this.dualNullTimeRecords = dualNullTimeRecords;
     }
 

@@ -11,12 +11,8 @@ public class StatsTaskConfigEntity {
     private String taskCode;
     private String taskName;
     private Integer enabled;
-    private Integer startupDelayMinutes;
-    private Integer scheduleIntervalMinutes;
-    private Integer safetyDelayMinutes;
     private Integer batchSize;
-    private Integer maxBatchesPerRun;
-    private Integer maxRunDurationSeconds;
+    private Integer flushIntervalSeconds;
     private Date createTime;
     private Date updateTime;
     private String updatedBy;
@@ -27,18 +23,10 @@ public class StatsTaskConfigEntity {
     public void setTaskName(String v) { this.taskName = v; }
     public Integer getEnabled() { return enabled; }
     public void setEnabled(Integer v) { this.enabled = v; }
-    public Integer getStartupDelayMinutes() { return startupDelayMinutes; }
-    public void setStartupDelayMinutes(Integer v) { this.startupDelayMinutes = v; }
-    public Integer getScheduleIntervalMinutes() { return scheduleIntervalMinutes; }
-    public void setScheduleIntervalMinutes(Integer v) { this.scheduleIntervalMinutes = v; }
-    public Integer getSafetyDelayMinutes() { return safetyDelayMinutes; }
-    public void setSafetyDelayMinutes(Integer v) { this.safetyDelayMinutes = v; }
     public Integer getBatchSize() { return batchSize; }
     public void setBatchSize(Integer v) { this.batchSize = v; }
-    public Integer getMaxBatchesPerRun() { return maxBatchesPerRun; }
-    public void setMaxBatchesPerRun(Integer v) { this.maxBatchesPerRun = v; }
-    public Integer getMaxRunDurationSeconds() { return maxRunDurationSeconds; }
-    public void setMaxRunDurationSeconds(Integer v) { this.maxRunDurationSeconds = v; }
+    public Integer getFlushIntervalSeconds() { return flushIntervalSeconds; }
+    public void setFlushIntervalSeconds(Integer v) { this.flushIntervalSeconds = v; }
     public Date getCreateTime() { return createTime; }
     public void setCreateTime(Date v) { this.createTime = v; }
     public Date getUpdateTime() { return updateTime; }

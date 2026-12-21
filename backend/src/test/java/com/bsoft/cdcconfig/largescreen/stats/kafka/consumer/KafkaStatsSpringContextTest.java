@@ -134,7 +134,7 @@ class KafkaStatsSpringContextTest {
             KafkaConnectionProperties connection = mock(KafkaConnectionProperties.class);
             when(connection.isBootstrapConfigured()).thenReturn(true);
             KafkaStatsConfigLoader loader = mock(KafkaStatsConfigLoader.class);
-            when(loader.load()).thenReturn(new KafkaStatsTaskConfig(TASK, 0, 100));
+            when(loader.load()).thenReturn(new KafkaStatsTaskConfig(TASK, 0, 100, 60));
             KafkaStatsTopicResolver resolver = mock(KafkaStatsTopicResolver.class);
             KafkaConsumerFactory factory = mock(KafkaConsumerFactory.class);
             KafkaStatsBatchCommitter committer = mock(KafkaStatsBatchCommitter.class);
@@ -150,6 +150,8 @@ class KafkaStatsSpringContextTest {
                     () -> new KafkaLogMessageParser(new ObjectMapper()));
             context.registerBean(KafkaBatchAggregator.class, KafkaBatchAggregator::new);
             context.registerBean(Clock.class, Clock::systemUTC);
+            context.registerBean(KafkaStatsConsumerEngine.MonotonicClock.class,
+                    () -> (KafkaStatsConsumerEngine.MonotonicClock) System::nanoTime);
             context.register(KafkaStatsConsumerStartup.class);
             context.refresh();
 
@@ -187,6 +189,8 @@ class KafkaStatsSpringContextTest {
                     () -> new KafkaLogMessageParser(new ObjectMapper()));
             context.registerBean(KafkaBatchAggregator.class, KafkaBatchAggregator::new);
             context.registerBean(Clock.class, Clock::systemUTC);
+            context.registerBean(KafkaStatsConsumerEngine.MonotonicClock.class,
+                    () -> (KafkaStatsConsumerEngine.MonotonicClock) System::nanoTime);
             context.register(KafkaConnectionProperties.class);
             context.register(KafkaStatsConsumerStartup.class);
             context.refresh();
@@ -261,7 +265,7 @@ class KafkaStatsSpringContextTest {
     void disabledTaskSkipsConsumerAfterReadyEvent() {
         Map<String, Object> props = fullProperties();
         MappingFixture fixture = new MappingFixture(props);
-        fixture.task(new KafkaStatsTaskConfig(TASK, 0, 100));
+        fixture.task(new KafkaStatsTaskConfig(TASK, 0, 100, 60));
         try (AnnotationConfigApplicationContext context = fixture.context()) {
             KafkaStatsConsumerStartup startup =
                     context.getBean(KafkaStatsConsumerStartup.class);
@@ -284,7 +288,7 @@ class KafkaStatsSpringContextTest {
     @Test
     void fullSimulatedConfigurationAssemblesAndConsumesThroughFactoryMock() throws Exception {
         MappingFixture fixture = new MappingFixture(fullProperties());
-        fixture.task(new KafkaStatsTaskConfig(TASK, 1, 7));
+        fixture.task(new KafkaStatsTaskConfig(TASK, 1, 100, 60));
         CloseTrackingConsumer consumer = consumer(0L, 1L);
         addRecord(consumer, 0L, success("1"));
         fixture.factory.enqueue(consumer);
@@ -315,7 +319,7 @@ class KafkaStatsSpringContextTest {
                     configs.get(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG));
             assertEquals(StringDeserializer.class.getName(),
                     configs.get(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG));
-            assertEquals(7, ((Number) configs.get(
+            assertEquals(100, ((Number) configs.get(
                     ConsumerConfig.MAX_POLL_RECORDS_CONFIG)).intValue());
 
             JaasContext jaas = parseJaas(configs);
@@ -326,6 +330,7 @@ class KafkaStatsSpringContextTest {
 
             String logs = joined(logs());
             assertTrue(logs.contains("大屏 Kafka 消费线程已启动"), logs);
+            assertTrue(logs.contains("flushIntervalSeconds=60"), logs);
             assertTrue(logs.contains("Kafka 认证及分区边界读取成功"), logs);
             assertTrue(logs.contains("Kafka 消费位点就绪"), logs);
             assertNoSensitive(logs);
@@ -336,7 +341,7 @@ class KafkaStatsSpringContextTest {
     @Test
     void closingSpringContextRunsDestroyCallbackAndReleasesConsumer() throws Exception {
         MappingFixture fixture = new MappingFixture(fullProperties());
-        fixture.task(new KafkaStatsTaskConfig(TASK, 1, 100));
+        fixture.task(new KafkaStatsTaskConfig(TASK, 1, 100, 60));
         CloseTrackingConsumer consumer = consumer(0L, 0L);
         fixture.factory.enqueue(consumer);
         AnnotationConfigApplicationContext context = fixture.context();
@@ -411,6 +416,8 @@ class KafkaStatsSpringContextTest {
                 () -> new KafkaLogMessageParser(new ObjectMapper()));
         context.registerBean(KafkaBatchAggregator.class, KafkaBatchAggregator::new);
         context.registerBean(Clock.class, Clock::systemUTC);
+        context.registerBean(KafkaStatsConsumerEngine.MonotonicClock.class,
+                () -> (KafkaStatsConsumerEngine.MonotonicClock) new SteppingMonotonicClock());
         context.register(KafkaStatsConsumerStartup.class);
         context.refresh();
         return context;
@@ -492,7 +499,7 @@ class KafkaStatsSpringContextTest {
 
         MappingFixture(Map<String, Object> props) {
             this.props = props;
-            when(loader.load()).thenReturn(new KafkaStatsTaskConfig(TASK, 1, 100));
+            when(loader.load()).thenReturn(new KafkaStatsTaskConfig(TASK, 1, 100, 60));
             when(resolver.resolveTopic()).thenReturn(TOPIC);
         }
 
@@ -525,6 +532,18 @@ class KafkaStatsSpringContextTest {
                 throw new IllegalStateException("no scripted consumer remaining");
             }
             return script.removeFirst();
+        }
+    }
+
+    private static final class SteppingMonotonicClock
+            implements KafkaStatsConsumerEngine.MonotonicClock {
+
+        private long nanos;
+
+        @Override
+        public synchronized long nanoTime() {
+            nanos += 61_000_000_000L;
+            return nanos;
         }
     }
 

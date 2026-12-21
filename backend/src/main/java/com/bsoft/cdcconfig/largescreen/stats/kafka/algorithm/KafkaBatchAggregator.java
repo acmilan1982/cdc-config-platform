@@ -12,6 +12,7 @@ import java.util.List;
 
 /**
  * Kafka 日志批次聚合：仅写 SOURCE_DATA_SOURCE 与 TARGET_DB 两个维度。
+ * 每次聚合只处理本次 poll 的解析结果，由调用方通过 mergeFrom 累积到待提交区间。
  */
 @Component
 public class KafkaBatchAggregator {
@@ -25,7 +26,9 @@ public class KafkaBatchAggregator {
 
     public KafkaBatchAggregationResult aggregate(String taskCode, List<ParsedKafkaLog> logs) {
         KafkaBatchAggregationResult result = new KafkaBatchAggregationResult();
-        int dualNull = 0;
+        long dualNull = 0;
+        long totalSuccess = 0;
+        long totalError = 0;
 
         for (ParsedKafkaLog log : logs) {
             long successInc = log.getResultCode() == 0 ? 1L : 0L;
@@ -54,15 +57,17 @@ public class KafkaBatchAggregator {
                 result.addDimDaily(taskCode + SEP + DIM_TARGET + SEP + tgtDim + SEP + day,
                         successInc, errorInc);
             } else {
-                dualNull++;
+                dualNull = Math.addExact(dualNull, 1L);
             }
 
-            result.setTotalSuccessIncrement(result.getTotalSuccessIncrement() + successInc);
-            result.setTotalErrorIncrement(result.getTotalErrorIncrement() + errorInc);
+            totalSuccess = Math.addExact(totalSuccess, successInc);
+            totalError = Math.addExact(totalError, errorInc);
         }
 
         result.setTotalRecords(logs.size());
         result.setDualNullTimeRecords(dualNull);
+        result.setTotalSuccessIncrement(totalSuccess);
+        result.setTotalErrorIncrement(totalError);
         return result;
     }
 }

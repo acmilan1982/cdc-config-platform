@@ -27,9 +27,22 @@ class RetainingMockConsumer extends MockConsumer<String, String> {
     private final Map<TopicPartition, Long> ends = new HashMap<>();
     private final Map<TopicPartition, Long> positions = new HashMap<>();
     private final Map<TopicPartition, List<ConsumerRecord<String, String>>> records = new HashMap<>();
+    private final Map<TopicPartition, SyntheticRange> syntheticRanges = new HashMap<>();
     private final Set<TopicPartition> assigned = new HashSet<>();
     private int pollCount;
     private int outOfRangePolls;
+
+    private static final class SyntheticRange {
+        final long endOffset;
+        final int maxPerPoll;
+        final String value;
+
+        SyntheticRange(long endOffset, int maxPerPoll, String value) {
+            this.endOffset = endOffset;
+            this.maxPerPoll = maxPerPoll;
+            this.value = value;
+        }
+    }
 
     RetainingMockConsumer() {
         super(OffsetResetStrategy.NONE);
@@ -65,6 +78,13 @@ class RetainingMockConsumer extends MockConsumer<String, String> {
 
     synchronized void setEnd(TopicPartition partition, long offset) {
         ends.put(partition, offset);
+    }
+
+    /** 批量场景：按位置合成指定区间内的记录，每次 poll 最多返回 maxPerPoll 条。 */
+    synchronized void enableSyntheticRange(TopicPartition partition, long endOffset,
+                                           int maxPerPoll, String value) {
+        ends.put(partition, endOffset);
+        syntheticRanges.put(partition, new SyntheticRange(endOffset, maxPerPoll, value));
     }
 
     @Override
@@ -123,6 +143,23 @@ class RetainingMockConsumer extends MockConsumer<String, String> {
                 fetched.put(entry.getKey(), picked);
                 positions.put(entry.getKey(), picked.get(picked.size() - 1).offset() + 1L);
             }
+        }
+        for (Map.Entry<TopicPartition, SyntheticRange> entry : syntheticRanges.entrySet()) {
+            TopicPartition partition = entry.getKey();
+            SyntheticRange range = entry.getValue();
+            long position = positions.getOrDefault(partition, 0L);
+            long limitEnd = Math.min(range.endOffset, ends.getOrDefault(partition, range.endOffset));
+            if (position >= limitEnd) {
+                continue;
+            }
+            long limit = Math.min(limitEnd, position + range.maxPerPoll);
+            List<ConsumerRecord<String, String>> picked = new ArrayList<>((int) (limit - position));
+            for (long offset = position; offset < limit; offset++) {
+                picked.add(new ConsumerRecord<>(partition.topic(), partition.partition(),
+                        offset, null, range.value));
+            }
+            fetched.put(partition, picked);
+            positions.put(partition, limit);
         }
         return new ConsumerRecords<>(fetched);
     }

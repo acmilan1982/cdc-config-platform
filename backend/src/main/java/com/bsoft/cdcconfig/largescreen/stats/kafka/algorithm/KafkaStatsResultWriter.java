@@ -60,9 +60,11 @@ public class KafkaStatsResultWriter {
     private void writeCumulative(String taskCode, KafkaBatchAggregationResult result,
                                  java.util.Date batchTime) {
         for (String key : new TreeSet<>(result.getCumulativeIncrements().keySet())) {
-            long[] inc = result.getCumulativeIncrements().get(key);
-            if (inc[0] > 0 || inc[1] > 0) {
-                cumulativeOverviewMapper.mergeIncrement(taskCode, inc[0], inc[1], batchTime);
+            KafkaBatchAggregationResult.Increment inc =
+                    result.getCumulativeIncrements().get(key);
+            if (inc.getSuccess() > 0 || inc.getError() > 0) {
+                cumulativeOverviewMapper.mergeIncrement(taskCode, inc.getSuccess(),
+                        inc.getError(), batchTime);
             }
         }
     }
@@ -70,22 +72,22 @@ public class KafkaStatsResultWriter {
     private void writeDaily(String taskCode, KafkaBatchAggregationResult result,
                             java.util.Date batchTime) {
         for (String key : new TreeSet<>(result.getDailyIncrements().keySet())) {
-            long[] inc = result.getDailyIncrements().get(key);
-            if (inc[0] <= 0 && inc[1] <= 0) {
+            KafkaBatchAggregationResult.Increment inc = result.getDailyIncrements().get(key);
+            if (inc.getSuccess() <= 0 && inc.getError() <= 0) {
                 continue;
             }
             String[] parts = split(key, 2);
             LocalDate day = LocalDate.parse(parts[1]);
             dailyOverviewMapper.mergeIncrement(taskCode, java.sql.Date.valueOf(day),
-                    inc[0], inc[1], batchTime);
+                    inc.getSuccess(), inc.getError(), batchTime);
         }
     }
 
     private void writeHourly(String taskCode, KafkaBatchAggregationResult result,
                              java.util.Date batchTime) {
         for (String key : new TreeSet<>(result.getHourlyIncrements().keySet())) {
-            long[] inc = result.getHourlyIncrements().get(key);
-            long increment = inc[0] + inc[1];
+            KafkaBatchAggregationResult.Increment inc = result.getHourlyIncrements().get(key);
+            long increment = Math.addExact(inc.getSuccess(), inc.getError());
             if (increment <= 0) {
                 continue;
             }
@@ -100,27 +102,29 @@ public class KafkaStatsResultWriter {
     private void writeDimCumulative(String taskCode, KafkaBatchAggregationResult result,
                                     java.util.Date batchTime) {
         for (String key : new TreeSet<>(result.getDimCumulativeIncrements().keySet())) {
-            long[] inc = result.getDimCumulativeIncrements().get(key);
-            if (inc[0] <= 0 && inc[1] <= 0) {
+            KafkaBatchAggregationResult.Increment inc =
+                    result.getDimCumulativeIncrements().get(key);
+            if (inc.getSuccess() <= 0 && inc.getError() <= 0) {
                 continue;
             }
             String[] parts = split(key, 3);
             dimCumulativeMapper.mergeIncrement(taskCode, parts[1], parts[2],
-                    inc[0], inc[1], batchTime);
+                    inc.getSuccess(), inc.getError(), batchTime);
         }
     }
 
     private void writeDimDaily(String taskCode, KafkaBatchAggregationResult result,
                                java.util.Date batchTime) {
         for (String key : new TreeSet<>(result.getDimDailyIncrements().keySet())) {
-            long[] inc = result.getDimDailyIncrements().get(key);
-            if (inc[0] <= 0 && inc[1] <= 0) {
+            KafkaBatchAggregationResult.Increment inc =
+                    result.getDimDailyIncrements().get(key);
+            if (inc.getSuccess() <= 0 && inc.getError() <= 0) {
                 continue;
             }
             String[] parts = split(key, 4);
             LocalDate day = LocalDate.parse(parts[3]);
             dimDailyMapper.mergeIncrement(taskCode, parts[1], parts[2], java.sql.Date.valueOf(day),
-                    inc[0], inc[1], batchTime);
+                    inc.getSuccess(), inc.getError(), batchTime);
         }
     }
 
