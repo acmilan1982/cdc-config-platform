@@ -2,6 +2,10 @@
 
 [项目基线入口](../../baseline/README.md) → [功能总索引](../README.md) → 数据同步统计大屏
 
+## 大屏展示优化（2026-12-21）
+
+[LARGE-SCREEN-DISPLAY-OPTIMIZATION-001](prompts/LARGE-SCREEN-DISPLAY-OPTIMIZATION-001.md) 已登记，待前端实施和人工目测。[R47～R51](REQUIREMENTS.md#display-optimization) 与 [A65～A70](ACCEPTANCE.md#display-checks) 已批准，六项验收均为 `NOT_RUN`。范围为中央动态单位、机构汇总、分时峰值、七日曲线和目标库错误条数。沿用现有 Dashboard，最近更新时间及成功率保持不变。与下方 Kafka 专项独立跟踪。
+
 ## Kafka 跨批聚合与按时间写入（2026-12-21 修订）
 
 负责人已批准[需求 R40～R46](REQUIREMENTS.md#flush-requirements)、[验收 A48～A64](ACCEPTANCE.md#flush-acceptance)、[技术设计](DESIGN.md#timed-flush-design)及[数据库设计](DATABASE.md#timed-flush-database)。12 月 18 日原需求批准记录见 `05009fc`，设计审阅版本为 `b7a81c5277c70a130adc5cf0bf4fb555d0ff622e`。开发库已完成跨批聚合、按时间提交改造及单实例联调，17 项专项正式验收均为 `NOT_RUN`。沿用 Dashboard 接口及页面，不新增配置入口。
