@@ -2,11 +2,11 @@
 
 [项目基线入口](../../baseline/README.md) → [功能总索引](../README.md) → 数据同步统计大屏
 
-## 大屏展示优化（2026-12-21）
+## 大屏展示优化（2026-12-22）
 
-[初版](prompts/LARGE-SCREEN-DISPLAY-OPTIMIZATION-001.md) 已在 Linux 工作区实现，Agent 回传 123 项定向测试和构建通过，尚未提交。负责人目测后批准 [R1](prompts/LARGE-SCREEN-DISPLAY-OPTIMIZATION-001-R1.md)，待在原工作区修正中央指标对齐、左侧两卡及两图峰值格式与精确悬停。保留最近更新时间和成功率。
+[初版](prompts/LARGE-SCREEN-DISPLAY-OPTIMIZATION-001.md) 与 [R1](prompts/LARGE-SCREEN-DISPLAY-OPTIMIZATION-001-R1.md) 已合并发布于 `9432f74`。Agent 回传 130 项定向测试、76 项浏览器检查及构建通过，负责人已接受视觉效果。远程源码复审发现分时图标签在边界偏移后可能与当前小时标记重叠，转 [R2](prompts/LARGE-SCREEN-DISPLAY-OPTIMIZATION-001-R2.md) 修正。
 
-[需求 R47～R51](REQUIREMENTS.md#display-optimization) 和 [验收 A65～A70](ACCEPTANCE.md#display-checks) 已同步修订。R1 正式验收仍为 `NOT_RUN`，待回传、目测和远程复审。与 Kafka 专项独立跟踪。
+[R47～R51](REQUIREMENTS.md#display-optimization) 需求不变。[A65～A70](ACCEPTANCE.md#display-checks) 正式验收尚未收口。R2 已登记，待实施及复审，重点复核 A67。与 Kafka 专项独立跟踪。
 
 ## Kafka 跨批聚合与按时间写入（2026-12-21 修订）
 
