@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatWan, formatWanAxis, formatRaw, formatWanTick, hourlyAxis, sevenDayAxis } from './format'
+import { formatWan, formatWanAxis, formatRaw, formatWanTick, hourlyAxis, sevenDayAxis, formatSyncCount, formatPeakWan } from './format'
 
 describe('formatWan 万条规则（R24/A24）', () => {
   it('A24 临界值逐项匹配', () => {
@@ -27,6 +27,16 @@ describe('formatWan 万条规则（R24/A24）', () => {
   })
 })
 
+describe('formatPeakWan 峰值标签统一后缀（R49/A67）', () => {
+  it('千分位、两位小数并追加「万」，1～99 条为「＜0.01万」', () => {
+    expect(formatPeakWan(34639725)).toBe('3,463.97万')
+    expect(formatPeakWan(12156432)).toBe('1,215.64万')
+    expect(formatPeakWan(80)).toBe('＜0.01万')
+    expect(formatPeakWan(0)).toBe('0.00万')
+    expect(formatPeakWan(null)).toBe('0.00万')
+  })
+})
+
 describe('formatWanAxis 纵轴刻度（按量级自适应精度）', () => {
   it('零显示为 0，其它换算为万并保留可区分精度', () => {
     expect(formatWanAxis(0)).toBe('0')
@@ -51,6 +61,27 @@ describe('formatRaw 精确整数', () => {
     expect(formatRaw(12345)).toBe('12,345')
     expect(formatRaw(1)).toBe('1')
     expect(formatRaw(0)).toBe('0')
+  })
+})
+
+describe('formatSyncCount 中央动态单位（R47/A65）', () => {
+  const cases: [number, string, string][] = [
+    [0, '0', '条'],
+    [9999, '9,999', '条'],
+    [10000, '1.00', '万条'],
+    [34639725, '3,463.97', '万条'],
+    [99999999, '10,000.00', '万条'],
+    [100000000, '1.00', '亿条'],
+    [154009003, '1.54', '亿条'],
+  ]
+  it.each(cases)('%i → %s %s', (raw, value, unit) => {
+    expect(formatSyncCount(raw)).toEqual({ value, unit })
+  })
+
+  it('亿级同样整数半进位，空值按 0 条处理', () => {
+    expect(formatSyncCount(154500000)).toEqual({ value: '1.55', unit: '亿条' })
+    expect(formatSyncCount(null)).toEqual({ value: '0', unit: '条' })
+    expect(formatSyncCount(undefined)).toEqual({ value: '0', unit: '条' })
   })
 })
 

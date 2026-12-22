@@ -533,6 +533,113 @@ describe('LargeScreenLeft 今日源库同步量（R08）', () => {
   })
 })
 
+describe('LargeScreenLeft 机构汇总（R48/A66）', () => {
+  it('241 行仅 1 行有同步时只显示 1 和 240，不含重复总数，列表仍完整渲染', async () => {
+    const list = Array.from({ length: 241 }, (_, i) =>
+      i === 120 ? item('S' + (i + 1), '机构同名', 5, 0) : item('S' + (i + 1), '机构同名', 0, 0),
+    )
+    const wrapper = mountLeft({ sourceDatabases: list })
+    await flushPromises()
+    const summary = wrapper.find('[data-testid="source-summary"]')
+    expect(summary.findAll('.lsl-summary-item')).toHaveLength(2)
+    expect(summary.findAll('.lsl-summary-label').map((el) => el.text())).toEqual(['今日有同步', '今日无同步'])
+    expect(summary.text()).not.toContain('接入机构')
+    expect(wrapper.find('[data-testid="source-total"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="source-synced"]').text()).toBe('1')
+    expect(wrapper.find('[data-testid="source-unsynced"]').text()).toBe('240')
+    expect(wrapper.findAll('[data-source-id]')).toHaveLength(241)
+    wrapper.unmount()
+  })
+
+  it('空清单、全零、全有与仅错误均按完整行准确统计', async () => {
+    const empty = mountLeft({ sourceDatabases: [] })
+    await flushPromises()
+    expect(empty.find('[data-testid="source-synced"]').text()).toBe('0')
+    expect(empty.find('[data-testid="source-unsynced"]').text()).toBe('0')
+    expect(empty.find('[data-testid="source-total"]').exists()).toBe(false)
+    expect(empty.text()).toContain('暂无源库数据')
+    empty.unmount()
+
+    const allZero = mountLeft({
+      sourceDatabases: [item('S1', '甲', 0, 0), item('S2', '乙', 0, 0), item('S3', '丙', 0, 0)],
+    })
+    await flushPromises()
+    expect(allZero.find('[data-testid="source-synced"]').text()).toBe('0')
+    expect(allZero.find('[data-testid="source-unsynced"]').text()).toBe('3')
+    allZero.unmount()
+
+    const allSynced = mountLeft({
+      sourceDatabases: [item('S1', '甲', 10, 0), item('S2', '乙', 5, 2)],
+    })
+    await flushPromises()
+    expect(allSynced.find('[data-testid="source-synced"]').text()).toBe('2')
+    expect(allSynced.find('[data-testid="source-unsynced"]').text()).toBe('0')
+    allSynced.unmount()
+
+    const errorOnly = mountLeft({
+      sourceDatabases: [item('S1', '仅错误机构', 0, 7), item('S2', '无同步机构', 0, 0)],
+    })
+    await flushPromises()
+    expect(errorOnly.find('[data-testid="source-synced"]').text()).toBe('1')
+    expect(errorOnly.find('[data-testid="source-unsynced"]').text()).toBe('1')
+    errorOnly.unmount()
+  })
+
+  it('同名不同 ID 分行计数且刷新后汇总更新', async () => {
+    const wrapper = mountLeft({
+      sourceDatabases: [
+        item('S1', '同名机构', 10, 0),
+        item('S2', '同名机构', 0, 0),
+      ],
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="source-synced"]').text()).toBe('1')
+    expect(wrapper.find('[data-testid="source-unsynced"]').text()).toBe('1')
+
+    await wrapper.setProps({
+      sourceDatabases: [
+        item('S1', '同名机构', 20, 0),
+        item('S2', '同名机构', 0, 3),
+        item('S3', '新增机构', 0, 0),
+      ],
+    })
+    await nextTick()
+    expect(wrapper.find('[data-testid="source-synced"]').text()).toBe('2')
+    expect(wrapper.find('[data-testid="source-unsynced"]').text()).toBe('1')
+    wrapper.unmount()
+  })
+
+  it('两张等宽等高卡片固定在滚动区外，汇总区高度与滚动容器净高规则不变', async () => {
+    const list = Array.from({ length: 20 }, (_, i) => item('S' + (i + 1), '机构' + (i + 1), i + 1, 0))
+    const wrapper = mountLeft({ sourceDatabases: list })
+    await flushPromises()
+    const summary = wrapper.find('[data-testid="source-summary"]')
+    expect(summary.exists()).toBe(true)
+    expect(summary.findAll('.lsl-summary-item')).toHaveLength(2)
+    const viewport = wrapper.find('[data-testid="source-list"]')
+    expect(viewport.exists()).toBe(true)
+    expect(summary.element.parentElement).toBe(viewport.element.parentElement)
+    // 汇总在视口之前且不在滚动轨道内
+    expect(summary.element.previousElementSibling).toBeNull()
+    expect(viewport.element.previousElementSibling).toBe(summary.element)
+    expect(viewport.find('[data-testid="source-summary"]').exists()).toBe(false)
+    expect(viewport.find('.lsl-source-track [data-testid="source-summary"]').exists()).toBe(false)
+
+    const source = readFileSync(
+      resolve(process.cwd(), 'src/views/large-screen/LargeScreenLeft.vue'),
+      'utf8',
+    )
+    expect(source).toMatch(/\.lsl-source-summary\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/)
+    expect(source).toMatch(/\.lsl-source-summary\s*\{[^}]*align-items:\s*stretch/)
+    expect(source).toMatch(/\.lsl-source-summary\s*\{[^}]*flex-shrink:\s*0/)
+    expect(source).toMatch(/\.lsl-source-viewport\s*\{[^}]*flex:\s*1/)
+    expect(source).toMatch(/\.lsl-source-viewport\s*\{[^}]*min-height:\s*0/)
+    expect(source).toMatch(/\.lsl-summary-synced\s*\{[^}]*color:\s*var\(--ls-status-ok\)/)
+    expect(source).toMatch(/\.lsl-summary-unsynced\s*\{[^}]*color:\s*var\(--ls-text-main\)/)
+    wrapper.unmount()
+  })
+})
+
 describe('LargeScreenLeft 机构清单滚动时序（R38）', () => {
   it('5 家或等高可容纳时静止，不启动滚动动画', async () => {
     const five = Array.from({ length: 5 }, (_, i) =>

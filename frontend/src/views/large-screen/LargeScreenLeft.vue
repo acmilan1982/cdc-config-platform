@@ -30,6 +30,16 @@
     </LargeScreenPanel>
 
     <LargeScreenPanel title="接入机构监控" unit="单位：万条" body-class="lsl-source-body">
+      <div class="lsl-source-summary" data-testid="source-summary">
+        <div class="lsl-summary-item">
+          <span class="lsl-summary-label">今日有同步</span>
+          <span class="lsl-summary-num lsl-summary-synced" data-testid="source-synced">{{ fmtInt(sourceSummary.synced) }}</span>
+        </div>
+        <div class="lsl-summary-item">
+          <span class="lsl-summary-label">今日无同步</span>
+          <span class="lsl-summary-num lsl-summary-unsynced" data-testid="source-unsynced">{{ fmtInt(sourceSummary.unsynced) }}</span>
+        </div>
+      </div>
       <div v-if="sourceList.length === 0" class="lsl-empty">暂无源库数据</div>
       <div
         v-else
@@ -92,6 +102,16 @@ const ratioChartRef = ref<HTMLElement | null>(null)
 let ratioChart: echarts.ECharts | null = null
 
 const sourceList = computed(() => props.sourceDatabases)
+
+// R48：汇总基于同一快照的完整 sourceDatabases 行，按 ID 逐行统计，totalCount > 0 视为今日有同步。
+const sourceSummary = computed(() => {
+  const rows = props.sourceDatabases ?? []
+  let synced = 0
+  for (const item of rows) {
+    if ((item.totalCount ?? 0) > 0) synced += 1
+  }
+  return { synced, unsynced: rows.length - synced }
+})
 
 const successCount = computed(
   () => props.todayRatio?.successCount ?? props.coreMetrics?.todaySuccess ?? 0,
@@ -407,8 +427,14 @@ onBeforeUnmount(() => {
 .lsl-color-warn { color: var(--ls-accent-warm); }
 
 .lsl-source-body { overflow: hidden; padding-top: 2px; }
+.lsl-source-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 8px; padding: 0 2px 8px; flex-shrink: 0; }
+.lsl-summary-item { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; gap: 2px; padding: 4px 6px; border-radius: 6px; background: var(--ls-bg-card-inner); border: 1px solid var(--ls-border-panel); }
+.lsl-summary-label { font-size: 12px; color: var(--ls-text-sub); white-space: nowrap; }
+.lsl-summary-num { font-size: 20px; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lsl-summary-synced { color: var(--ls-status-ok); }
+.lsl-summary-unsynced { color: var(--ls-text-main); }
 .lsl-empty { padding-top: 24px; text-align: center; color: var(--ls-text-muted); font-size: 14px; }
-.lsl-source-viewport { position: relative; height: 100%; overflow: hidden; }
+.lsl-source-viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .lsl-source-track { will-change: transform; }
 .lsl-source-row { padding: 0 2px; }
 .lsl-row-main {

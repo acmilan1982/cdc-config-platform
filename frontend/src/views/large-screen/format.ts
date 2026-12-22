@@ -24,6 +24,11 @@ export function formatWan(raw: number | null | undefined): string {
   return `${sign}${wholeStr}.${fracStr}`
 }
 
+// R49：峰值标签统一格式：万条两位小数并追加「万」，1～99 条显示「＜0.01万」。
+export function formatPeakWan(raw: number | null | undefined): string {
+  return `${formatWan(raw)}万`
+}
+
 // 纵轴刻度：把原始条数换算成「万」并带单位前缀（单位由面板标题标注，刻度不带单位）。
 // 按量级自适应小数位，最多 4 位，保证相邻刻度可区分（DESIGN R3）。
 export function formatWanAxis(raw: number | null | undefined): string {
@@ -47,6 +52,29 @@ export function formatWanAxis(raw: number | null | undefined): string {
 export function formatRaw(raw: number | null | undefined): string {
   if (raw == null || !Number.isFinite(raw)) return '0'
   return Math.trunc(raw).toLocaleString('en-US')
+}
+
+export interface FormattedSyncCount {
+  value: string
+  unit: '条' | '万条' | '亿条'
+}
+
+// R47：中央核心指标按原始非负整数各自选单位：<1 万 → 条；1 万～99,999,999 → 万条；≥1 亿 → 亿条。
+export function formatSyncCount(raw: number | null | undefined): FormattedSyncCount {
+  const n = raw == null || !Number.isFinite(raw) ? 0 : Math.trunc(raw)
+  const abs = Math.abs(n)
+  if (abs < 10000) return { value: formatRaw(n), unit: '条' }
+  if (abs < 100000000) return { value: formatWan(n), unit: '万条' }
+  const sign = n < 0 ? '-' : ''
+  const q = Math.floor(abs / 1000000)
+  const r = abs % 1000000
+  const hundredths = q + (r >= 500000 ? 1 : 0)
+  const whole = Math.floor(hundredths / 100)
+  const frac = hundredths % 100
+  return {
+    value: `${sign}${whole.toLocaleString('en-US')}.${String(frac).padStart(2, '0')}`,
+    unit: '亿条',
+  }
 }
 
 // 纵轴刻度标签（R27）：原始条数 → 万，按刻度值自适应小数位（最多 4 位，最小 1 条 = 0.0001 万），
