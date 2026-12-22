@@ -39,12 +39,7 @@ public class A03KafkaAdminIT {
         A03ExternalConfigLoader.KafkaClientConfig kafkaConfig =
                 A03ExternalConfigLoader.loadKafkaConfig(kafkaConfigPath);
         Path evidenceDir = A03ExternalConfigLoader.prepareRestrictedDirectory(evidenceDirPath);
-        String ownershipDirProperty = System.getProperty("a03it.topic.ownership.dir");
-        Path ownershipDir = ownershipDirProperty == null || ownershipDirProperty.trim().isEmpty()
-                ? evidenceDir.resolve("topic-ownership")
-                : java.nio.file.Paths.get(ownershipDirProperty.trim());
-        A03KafkaTopicOwnership ownership = new A03KafkaTopicOwnership(
-                ownershipDir, A03TestMessages.APPROVED_CLUSTER_ID);
+        A03KafkaTopicOwnership ownership = A03KafkaTopicOwnership.resolve(evidenceDir);
         String timestamp = DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS")
                 .format(LocalDateTime.now());
         Path evidenceFile = evidenceDir.resolve(
@@ -52,6 +47,8 @@ public class A03KafkaAdminIT {
         StringBuilder content = new StringBuilder();
         content.append("command=").append(command).append('\n');
         content.append("timestamp=").append(timestamp).append('\n');
+        content.append("ownership_dir=").append(ownership.getDirectory()).append('\n');
+        content.append("ownership_run_id=").append(ownership.getRunId()).append('\n');
 
         String failure = null;
         boolean written = false;
@@ -62,10 +59,10 @@ public class A03KafkaAdminIT {
                     appendDescribeAssertions(result, content);
                 } else if ("create".equals(command)) {
                     A03KafkaTopicAdmin.CreateResult result = admin.create();
-                    appendCreateAssertions(result, content);
+                    appendCreateAssertions(result, ownership, content);
                 } else {
                     A03KafkaTopicAdmin.DeleteResult result = admin.delete();
-                    appendDeleteAssertions(result, content);
+                    appendDeleteAssertions(result, ownership, content);
                 }
                 content.append("status=OK\n");
             } catch (A03KafkaTopicAdmin.AdminOperationException e) {
@@ -108,6 +105,7 @@ public class A03KafkaAdminIT {
     }
 
     private static void appendCreateAssertions(A03KafkaTopicAdmin.CreateResult result,
+                                               A03KafkaTopicOwnership ownership,
                                                StringBuilder content) {
         A03KafkaTopicAdmin.ClusterInfo cluster = result.getCluster();
         assertEquals(A03TestMessages.APPROVED_CLUSTER_ID, cluster.getClusterId());
@@ -115,6 +113,7 @@ public class A03KafkaAdminIT {
         assertTrue(result.getErrors().isEmpty(),
                 "Create reported errors: " + result.getErrors());
         List<String> missingStatuses = new ArrayList<>();
+        List<String> topicIds = new ArrayList<>();
         for (String topic : A03TestMessages.APPROVED_TOPICS) {
             A03KafkaTopicAdmin.TopicMeta pre = result.getPreDescribe().get(topic);
             assertNotNull(pre, "Missing pre-create describe for " + topic);
@@ -127,7 +126,15 @@ public class A03KafkaAdminIT {
             assertTrue(post.isExpectedShape(),
                     "Post-create shape mismatch: " + post.describeLine());
             assertNotNull(post.getTopicId(), "Missing actual topicId after create: " + topic);
-            A03KafkaTopicOwnership.canonicalTopicId(post.getTopicId(), "create-assert");
+            String canonicalId =
+                    A03KafkaTopicOwnership.canonicalTopicId(post.getTopicId(), "create-assert");
+            assertFalse(topicIds.contains(canonicalId),
+                    "Duplicate actual topicId after create: " + canonicalId);
+            topicIds.add(canonicalId);
+            A03KafkaTopicOwnership.TopicCredential credential = ownership.requireOwned(
+                    topic, A03TestMessages.APPROVED_CLUSTER_ID, canonicalId);
+            assertEquals(ownership.getRunId(), credential.getRunId(),
+                    "Ownership credential must use explicit current round ID for " + topic);
             assertEquals(1, post.getPartitionCount());
             assertEquals(1, post.getReplicationFactor());
             assertTrue(post.getCustomConfigNames().isEmpty());
@@ -140,18 +147,28 @@ public class A03KafkaAdminIT {
     }
 
     private static void appendDeleteAssertions(A03KafkaTopicAdmin.DeleteResult result,
+                                               A03KafkaTopicOwnership ownership,
                                                StringBuilder content) {
         A03KafkaTopicAdmin.ClusterInfo cluster = result.getCluster();
         assertEquals(A03TestMessages.APPROVED_CLUSTER_ID, cluster.getClusterId());
         assertEquals(1, cluster.getBrokerCount());
         assertTrue(result.getErrors().isEmpty(),
                 "Delete reported errors: " + result.getErrors());
+        assertTrue(result.isDeleteById(), "Delete must be bound to verified topic IDs");
+        List<String> topicIds = new ArrayList<>();
         for (String topic : A03TestMessages.APPROVED_TOPICS) {
             A03KafkaTopicAdmin.TopicMeta pre = result.getPreDescribe().get(topic);
             assertNotNull(pre, "Missing pre-delete describe for " + topic);
             assertTrue(pre.isExists(), "Topic missing before delete: " + topic);
             assertTrue(pre.isExpectedShape(),
                     "Pre-delete shape mismatch: " + pre.describeLine());
+            String canonicalId =
+                    A03KafkaTopicOwnership.canonicalTopicId(pre.getTopicId(), "delete-assert");
+            assertEquals(canonicalId, result.getVerifiedTopicIds().get(topic),
+                    "Delete request must use pre-verified topicId for " + topic);
+            assertFalse(topicIds.contains(canonicalId),
+                    "Duplicate verified topicId before delete: " + canonicalId);
+            topicIds.add(canonicalId);
             assertEquals("DELETED", result.getStatuses().get(topic),
                     "Unexpected delete status for " + topic);
             A03KafkaTopicAdmin.TopicMeta post = result.getPostDescribe().get(topic);

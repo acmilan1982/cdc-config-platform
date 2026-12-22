@@ -270,3 +270,104 @@ mvn -o -Dtest=A03MyBatisFaultInterceptorTest,A03ExceptionChainTest,A03RunFailure
 
 - 本清单不包含数据库口令、Kafka JAAS、令牌、原始日志或完整截图；仅引用仓库内报告路径、提交号、测试方法名及受限证据目录位置。
 - 工作区仅包含授权范围内的测试代码与新增本清单；`.claude/settings.local.json` 保留任务开始前状态，未读写；未触碰生产代码、前端、依赖、配置、SQL、旧报告与正式基线；无暂存、提交或推送。
+
+## 六、R1 远程复审修正补充记录（LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R1）
+
+- R1 任务编号：`LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R1`
+- 分支：`develop`
+- R1 开始登记提交：`d2273b3db224844558420b48e1cef1c23add6a41`（本轮从 `96228abf54ed7e11e73a38e4bd8902e4778d28f9` 安全快进同步至该提交，保留既有个人修改）
+- 交付方式：仅工作区修改与新增，未暂存、未提交、未推送；等待 GPT 复审及单独发布授权
+- 执行边界：本轮仅执行测试代码修正、测试辅助类调整、离线编译、定向离线单测与静态检查；未连接真实数据库、Kafka、ZooKeeper；未运行任何真实 IT、SQL、迁移、消息发送、资源创建或删除、服务启停；未启用 `a03it.enabled` 或任何真实管理开关；未修改生产代码、前端、配置、依赖、SQL、基线及其他文档。
+- 本节补充 R1 三项改动、测试命令与结果、实际覆盖与待验证差异；上文初版历史记录保持不变。其余条目沿用初版既有证据，本轮未重跑迁移、消费联调或页面测试；原 A03 历史子项仍为 `BLOCKED`，A48～A70 正式验收执行状态仍为 `NOT_RUN`，不改写 `ACCEPTANCE.md` 状态列。
+
+### 1. R1 三项改动
+
+#### （1）累计读取驱动与离线覆盖（A03FlushDriver）
+
+- `A03FlushDriver.accumulateTo(label,targetQ[,maxRounds,maxElapsedMillis])` 支持空轮与不足一批的读取：冻结时钟、每轮最多一次 poll；空轮不睡眠、无进度不重发；非空轮保持 READY、不睡眠、不触发提交。
+- 累计受总轮次与墙钟超时上限约束：超限时诊断信息包含场景、`P`、`Q`、`pendingQ`、`target`、实际轮次与已耗时（`exceeded maxRounds=...` 或 `exceeded timeout=...ms`），不静默继续。
+- 新增离线单测 `A03FlushDriverTest`（13 项），使用本地假 broker / 假 consumer / 假事务存储 / 受控单调时钟与墙钟 / 记录型 Sleeper，驱动真实 `KafkaStatsConsumerEngine` 与共用 `A03FlushDriver` 断言，不触网。
+
+#### （2）A58 / A59 跨批前置与离线共用断言验证
+
+- `A03FlushDriver.assertCrossBatchBeforeExpiry` 要求在注入故障前至少完成两次非空 poll 且至少两批有有效贡献；单批 poll 或仅单批有效时直接拒绝（错误信息含 `at least two non-empty polls; actual=...` / `at least two batches with valid contributions; actual=...`）。
+- `A03TransactionRecoveryIT` 重构为基于 `A03FlushDriver`：A58 对应 T02～T04、T07、T08，A59 对应 T05；故障注入前必须跨批累计到目标 Q 并保留写入前缀、同事务命中、独立快照回滚、恢复读失败两次退避且不 poll 不写、重放仅一次生效等断言；A59 先用独立快照确认 Q 与完整增量可见，再模拟调用方收到提交后异常，确认重读 Q 不重复合并、追加 FU 后仅增加一次。
+- 通过离线替身走实际共用测试驱动与断言，验证以下错误能够被识别：
+  - 单批误触发：单次 poll 或单批有效贡献触发跨批前置断言失败；
+  - 漏批 / 位点缺口与重复：跳过或重复 offset 的 poll 切片被账本连续区间校验拒绝；
+  - 缺失或重复写入：跳过第 N 条写（实际 7 条，期望 8 条）或重复第 N 条写（实际 9 条）被共用写入断言拒绝；
+  - 重复计算或缺失持久化：增量双倍应用触发累计成功 / 错误增量不一致；提交未落库触发写入数量不符；
+  - 提前提交：未到间隔先累计再 poll 触发 `before expiry` 失败。
+- A58 / A59 跨批证据：`a58RollbackPrefixesAfterCasFirstMergeAndAllWritesThenReplayOnce` 与 `a59PostCommitHookSeesIndependentSnapshotAndFollowUpAddsOnce` 在故障 / 异常注入前均先经 `accumulateTo` 跨两个非空批次达到 Q=13（批大小 1），并通过 `assertCrossBatchBeforeExpiry` 校验至少两次非空 poll 与至少两批有效贡献后才进入到期提交与故障注入；A58 分别覆盖 CAS 后（写入前缀 1 条）、首个 MERGE 后（前缀 2 条）、全部 8 条写完提交前回滚，并断言独立快照仍为基线、重放 3 批提交后仅生效一次；A59 在提交后钩子中核对 8 条写入、库内 offset=newQ、独立快照 7 行与账本一致且验证查询使用独立 SID，随后的到期空 / 尾检查与追加 FU 均不重复合并。
+
+#### （3）Topic 归属校验与删除（R1 前序已完成部分）
+
+- `A03KafkaTopicOwnership`、`A03KafkaTopicAdmin`、`A03KafkaAdminIT` 与 `A03KafkaTopicOwnershipTest` 完成 Topic 归属凭证、实际 Topic ID 绑定、创建后登记、删除前核对及同批其他 Topic 与官方 Topic 不变的校验；`A03KafkaAdminIT` 保留 `describe/create/delete` 白名单与默认关闭。
+- `A03KafkaTopicOwnershipTest` 本轮通过 8 项（含新增归属 / 拒绝用例），仅使用模拟管理客户端，未连接真实 Kafka。
+
+### 2. R1 离线编译与定向单测结果
+
+- 隔离编译（JDK 8 / 预装 Maven，未执行 `clean` 或 `package`）：
+
+```bash
+cd /agent/cdc-config-platform/backend
+mvn -o -DskipTests test-compile
+```
+
+结果：`BUILD SUCCESS`（99 个测试源文件编译通过）。首次编译发现新增测试缺 `assertFalse` 导入与 `FakeBroker.values` 声明为 `Map` 导致无法调用 `lastKey()`，已修正后重新编译通过。
+
+- 定向离线单测命令：
+
+```bash
+cd /agent/cdc-config-platform/backend
+mvn -o -Dtest=A03MyBatisFaultInterceptorTest,A03ExpectedLedgerRangeTest,A03KafkaTopicOwnershipTest,A03FlushDriverTest,A03ExceptionChainTest,A03RunFailureGuardTest,A03ExternalConfigLoaderTest,KafkaStatsConsumerEngineTest test
+```
+
+结果：`Tests run: 92, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+
+| 测试类 | 通过数量 | 说明 |
+|---|---|---|
+| `A03FlushDriverTest` | 13 | 本轮新增离线驱动与共用断言正反例 |
+| `A03KafkaTopicOwnershipTest` | 8 | R1 归属凭证与模拟管理客户端正反例 |
+| `A03MyBatisFaultInterceptorTest` | 13 | 拦截器独立上下文与写入核对正反例 |
+| `A03ExpectedLedgerRangeTest` | 4 | 跨批独立账本与区间校验 |
+| `A03ExceptionChainTest` | 5 | 异常链与验证自身失败区分 |
+| `A03RunFailureGuardTest` | 3 | 失败后阻止后续外部调用 |
+| `A03ExternalConfigLoaderTest` | 4 | 精确数据库目标与受限路径校验 |
+| `KafkaStatsConsumerEngineTest` | 42 | 既有离线引擎定时提交 / 恢复 / 边界模拟（含初版新增用例） |
+
+- `A03FlushDriverTest` 13 项覆盖明细：
+  1. 首轮空 poll、不足一批短批、到期无 poll 尾批提交与后续空闲尾检查不再重复提交；
+  2. 到期批 poll 仅提交一次；无待提交的到期空 poll 不提交；
+  3. 连续空 poll 达到最大轮次停止并输出场景 / P / Q / pendingQ / target / 实际轮次 / 耗时诊断，无写、无提交、无解析；
+  4. 连续空 poll 达到墙钟超时停止并输出诊断；
+  5. 单次 poll 或单批有效贡献被跨批前置校验拒绝；
+  6. 跳过或重复 offset 的 poll 切片被连续区间校验拒绝；
+  7. A58 三种写入前缀回滚、独立快照确认、恢复后重放仅生效一次；
+  8. A58 恢复读连续失败两次退避且不 poll 不解析不写不提交，成功后重放一次；
+  9. A59 提交后调用方异常、独立快照可见 Q 与完整增量、重读 Q 不重复、追加 FU 仅增加一次；
+  10. 缺失或多写一条写事件被共用断言识别；
+  11. 增量重复计算与提交未持久化被共用断言识别；
+  12. 未到期提前提交被识别拒绝；
+  13. 共用写入断言正例与各类负例（statementId、影响行数、事务状态、USER / SESSION_USER / CURRENT_SCHEMA、连接 SID、batchTime 缺失或空白、参数键集合、参数值、同事务前缀 SID / batchTime 一致性）。
+
+- 真实 IT 静态核对：`A03TransactionRecoveryIT` 的 8 个 `@Test`（T01～T08）与 `A03KafkaAdminIT.runAdminCommand` 均带 `@EnabledIfSystemProperty(named = "a03it.enabled", matches = "true")`，默认关闭；本轮未启用、未执行。
+- `git diff --check` 无输出；变更仅限授权测试代码与本证据文件。
+
+### 3. 实际覆盖与待验证差异
+
+- 实际已核实：上述离线编译与 92 项定向单测；A03FlushDriver 与共用断言对单批误触发、漏批、重复计算、缺失 / 重复 / 提前提交的正反例识别；Topic 归属 8 项；真实 IT 默认关闭静态检查。
+- 仍待验证（需真实环境或另批授权）：
+  - 真实 Oracle 事务内 CAS 后 / 首个 MERGE 后 / 全部写完提交前故障注入命中、连接身份、影响行数、回滚后五表无部分增量与库内位点仍为 P；独立真实连接快照；真实 Kafka 跨批 poll 时序；
+  - A58 恢复读真实失败两次的退避与无 poll / 无写；A59 真实事务已提交后调用方见异常、真实重读 Q 不重复及追加 FU 仅一次；
+  - 进程强制终止与重启（正常关闭不等于强杀）、真实竞争事务、页面与 Dashboard 对照、旧版同输入对照均未在本轮覆盖。
+
+### 4. A61 对照与缺口区分
+
+- 可复用单测：`KafkaStatsConsumerEngineTest` 已包含 A61 相关的离线边界与缓存用例，包括边界位点 80（过期缺口从保留期起点恢复）、200（等于边界正常等待）、205（高于边界暂停告警）语义的 `initializationResumesRetentionGapEndAndAboveEndBoundaries`、`retentionAdvanceAcrossRoundsAdvancesGapThenConsumesOnce`、`consecutiveRetentionAdvanceOnlyAdvancesProgressAcrossRounds`、`consecutiveOutOfRangeEndsRoundBeforeRetryAndAppliesOnce`、`outOfRangeRecoveryReadFailuresBackOffWithoutPollOrWrite`、`recoversFromDbPositionAfterAdvanceConflict`，以及未提交缓存越界与尾批相关的 `pendingCacheIsKeptWhenBeginningPassesPWhileQRemainsValid`、`tailPendingIsKeptWhenBeginningPassesPAndQEqualsEnd`、`outOfRangeDiscardsPendingCacheSoReplayIsNotDoubled`。这些用例使用引擎替身验证引擎语义，可继续复用，但不能替代 A03 真实场景。
+- 真实场景缺口：A03 隔离环境中基于真实消息夹具与独立快照的 80 / 200 / 205 位点边界场景尚未纳入 `A03TransactionRecoveryIT`（T01～T08）适配；带未提交缓存越界的真实 Oracle 场景未适配；内存已追平且位点未越界时尾批写入仅有离线模拟；上述真实场景均未执行，需先评估新增场景与消息 / 资源差异并单独审批后再在隔离环境执行，不因存在可复用单测而关闭 A61 缺口。
+
+### 5. R1 敏感信息与仓库边界
+
+- 本轮未引入数据库口令、Kafka JAAS、令牌、原始堆栈或截图；仅修改授权范围内 A03 测试代码与新增离线测试。
+- `.claude/settings.local.json` 保持任务开始前既有个人修改，未读取、修改或暂存；未触碰生产代码、前端、依赖、配置、SQL、旧报告与正式基线；无暂存、提交或推送。

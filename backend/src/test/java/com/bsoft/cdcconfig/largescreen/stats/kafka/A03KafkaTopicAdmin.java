@@ -13,9 +13,12 @@ import org.apache.kafka.clients.admin.DescribeTopicsResult;
 import org.apache.kafka.clients.admin.ListTopicsResult;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.admin.TopicDescription;
+import org.apache.kafka.common.TopicCollection;
 import org.apache.kafka.common.TopicPartitionInfo;
+import org.apache.kafka.common.Uuid;
 import org.apache.kafka.common.config.ConfigResource;
 import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
+import org.apache.kafka.common.errors.UnsupportedVersionException;
 import org.apache.kafka.common.KafkaFuture;
 
 import java.time.Duration;
@@ -26,6 +29,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -233,6 +237,8 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
     public static final class DeleteResult {
         private final ClusterInfo cluster;
         private final Map<String, TopicMeta> preDescribe;
+        private final Map<String, String> verifiedTopicIds;
+        private final boolean deleteById;
         private final Map<String, String> statuses;
         private final Map<String, TopicMeta> postDescribe;
         private final Set<String> otherTopicsBefore;
@@ -243,6 +249,8 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
 
         private DeleteResult(ClusterInfo cluster,
                              Map<String, TopicMeta> preDescribe,
+                             Map<String, String> verifiedTopicIds,
+                             boolean deleteById,
                              Map<String, String> statuses,
                              Map<String, TopicMeta> postDescribe,
                              Set<String> otherTopicsBefore,
@@ -252,6 +260,9 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
                              List<String> errors) {
             this.cluster = cluster;
             this.preDescribe = Collections.unmodifiableMap(new LinkedHashMap<>(preDescribe));
+            this.verifiedTopicIds = Collections.unmodifiableMap(
+                    new LinkedHashMap<>(verifiedTopicIds));
+            this.deleteById = deleteById;
             this.statuses = Collections.unmodifiableMap(new LinkedHashMap<>(statuses));
             this.postDescribe = Collections.unmodifiableMap(new LinkedHashMap<>(postDescribe));
             this.otherTopicsBefore = Collections.unmodifiableSet(new TreeSet<>(otherTopicsBefore));
@@ -264,6 +275,10 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
         public ClusterInfo getCluster() { return cluster; }
 
         public Map<String, TopicMeta> getPreDescribe() { return preDescribe; }
+
+        public Map<String, String> getVerifiedTopicIds() { return verifiedTopicIds; }
+
+        public boolean isDeleteById() { return deleteById; }
 
         public Map<String, String> getStatuses() { return statuses; }
 
@@ -284,9 +299,16 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
             sb.append("command=delete status=").append(errors.isEmpty() ? "OK" : "FAILED")
                     .append('\n');
             sb.append(cluster.describeLine()).append('\n');
+            sb.append("deleteMode=").append(deleteById ? "by-topic-id" : "none")
+                    .append('\n');
             sb.append("preDescribe:\n");
             for (TopicMeta meta : preDescribe.values()) {
                 sb.append("  ").append(meta.describeLine()).append('\n');
+            }
+            sb.append("verifiedTopicIds:\n");
+            for (Map.Entry<String, String> entry : verifiedTopicIds.entrySet()) {
+                sb.append("  topic=").append(entry.getKey())
+                        .append(" topicId=").append(entry.getValue()).append('\n');
             }
             sb.append("deleteStatus:\n");
             for (Map.Entry<String, String> entry : statuses.entrySet()) {
@@ -514,21 +536,33 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
         ClusterInfo cluster = validateCluster();
         Map<String, TopicMeta> pre = new LinkedHashMap<>();
         List<String> preExisting = new ArrayList<>();
+        List<String> credentialConflicts = new ArrayList<>();
         for (String name : A03TestMessages.APPROVED_TOPICS) {
             TopicMeta meta = describeTopicRaw(name);
             pre.put(name, meta);
             if (meta.isExists()) {
                 preExisting.add(name);
             }
+            if (ownership.hasCredential(name)) {
+                credentialConflicts.add(name);
+            }
         }
-        if (!preExisting.isEmpty()) {
+        if (!preExisting.isEmpty() || !credentialConflicts.isEmpty()) {
+            List<String> errors = new ArrayList<>();
+            if (!preExisting.isEmpty()) {
+                errors.add("pre-create conflict, existing topics=" + preExisting);
+            }
+            if (!credentialConflicts.isEmpty()) {
+                errors.add("pre-create conflict, existing ownership credentials="
+                        + credentialConflicts);
+            }
             CreateResult partial = new CreateResult(cluster, pre,
                     Collections.<String, String>emptyMap(),
                     Collections.<String, TopicMeta>emptyMap(),
-                    Collections.singletonList("pre-create conflict, existing topics=" + preExisting));
+                    errors);
             throw new AdminOperationException(
-                    "Pre-create describe found existing approved topics: " + preExisting,
-                    partial.toSanitizedText());
+                    "Pre-create validation found existing topics or ownership credentials: "
+                            + errors, partial.toSanitizedText());
         }
 
         Map<String, String> statuses = new LinkedHashMap<>();
@@ -592,7 +626,8 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
                     continue;
                 }
                 try {
-                    ownership.recordCreated(name, actualTopicId, "admin-" + timestampToken());
+                    ownership.recordCreated(name, actualTopicId);
+                    ownership.requireOwned(name, cluster.getClusterId(), actualTopicId);
                 } catch (RuntimeException e) {
                     errors.add(name + ": ownership credential failed: " + e.getMessage());
                 }
@@ -612,6 +647,7 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
     public DeleteResult delete() {
         ClusterInfo cluster = validateCluster();
         Map<String, TopicMeta> pre = new LinkedHashMap<>();
+        Map<String, String> verifiedTopicIds = new LinkedHashMap<>();
         List<String> preProblems = new ArrayList<>();
         for (String name : A03TestMessages.APPROVED_TOPICS) {
             TopicMeta meta = describeTopicRaw(name);
@@ -622,20 +658,27 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
                 preProblems.add(name + ": unexpected shape " + meta.describeLine());
             } else {
                 try {
-                    ownership.requireOwned(name, cluster.getClusterId(), meta.getTopicId());
+                    A03KafkaTopicOwnership.TopicCredential verified =
+                            ownership.requireOwned(name, cluster.getClusterId(), meta.getTopicId());
+                    if (verifiedTopicIds.containsValue(verified.getTopicId())) {
+                        preProblems.add(name + ": duplicate topicId " + verified.getTopicId());
+                    } else {
+                        verifiedTopicIds.put(name, verified.getTopicId());
+                    }
                 } catch (RuntimeException e) {
                     preProblems.add(name + ": ownership rejected: " + e.getMessage());
                 }
             }
         }
         if (!preProblems.isEmpty()) {
-            DeleteResult partial = new DeleteResult(cluster, pre,
+            DeleteResult partial = new DeleteResult(cluster, pre, verifiedTopicIds,
+                    false,
                     Collections.<String, String>emptyMap(),
                     Collections.<String, TopicMeta>emptyMap(),
                     Collections.<String>emptySet(),
                     Collections.<String>emptySet(),
                     false, false,
-                    new ArrayList<>());
+                    new ArrayList<>(preProblems));
             throw new AdminOperationException(
                     "Pre-delete describe validation failed: " + preProblems,
                     partial.toSanitizedText());
@@ -646,25 +689,52 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
         otherBefore.removeAll(A03TestMessages.APPROVED_TOPICS);
         boolean officialBefore = allBefore.contains(A03TestMessages.FORBIDDEN_OFFICIAL_TOPIC);
 
+        List<Uuid> requestedIds = new ArrayList<>();
+        for (String name : A03TestMessages.APPROVED_TOPICS) {
+            requestedIds.add(Uuid.fromString(verifiedTopicIds.get(name)));
+        }
+
         Map<String, String> statuses = new LinkedHashMap<>();
         List<String> errors = new ArrayList<>();
-        DeleteTopicsResult deleted = adminClient.deleteTopics(A03TestMessages.APPROVED_TOPICS);
-        Map<String, KafkaFuture<Void>> futures = deleted.topicNameValues();
+        DeleteTopicsResult deleted;
+        try {
+            deleted = adminClient.deleteTopics(TopicCollection.ofTopicIds(requestedIds));
+        } catch (RuntimeException e) {
+            if (exceptionChainContains(e, UnsupportedVersionException.class)) {
+                DeleteResult unsupported = new DeleteResult(cluster, pre, verifiedTopicIds,
+                        true,
+                        Collections.<String, String>emptyMap(),
+                        Collections.<String, TopicMeta>emptyMap(),
+                        otherBefore, otherBefore, officialBefore, officialBefore,
+                        Collections.singletonList(
+                                "delete by topic ID is not supported; no name-based fallback attempted"));
+                throw new AdminOperationException(
+                        "Delete by topic ID is not supported by Kafka client/server; refusing fallback to delete-by-name",
+                        unsupported.toSanitizedText());
+            }
+            throw e;
+        }
+        Map<Uuid, KafkaFuture<Void>> futures = deleted.topicIdValues();
+        if (futures == null) {
+            futures = Collections.emptyMap();
+        }
+        Set<Uuid> requestedSet = new LinkedHashSet<>(requestedIds);
+        for (Uuid returnedId : futures.keySet()) {
+            if (!requestedSet.contains(returnedId)) {
+                errors.add("deleteTopics returned unexpected topicId " + returnedId);
+            }
+        }
         for (String name : A03TestMessages.APPROVED_TOPICS) {
-            KafkaFuture<Void> future = futures == null ? null : futures.get(name);
+            Uuid expectedId = Uuid.fromString(verifiedTopicIds.get(name));
+            KafkaFuture<Void> future = futures.get(expectedId);
             if (future == null) {
                 statuses.put(name, "FAILED:NoFuture");
-                errors.add(name + ": deleteTopics returned no future");
+                errors.add(name + ": deleteTopics returned no future for topicId=" + expectedId);
                 continue;
             }
             try {
                 future.get(MUTATE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
                 statuses.put(name, "DELETED");
-                try {
-                    ownership.clearCredential(name);
-                } catch (RuntimeException e) {
-                    errors.add(name + ": credential cleanup failed: " + e.getMessage());
-                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 statuses.put(name, "FAILED:InterruptedException");
@@ -674,8 +744,14 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
                 errors.add(name + ": timeout");
             } catch (ExecutionException e) {
                 Throwable cause = e.getCause();
-                statuses.put(name, "FAILED:" + simpleName(cause));
-                errors.add(name + ": " + simpleName(cause));
+                if (cause instanceof UnsupportedVersionException) {
+                    statuses.put(name, "FAILED:UnsupportedVersionException");
+                    errors.add(name
+                            + ": delete by topic ID is not supported; no name-based fallback attempted");
+                } else {
+                    statuses.put(name, "FAILED:" + simpleName(cause));
+                    errors.add(name + ": " + simpleName(cause));
+                }
             }
         }
 
@@ -683,8 +759,22 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
         for (String name : A03TestMessages.APPROVED_TOPICS) {
             TopicMeta meta = describeTopicRaw(name);
             post.put(name, meta);
+            String expectedId = verifiedTopicIds.get(name);
             if (meta.isExists()) {
-                errors.add(name + ": still exists after delete");
+                boolean replaced = meta.getTopicId() == null
+                        || !expectedId.equals(meta.getTopicId());
+                errors.add(name + ": still exists after delete"
+                        + (replaced
+                        ? " with different topicId (possible replacement; delete did not target replacement object)"
+                        : ""));
+                continue;
+            }
+            if ("DELETED".equals(statuses.get(name))) {
+                try {
+                    ownership.clearCredential(name, expectedId);
+                } catch (RuntimeException e) {
+                    errors.add(name + ": credential cleanup failed: " + e.getMessage());
+                }
             }
         }
         Set<String> allAfter = listAllTopicNames();
@@ -697,14 +787,25 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
         if (officialBefore != officialAfter) {
             errors.add("official topic presence changed during delete");
         }
-        DeleteResult result = new DeleteResult(cluster, pre, statuses, post,
-                otherBefore, otherAfter, officialBefore, officialAfter, errors);
+        DeleteResult result = new DeleteResult(cluster, pre, verifiedTopicIds, true,
+                statuses, post, otherBefore, otherAfter, officialBefore, officialAfter, errors);
         if (!errors.isEmpty()) {
             throw new AdminOperationException(
                     "Delete topics did not complete as expected: " + errors,
                     result.toSanitizedText());
         }
         return result;
+    }
+
+    private static boolean exceptionChainContains(Throwable error, Class<? extends Throwable> type) {
+        Throwable current = error;
+        while (current != null) {
+            if (type.isInstance(current)) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private void ensureOpen() {
@@ -715,10 +816,6 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
 
     private static String simpleName(Throwable cause) {
         return cause == null ? "unknown" : cause.getClass().getSimpleName();
-    }
-
-    private static String timestampToken() {
-        return DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS").format(LocalDateTime.now());
     }
 
     @Override

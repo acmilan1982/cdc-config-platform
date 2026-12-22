@@ -5,6 +5,7 @@ import org.apache.kafka.common.Uuid;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
@@ -15,20 +16,23 @@ import java.util.Map;
 /**
  * O2-A 第 5 项：Topic 创建凭证与归属校验。
  * 凭证保存在仓库外受限目录（0700/0600），绑定批准集群 ID、精确 Topic 名、
- * Kafka 实际 Topic ID 与创建轮次；跨进程可复核。缺少凭证、凭证损坏、
- * 同名重建（Topic ID 变化）、零/伪造 ID 或集群不一致均拒绝写入/删除。
+ * Kafka 实际 Topic ID 与显式指定的本轮归属 ID；跨进程可复核。缺少凭证、凭证损坏、
+ * 旧轮次凭证、同名重建（Topic ID 变化）、零/伪造 ID 或集群不一致均拒绝写入/删除。
  */
 public final class A03KafkaTopicOwnership {
 
     public static final String FORMAT_VERSION = "A03-TOPIC-OWNERSHIP-V1";
+    public static final String OWNERSHIP_DIR_PROPERTY = "a03it.topic.ownership.dir";
+    public static final String OWNERSHIP_RUN_ID_PROPERTY = "a03it.topic.ownership.runId";
     private static final String FILE_SUFFIX = ".ownership";
     private static final List<String> REQUIRED_KEYS = Arrays.asList(
             "version", "clusterId", "topic", "topicId", "runId", "createdAt");
 
     private final Path directory;
     private final String clusterId;
+    private final String runId;
 
-    public A03KafkaTopicOwnership(Path directory, String clusterId) {
+    public A03KafkaTopicOwnership(Path directory, String clusterId, String runId) {
         if (directory == null) {
             throw new IllegalArgumentException("Ownership directory is null");
         }
@@ -37,9 +41,44 @@ public final class A03KafkaTopicOwnership {
                     "Ownership clusterId must be approved cluster: "
                             + A03TestMessages.APPROVED_CLUSTER_ID);
         }
+        String safeRunId = validateRunId(runId);
         this.directory = A03ExternalConfigLoader.prepareRestrictedDirectory(
                 directory.toAbsolutePath().normalize().toString());
         this.clusterId = clusterId;
+        this.runId = safeRunId;
+    }
+
+    /**
+     * 所有进程共用同一归属目录解析规则：优先显式 -Da03it.topic.ownership.dir，
+     * 否则使用各自证据目录下的 topic-ownership。
+     */
+    public static Path resolveDirectory(Path evidenceDir) {
+        if (evidenceDir == null) {
+            throw new IllegalArgumentException("Evidence directory is null");
+        }
+        String configured = System.getProperty(OWNERSHIP_DIR_PROPERTY);
+        Path dir = configured == null || configured.trim().isEmpty()
+                ? evidenceDir.resolve("topic-ownership")
+                : Paths.get(configured.trim());
+        return dir.toAbsolutePath().normalize();
+    }
+
+    /**
+     * 显式指定的本轮归属 ID，与各进程日志 runId 分离；禁止从旧凭证反推轮次。
+     */
+    public static String resolveRunId() {
+        String configured = System.getProperty(OWNERSHIP_RUN_ID_PROPERTY);
+        if (configured == null || configured.trim().isEmpty()) {
+            throw new IllegalStateException(
+                    "Explicit ownership runId is required via -D"
+                            + OWNERSHIP_RUN_ID_PROPERTY);
+        }
+        return validateRunId(configured.trim());
+    }
+
+    public static A03KafkaTopicOwnership resolve(Path evidenceDir) {
+        return new A03KafkaTopicOwnership(resolveDirectory(evidenceDir),
+                A03TestMessages.APPROVED_CLUSTER_ID, resolveRunId());
     }
 
     public static final class TopicCredential {
@@ -160,6 +199,10 @@ public final class A03KafkaTopicOwnership {
         return clusterId;
     }
 
+    public String getRunId() {
+        return runId;
+    }
+
     public Path credentialFile(String topic) {
         requireApprovedTopic(topic);
         return directory.resolve(topic + FILE_SUFFIX);
@@ -169,18 +212,23 @@ public final class A03KafkaTopicOwnership {
      * 记录本轮创建凭证：仅接受批准白名单 Topic 与合法非零实际 Topic ID，
      * 写入后立即按受限文件规则回读核对。
      */
-    public TopicCredential recordCreated(String topic, String actualTopicId, String runId) {
+    public TopicCredential recordCreated(String topic, String actualTopicId) {
         requireApprovedTopic(topic);
         String canonicalId = canonicalTopicId(actualTopicId, "create");
-        String safeRunId = validateRunId(runId);
+        Path file = credentialFile(topic);
+        if (Files.exists(file)) {
+            throw new IllegalStateException(
+                    "Topic ownership credential conflict: already exists for " + topic);
+        }
         String createdAt = DateTimeFormatter.ISO_INSTANT.format(Instant.now());
         TopicCredential credential = new TopicCredential(clusterId, topic, canonicalId,
-                safeRunId, createdAt);
-        A03ExternalConfigLoader.writeRestrictedFile(credentialFile(topic), credential.toText());
+                runId, createdAt);
+        A03ExternalConfigLoader.writeRestrictedFile(file, credential.toText());
         TopicCredential readBack = readCredential(topic);
         if (!credential.getTopicId().equals(readBack.getTopicId())
                 || !credential.getTopic().equals(readBack.getTopic())
-                || !credential.getRunId().equals(readBack.getRunId())) {
+                || !credential.getRunId().equals(readBack.getRunId())
+                || !credential.getClusterId().equals(readBack.getClusterId())) {
             throw new IllegalStateException(
                     "Topic ownership credential read-back mismatch for " + topic);
         }
@@ -216,6 +264,11 @@ public final class A03KafkaTopicOwnership {
             throw new IllegalStateException(
                     "Topic ownership credential name mismatch for " + topic);
         }
+        if (!runId.equals(credential.getRunId())) {
+            throw new IllegalStateException(
+                    "Topic ownership credential is from another run (stale or mismatched runId) for "
+                            + topic);
+        }
         return credential;
     }
 
@@ -241,6 +294,22 @@ public final class A03KafkaTopicOwnership {
 
     public void clearCredential(String topic) {
         requireApprovedTopic(topic);
+        readCredential(topic);
+        deleteCredentialFile(topic);
+    }
+
+    public void clearCredential(String topic, String expectedTopicId) {
+        requireApprovedTopic(topic);
+        String canonicalExpected = canonicalTopicId(expectedTopicId, "cleanup");
+        TopicCredential credential = readCredential(topic);
+        if (!canonicalExpected.equals(credential.getTopicId())) {
+            throw new IllegalStateException(
+                    "Topic ownership credential topicId mismatch during cleanup for " + topic);
+        }
+        deleteCredentialFile(topic);
+    }
+
+    private void deleteCredentialFile(String topic) {
         try {
             Files.deleteIfExists(credentialFile(topic));
         } catch (IOException e) {
