@@ -1,5 +1,6 @@
 package com.bsoft.cdcconfig.largescreen.stats.kafka;
 
+import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.Config;
@@ -88,13 +89,15 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
         private final int replicationFactor;
         private final boolean partitionZeroPresent;
         private final List<String> customConfigNames;
+        private final String topicId;
 
         private TopicMeta(String name,
                           boolean exists,
                           int partitionCount,
                           int replicationFactor,
                           boolean partitionZeroPresent,
-                          List<String> customConfigNames) {
+                          List<String> customConfigNames,
+                          String topicId) {
             this.name = name;
             this.exists = exists;
             this.partitionCount = partitionCount;
@@ -102,6 +105,7 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
             this.partitionZeroPresent = partitionZeroPresent;
             this.customConfigNames = Collections.unmodifiableList(
                     new ArrayList<>(customConfigNames));
+            this.topicId = topicId;
         }
 
         public String getName() { return name; }
@@ -115,6 +119,8 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
         public boolean isPartitionZeroPresent() { return partitionZeroPresent; }
 
         public List<String> getCustomConfigNames() { return customConfigNames; }
+
+        public String getTopicId() { return topicId; }
 
         public boolean isExpectedShape() {
             return exists
@@ -130,7 +136,8 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
                     + " partitions=" + partitionCount
                     + " replicationFactor=" + replicationFactor
                     + " partition0=" + partitionZeroPresent
-                    + " customConfigs=" + customConfigNames;
+                    + " customConfigs=" + customConfigNames
+                    + " topicId=" + topicId;
         }
     }
 
@@ -304,12 +311,17 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
         }
     }
 
-    private final AdminClient adminClient;
+    private final Admin adminClient;
+    private final A03KafkaTopicOwnership ownership;
     private boolean closed;
 
-    public A03KafkaTopicAdmin(A03ExternalConfigLoader.KafkaClientConfig kafkaConfig) {
+    public A03KafkaTopicAdmin(A03ExternalConfigLoader.KafkaClientConfig kafkaConfig,
+                              A03KafkaTopicOwnership ownership) {
         if (kafkaConfig == null) {
             throw new IllegalArgumentException("kafkaConfig is null");
+        }
+        if (ownership == null) {
+            throw new IllegalArgumentException("ownership is null");
         }
         Map<String, Object> properties = kafkaConfig.copyClientProperties();
         if (properties.containsKey("group.id")) {
@@ -332,6 +344,21 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
         String suffix = DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS").format(LocalDateTime.now());
         properties.put(AdminClientConfig.CLIENT_ID_CONFIG, "A03TR01-admin-" + suffix);
         this.adminClient = AdminClient.create(properties);
+        this.ownership = ownership;
+    }
+
+    /**
+     * 离线测试注入入口：管理客户端与归属凭证均由替身/受限目录提供，不连接真实 Kafka。
+     */
+    A03KafkaTopicAdmin(Admin adminClient, A03KafkaTopicOwnership ownership) {
+        if (adminClient == null) {
+            throw new IllegalArgumentException("adminClient is null");
+        }
+        if (ownership == null) {
+            throw new IllegalArgumentException("ownership is null");
+        }
+        this.adminClient = adminClient;
+        this.ownership = ownership;
     }
 
     private static void requireApprovedTopic(String name) {
@@ -397,7 +424,7 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
             Throwable cause = e.getCause();
             if (cause instanceof UnknownTopicOrPartitionException) {
                 return new TopicMeta(name, false, 0, 0, false,
-                        Collections.<String>emptyList());
+                        Collections.<String>emptyList(), null);
             }
             throw new AdminOperationException("Failed to describe topic " + name + ": "
                     + simpleName(cause), "");
@@ -420,8 +447,9 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
             }
         }
         List<String> customConfigs = readCustomTopicConfigNames(name);
+        String topicId = description.topicId() == null ? null : description.topicId().toString();
         return new TopicMeta(name, true, partitionCount, replicationFactor,
-                partitionZeroPresent, customConfigs);
+                partitionZeroPresent, customConfigs, topicId);
     }
 
     private List<String> readCustomTopicConfigNames(String name) {
@@ -549,6 +577,24 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
             if ("CREATED".equals(status)) {
                 if (!meta.isExpectedShape()) {
                     errors.add(name + ": post-create shape mismatch: " + meta.describeLine());
+                    continue;
+                }
+                String actualTopicId;
+                try {
+                    actualTopicId = A03KafkaTopicOwnership.canonicalTopicId(
+                            meta.getTopicId(), "create");
+                } catch (IllegalArgumentException e) {
+                    errors.add(name + ": " + e.getMessage());
+                    continue;
+                }
+                if (!A03TestMessages.APPROVED_CLUSTER_ID.equals(cluster.getClusterId())) {
+                    errors.add(name + ": cluster is not approved");
+                    continue;
+                }
+                try {
+                    ownership.recordCreated(name, actualTopicId, "admin-" + timestampToken());
+                } catch (RuntimeException e) {
+                    errors.add(name + ": ownership credential failed: " + e.getMessage());
                 }
             } else if (meta.isExists()) {
                 errors.add(name + ": unexpectedly present after status=" + status);
@@ -574,6 +620,12 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
                 preProblems.add(name + ": missing");
             } else if (!meta.isExpectedShape()) {
                 preProblems.add(name + ": unexpected shape " + meta.describeLine());
+            } else {
+                try {
+                    ownership.requireOwned(name, cluster.getClusterId(), meta.getTopicId());
+                } catch (RuntimeException e) {
+                    preProblems.add(name + ": ownership rejected: " + e.getMessage());
+                }
             }
         }
         if (!preProblems.isEmpty()) {
@@ -608,6 +660,11 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
             try {
                 future.get(MUTATE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
                 statuses.put(name, "DELETED");
+                try {
+                    ownership.clearCredential(name);
+                } catch (RuntimeException e) {
+                    errors.add(name + ": credential cleanup failed: " + e.getMessage());
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 statuses.put(name, "FAILED:InterruptedException");
@@ -658,6 +715,10 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
 
     private static String simpleName(Throwable cause) {
         return cause == null ? "unknown" : cause.getClass().getSimpleName();
+    }
+
+    private static String timestampToken() {
+        return DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS").format(LocalDateTime.now());
     }
 
     @Override

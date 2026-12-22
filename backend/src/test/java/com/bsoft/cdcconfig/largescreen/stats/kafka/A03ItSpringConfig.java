@@ -44,6 +44,7 @@ public class A03ItSpringConfig {
         if (faultInterceptor == null) {
             throw new IllegalArgumentException("faultInterceptor is null");
         }
+        A03ExternalConfigLoader.validateDbTarget(dbConfig);
         if (!A03ExternalConfigLoader.APPROVED_DB_USERNAME.equals(dbConfig.getUsername())) {
             throw new IllegalArgumentException(
                     "A03 IT datasource user must be " + A03ExternalConfigLoader.APPROVED_DB_USERNAME);

@@ -35,6 +35,10 @@ public final class A03ExternalConfigLoader {
     public static final String APPROVED_DB_HOST = "192.168.174.65";
     public static final String APPROVED_DB_PORT = ":1521/";
     public static final String APPROVED_DB_SERVICE = "prod.enmotech.com";
+    public static final int APPROVED_DB_PORT_NUMBER = 1521;
+    private static final String APPROVED_DB_URL =
+            "jdbc:oracle:thin:@//" + APPROVED_DB_HOST + ":" + APPROVED_DB_PORT_NUMBER
+                    + "/" + APPROVED_DB_SERVICE;
 
     private static final Path REPOSITORY_ROOT =
             Paths.get("/agent/cdc-config-platform").toAbsolutePath().normalize();
@@ -113,6 +117,70 @@ public final class A03ExternalConfigLoader {
         }
     }
 
+    public static final class OracleEndpoint {
+        private final String host;
+        private final int port;
+        private final String serviceName;
+
+        private OracleEndpoint(String host, int port, String serviceName) {
+            this.host = host;
+            this.port = port;
+            this.serviceName = serviceName;
+        }
+
+        public String getHost() { return host; }
+
+        public int getPort() { return port; }
+
+        public String getServiceName() { return serviceName; }
+
+        public String canonicalUrl() {
+            return "jdbc:oracle:thin:@//" + host + ":" + port + "/" + serviceName;
+        }
+
+        @Override
+        public String toString() {
+            return "OracleEndpoint{host='" + host + "', port=" + port
+                    + ", service='" + serviceName + "'}";
+        }
+    }
+
+    /**
+     * 精确解析并核准隔离目标：只接受规范 thin URL 且主机、端口、服务名必须完全一致。
+     */
+    public static OracleEndpoint parseApprovedDbEndpoint(String url) {
+        if (url == null) {
+            throw new IllegalArgumentException("DB config url is null");
+        }
+        if (!APPROVED_DB_URL.equals(url)) {
+            throw new IllegalArgumentException(
+                    "DB config url does not exactly match approved Oracle endpoint: "
+                            + APPROVED_DB_HOST + ":" + APPROVED_DB_PORT_NUMBER
+                            + "/" + APPROVED_DB_SERVICE);
+        }
+        return new OracleEndpoint(APPROVED_DB_HOST, APPROVED_DB_PORT_NUMBER,
+                APPROVED_DB_SERVICE);
+    }
+
+    public static void validateDbTarget(DbConfig config) {
+        if (config == null) {
+            throw new IllegalArgumentException("DB config is null");
+        }
+        validateDbTarget(config.getUrl(), config.getUsername(), config.getPassword());
+    }
+
+    public static OracleEndpoint validateDbTarget(String url, String username, String password) {
+        OracleEndpoint endpoint = parseApprovedDbEndpoint(url);
+        if (!APPROVED_DB_USERNAME.equals(username)) {
+            throw new IllegalArgumentException(
+                    "DB config username must be exactly " + APPROVED_DB_USERNAME);
+        }
+        if (password == null || password.trim().isEmpty()) {
+            throw new IllegalArgumentException("DB config password is blank");
+        }
+        return endpoint;
+    }
+
     public static DbConfig loadDbConfig(String path) {
         Path file = requireRestrictedRegularFile(path, "DB config");
         Properties properties = new Properties();
@@ -130,20 +198,16 @@ public final class A03ExternalConfigLoader {
         if (url == null) {
             throw new IllegalArgumentException("DB config missing url property");
         }
-        if (!url.startsWith("jdbc:oracle:thin:@")
-                || !url.contains(APPROVED_DB_HOST)
-                || !url.contains(APPROVED_DB_PORT)
-                || !url.contains(APPROVED_DB_SERVICE)) {
-            throw new IllegalArgumentException(
-                    "DB config url does not match approved Oracle endpoint");
-        }
+        parseApprovedDbEndpoint(url);
         if (username == null || !APPROVED_DB_USERNAME.equals(username)) {
             throw new IllegalArgumentException("DB config username must be " + APPROVED_DB_USERNAME);
         }
         if (password == null || password.trim().isEmpty()) {
             throw new IllegalArgumentException("DB config missing password property");
         }
-        return new DbConfig(url, username, password);
+        DbConfig config = new DbConfig(url, username, password);
+        validateDbTarget(config);
+        return config;
     }
 
     public static KafkaClientConfig loadKafkaConfig(String path) {
@@ -260,6 +324,19 @@ public final class A03ExternalConfigLoader {
             }
         } catch (IOException e) {
             throw new IllegalStateException("Failed to write restricted file: "
+                    + e.getClass().getSimpleName());
+        }
+    }
+
+    public static String readRestrictedFile(Path file) {
+        if (file == null) {
+            throw new IllegalArgumentException("file is null");
+        }
+        Path target = requireRestrictedRegularFile(file.toString(), "Restricted file");
+        try {
+            return new String(Files.readAllBytes(target), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to read restricted file: "
                     + e.getClass().getSimpleName());
         }
     }

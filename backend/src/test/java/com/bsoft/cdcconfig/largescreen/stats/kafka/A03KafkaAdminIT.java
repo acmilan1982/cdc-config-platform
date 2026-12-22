@@ -39,6 +39,12 @@ public class A03KafkaAdminIT {
         A03ExternalConfigLoader.KafkaClientConfig kafkaConfig =
                 A03ExternalConfigLoader.loadKafkaConfig(kafkaConfigPath);
         Path evidenceDir = A03ExternalConfigLoader.prepareRestrictedDirectory(evidenceDirPath);
+        String ownershipDirProperty = System.getProperty("a03it.topic.ownership.dir");
+        Path ownershipDir = ownershipDirProperty == null || ownershipDirProperty.trim().isEmpty()
+                ? evidenceDir.resolve("topic-ownership")
+                : java.nio.file.Paths.get(ownershipDirProperty.trim());
+        A03KafkaTopicOwnership ownership = new A03KafkaTopicOwnership(
+                ownershipDir, A03TestMessages.APPROVED_CLUSTER_ID);
         String timestamp = DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS")
                 .format(LocalDateTime.now());
         Path evidenceFile = evidenceDir.resolve(
@@ -49,7 +55,7 @@ public class A03KafkaAdminIT {
 
         String failure = null;
         boolean written = false;
-        try (A03KafkaTopicAdmin admin = new A03KafkaTopicAdmin(kafkaConfig)) {
+        try (A03KafkaTopicAdmin admin = new A03KafkaTopicAdmin(kafkaConfig, ownership)) {
             try {
                 if ("describe".equals(command)) {
                     A03KafkaTopicAdmin.DescribeResult result = admin.describe();
@@ -120,6 +126,8 @@ public class A03KafkaAdminIT {
             assertTrue(post.isExists(), "Topic missing after create: " + topic);
             assertTrue(post.isExpectedShape(),
                     "Post-create shape mismatch: " + post.describeLine());
+            assertNotNull(post.getTopicId(), "Missing actual topicId after create: " + topic);
+            A03KafkaTopicOwnership.canonicalTopicId(post.getTopicId(), "create-assert");
             assertEquals(1, post.getPartitionCount());
             assertEquals(1, post.getReplicationFactor());
             assertTrue(post.getCustomConfigNames().isEmpty());

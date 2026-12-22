@@ -23,11 +23,19 @@ public class A03CommitBoundaryCommitter implements KafkaStatsBatchCommitter {
         public PostCommitInjectedException(String message) {
             super(message);
         }
+
+        public PostCommitInjectedException(String message, Throwable cause) {
+            super(message, cause);
+        }
     }
 
     public static final class InjectedRecoveryReadException extends RuntimeException {
         public InjectedRecoveryReadException(String message) {
             super(message);
+        }
+
+        public InjectedRecoveryReadException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 
@@ -48,7 +56,15 @@ public class A03CommitBoundaryCommitter implements KafkaStatsBatchCommitter {
         private boolean failed;
         private boolean injected;
         private String exceptionClass;
+        private String exceptionChain;
+        private String rootCauseClass;
+        private int injectedFaultHits;
+        private boolean verificationFailure;
         private String postCommitHookExceptionClass;
+        private String postCommitHookExceptionChain;
+        private String postCommitHookRootCauseClass;
+        private int postCommitHookInjectedFaultHits;
+        private boolean postCommitHookVerificationFailure;
 
         private CallRecord(int sequence, String kind, String taskCode, String topic, int partition) {
             this.sequence = sequence;
@@ -90,9 +106,49 @@ public class A03CommitBoundaryCommitter implements KafkaStatsBatchCommitter {
 
         public String getExceptionClass() { return exceptionClass; }
 
+        public String getExceptionChain() { return exceptionChain; }
+
+        public String getRootCauseClass() { return rootCauseClass; }
+
+        public int getInjectedFaultHits() { return injectedFaultHits; }
+
+        public boolean hasInjectedFaultCause() { return injectedFaultHits > 0; }
+
+        public boolean isVerificationFailure() { return verificationFailure; }
+
         public String getPostCommitHookExceptionClass() {
             return postCommitHookExceptionClass;
         }
+
+        public String getPostCommitHookExceptionChain() {
+            return postCommitHookExceptionChain;
+        }
+
+        public String getPostCommitHookRootCauseClass() {
+            return postCommitHookRootCauseClass;
+        }
+
+        public int getPostCommitHookInjectedFaultHits() {
+            return postCommitHookInjectedFaultHits;
+        }
+
+        public boolean hasPostCommitHookInjectedFaultCause() {
+            return postCommitHookInjectedFaultHits > 0;
+        }
+
+        public boolean isPostCommitHookVerificationFailure() {
+            return postCommitHookVerificationFailure;
+        }
+
+        public boolean exceptionChainContains(Class<? extends Throwable> type) {
+            return A03ExceptionChain.containsType(currentFailure(), type);
+        }
+
+        private Throwable currentFailure() {
+            return failureDetail == null ? null : failureDetail;
+        }
+
+        private transient Throwable failureDetail;
 
         @Override
         public String toString() {
@@ -105,7 +161,15 @@ public class A03CommitBoundaryCommitter implements KafkaStatsBatchCommitter {
                     + ", totalSuccess=" + totalSuccess + ", totalError=" + totalError
                     + ", succeeded=" + succeeded + ", failed=" + failed
                     + ", injected=" + injected + ", exceptionClass=" + exceptionClass
-                    + ", postCommitHookExceptionClass=" + postCommitHookExceptionClass + "}";
+                    + ", exceptionChain=" + exceptionChain
+                    + ", rootCauseClass=" + rootCauseClass
+                    + ", injectedFaultHits=" + injectedFaultHits
+                    + ", verificationFailure=" + verificationFailure
+                    + ", postCommitHookExceptionClass=" + postCommitHookExceptionClass
+                    + ", postCommitHookExceptionChain=" + postCommitHookExceptionChain
+                    + ", postCommitHookInjectedFaultHits=" + postCommitHookInjectedFaultHits
+                    + ", postCommitHookVerificationFailure="
+                    + postCommitHookVerificationFailure + "}";
         }
     }
 
@@ -140,11 +204,12 @@ public class A03CommitBoundaryCommitter implements KafkaStatsBatchCommitter {
             injectedReadFailureCount++;
             record.injected = true;
             record.failed = true;
-            record.exceptionClass = InjectedRecoveryReadException.class.getSimpleName();
+            InjectedRecoveryReadException injected = new InjectedRecoveryReadException(
+                    "Injected recovery read failure #" + injectedReadFailureCount);
+            recordException(record, injected, false);
             calls.add(record);
             lastRead = record;
-            throw new InjectedRecoveryReadException(
-                    "Injected recovery read failure #" + injectedReadFailureCount);
+            throw injected;
         }
         try {
             Long value = delegate.readNextOffset(taskCode, topic, partition);
@@ -154,9 +219,9 @@ public class A03CommitBoundaryCommitter implements KafkaStatsBatchCommitter {
             calls.add(record);
             lastRead = record;
             return value;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             record.failed = true;
-            record.exceptionClass = e.getClass().getSimpleName();
+            recordException(record, e, false);
             calls.add(record);
             lastRead = record;
             throw e;
@@ -179,9 +244,9 @@ public class A03CommitBoundaryCommitter implements KafkaStatsBatchCommitter {
             calls.add(record);
             lastInitialize = record;
             return value;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             record.failed = true;
-            record.exceptionClass = e.getClass().getSimpleName();
+            recordException(record, e, false);
             calls.add(record);
             lastInitialize = record;
             throw e;
@@ -208,9 +273,9 @@ public class A03CommitBoundaryCommitter implements KafkaStatsBatchCommitter {
             record.succeeded = true;
             calls.add(record);
             lastCommit = record;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | Error e) {
             record.failed = true;
-            record.exceptionClass = e.getClass().getSimpleName();
+            recordException(record, e, false);
             calls.add(record);
             lastCommit = record;
             throw e;
@@ -221,10 +286,32 @@ public class A03CommitBoundaryCommitter implements KafkaStatsBatchCommitter {
             postCommitHookInvocationCount++;
             try {
                 hook.run();
-            } catch (RuntimeException e) {
-                record.postCommitHookExceptionClass = e.getClass().getSimpleName();
+            } catch (RuntimeException | Error e) {
+                recordException(record, e, true);
                 throw e;
             }
+        }
+    }
+
+    private static void recordException(CallRecord record, Throwable error, boolean postCommitHook) {
+        String chain = A03ExceptionChain.describe(error);
+        Throwable root = A03ExceptionChain.rootCause(error);
+        String rootClass = root == null ? null : root.getClass().getSimpleName();
+        int injectedHits = A03ExceptionChain.injectedFaultHits(error);
+        boolean verification = A03ExceptionChain.isVerificationFailure(error);
+        if (postCommitHook) {
+            record.postCommitHookExceptionClass = error.getClass().getSimpleName();
+            record.postCommitHookExceptionChain = chain;
+            record.postCommitHookRootCauseClass = rootClass;
+            record.postCommitHookInjectedFaultHits = injectedHits;
+            record.postCommitHookVerificationFailure = verification;
+        } else {
+            record.exceptionClass = error.getClass().getSimpleName();
+            record.exceptionChain = chain;
+            record.rootCauseClass = rootClass;
+            record.injectedFaultHits = injectedHits;
+            record.verificationFailure = verification;
+            record.failureDetail = error;
         }
     }
 

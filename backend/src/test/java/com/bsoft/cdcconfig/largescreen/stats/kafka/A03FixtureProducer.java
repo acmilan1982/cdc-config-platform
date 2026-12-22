@@ -1,5 +1,6 @@
 package com.bsoft.cdcconfig.largescreen.stats.kafka;
 
+import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.DescribeClusterResult;
@@ -76,16 +77,22 @@ public class A03FixtureProducer implements AutoCloseable {
     private final KafkaProducer<String, String> producer;
     private final Map<String, Object> adminProperties;
     private boolean clusterVerified;
+    private String verifiedClusterId;
     private final List<Receipt> receipts = new ArrayList<>();
-    private AdminClient adminClient;
+    private Admin adminClient;
+    private final A03KafkaTopicOwnership ownership;
     private boolean closed;
 
-    public A03FixtureProducer(A03ExternalConfigLoader.KafkaClientConfig kafkaConfig, String runTag) {
+    public A03FixtureProducer(A03ExternalConfigLoader.KafkaClientConfig kafkaConfig, String runTag,
+                              A03KafkaTopicOwnership ownership) {
         if (kafkaConfig == null) {
             throw new IllegalArgumentException("kafkaConfig is null");
         }
         if (runTag == null || runTag.trim().isEmpty()) {
             throw new IllegalArgumentException("runTag is blank");
+        }
+        if (ownership == null) {
+            throw new IllegalArgumentException("ownership is null");
         }
         String tag = runTag.trim();
         for (int i = 0; i < tag.length(); i++) {
@@ -110,6 +117,23 @@ public class A03FixtureProducer implements AutoCloseable {
         Map<String, Object> adminProps = new HashMap<>(base);
         adminProps.put(AdminClientConfig.CLIENT_ID_CONFIG, "A03TR01-producer-admin-" + tag);
         this.adminProperties = Collections.unmodifiableMap(adminProps);
+        this.ownership = ownership;
+    }
+
+    /**
+     * 离线测试注入入口：仅模拟管理客户端与归属凭证校验，不连接真实 Kafka、不创建生产者。
+     */
+    A03FixtureProducer(Admin adminClient, A03KafkaTopicOwnership ownership) {
+        if (adminClient == null) {
+            throw new IllegalArgumentException("adminClient is null");
+        }
+        if (ownership == null) {
+            throw new IllegalArgumentException("ownership is null");
+        }
+        this.producer = null;
+        this.adminProperties = Collections.emptyMap();
+        this.adminClient = adminClient;
+        this.ownership = ownership;
     }
 
     private static void validateBaseProperties(Map<String, Object> properties,
@@ -138,7 +162,7 @@ public class A03FixtureProducer implements AutoCloseable {
         }
     }
 
-    private synchronized AdminClient admin() {
+    private synchronized Admin admin() {
         if (closed) {
             throw new IllegalStateException("FixtureProducer is closed");
         }
@@ -152,8 +176,8 @@ public class A03FixtureProducer implements AutoCloseable {
         if (!A03TestMessages.isApprovedTopic(topic)) {
             throw new IllegalArgumentException("Topic is not in approved whitelist: " + topic);
         }
-        AdminClient client = admin();
-        verifyCluster(client);
+        Admin client = admin();
+        String clusterId = verifyCluster(client);
         DescribeTopicsResult described = client.describeTopics(Collections.singletonList(topic));
         TopicDescription description;
         try {
@@ -188,11 +212,14 @@ public class A03FixtureProducer implements AutoCloseable {
             throw new IllegalStateException("Approved topic must have replication factor 1: " + topic
                     + ", actual=" + (info.replicas() == null ? 0 : info.replicas().size()));
         }
+        String actualTopicId = description.topicId() == null
+                ? null : description.topicId().toString();
+        ownership.requireOwned(topic, clusterId, actualTopicId);
     }
 
-    private synchronized void verifyCluster(AdminClient client) {
+    private synchronized String verifyCluster(Admin client) {
         if (clusterVerified) {
-            return;
+            return verifiedClusterId;
         }
         DescribeClusterResult described = client.describeCluster();
         String clusterId;
@@ -216,7 +243,9 @@ public class A03FixtureProducer implements AutoCloseable {
         if (brokerCount != 1) {
             throw new IllegalStateException("Kafka cluster broker count mismatch: " + brokerCount);
         }
+        verifiedClusterId = clusterId;
         clusterVerified = true;
+        return clusterId;
     }
 
     public Receipt send(A03TestMessages.Message message) {

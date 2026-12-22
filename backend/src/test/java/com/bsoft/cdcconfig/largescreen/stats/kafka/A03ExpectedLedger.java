@@ -289,6 +289,29 @@ public final class A03ExpectedLedger {
         if (slice == null || slice.isEmpty()) {
             throw new IllegalArgumentException("poll slice is empty");
         }
+        return previewRange(expectedStartOffset, slice);
+    }
+
+    /**
+     * 基于跨多个 poll 的完整提交区间 [P,Q) 独立计算预期增量、写序列与 CAS 参数；
+     * 校验区间起点与账本下一偏移一致、逐条连续且未重复/回退、消息文本与合成定义一致；
+     * 坏消息计入区间但跳过增量，同键跨批增量合并；不改变已提交账本状态。
+     */
+    public synchronized BatchPlan previewCommitRange(long expectedStartOffset,
+                                                     List<PolledRecord> rangeRecords) {
+        if (rangeRecords == null || rangeRecords.isEmpty()) {
+            throw new IllegalArgumentException("commit range is empty");
+        }
+        long ledgerNext = expectedNextOffset();
+        if (expectedStartOffset != ledgerNext) {
+            throw new IllegalStateException(
+                    "commit range start does not match ledger next offset: expected="
+                            + ledgerNext + ", actual=" + expectedStartOffset);
+        }
+        return previewRange(expectedStartOffset, rangeRecords);
+    }
+
+    private BatchPlan previewRange(long expectedStartOffset, List<PolledRecord> slice) {
         long batchSuccess = 0;
         long batchError = 0;
         int validCount = 0;

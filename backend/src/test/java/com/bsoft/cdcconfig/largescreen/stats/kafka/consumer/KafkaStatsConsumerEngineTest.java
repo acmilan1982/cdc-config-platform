@@ -348,6 +348,58 @@ class KafkaStatsConsumerEngineTest {
     }
 
     @Test
+    void pendingOffsetsCommitOnExpiredEmptyPollOnlyOnceAndResetTimer() {
+        RetainingMockConsumer c = consumer(0, 5);
+        addRecord(c, 0, success("1"));
+        addRecord(c, 1, success("2"));
+        FakeCommitter committer = new FakeCommitter(0L);
+        FakeMonotonicClock clock = new FakeMonotonicClock();
+        KafkaStatsConsumerEngine engine = engine(c, committer, 100, clock);
+
+        engine.open();
+        engine.processOnce();
+        assertEquals(1, c.getPollCount());
+        assertEquals(2L, engine.getCurrentOffset());
+        assertEquals(0L, engine.getCommittedOffset());
+        assertEquals(0, committer.commits);
+
+        clock.advanceSeconds(59);
+        engine.processOnce();
+        assertEquals(2, c.getPollCount());
+        assertEquals(2L, engine.getCurrentOffset());
+        assertEquals(0L, engine.getCommittedOffset());
+        assertEquals(0, committer.commits);
+
+        clock.advanceSeconds(1);
+        engine.processOnce();
+        assertEquals(3, c.getPollCount());
+        assertEquals(1, committer.commits);
+        assertEquals(0L, committer.lastOld);
+        assertEquals(2L, committer.lastNew);
+        assertEquals(2L, committer.lastResult.getTotalSuccessIncrement());
+        assertEquals(2L, engine.getCommittedOffset());
+        assertEquals(2L, engine.getCurrentOffset());
+
+        clock.advanceSeconds(59);
+        engine.processOnce();
+        assertEquals(4, c.getPollCount());
+        assertEquals(1, committer.commits);
+        assertEquals(2L, engine.getCommittedOffset());
+
+        addRecord(c, 2, success("3"));
+        addRecord(c, 3, success("4"));
+        clock.advanceSeconds(1);
+        engine.processOnce();
+        assertEquals(5, c.getPollCount());
+        assertEquals(2, committer.commits);
+        assertEquals(2L, committer.lastOld);
+        assertEquals(4L, committer.lastNew);
+        assertEquals(2L, committer.lastResult.getTotalSuccessIncrement());
+        assertEquals(4L, engine.getCommittedOffset());
+        assertEquals(4L, engine.getCurrentOffset());
+    }
+
+    @Test
     void allBadBatchOnlyAdvancesOffsetAtExpiry() {
         RetainingMockConsumer c = consumer(0, 3);
         addRecord(c, 0, "bad-1");

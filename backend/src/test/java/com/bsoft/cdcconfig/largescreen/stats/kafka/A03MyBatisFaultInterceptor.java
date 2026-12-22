@@ -1,15 +1,13 @@
 package com.bsoft.cdcconfig.largescreen.stats.kafka;
 
 import org.apache.ibatis.executor.Executor;
+import org.apache.ibatis.executor.statement.StatementHandler;
 import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.plugin.Interceptor;
 import org.apache.ibatis.plugin.Intercepts;
 import org.apache.ibatis.plugin.Invocation;
 import org.apache.ibatis.plugin.Plugin;
 import org.apache.ibatis.plugin.Signature;
-import org.apache.ibatis.session.ResultHandler;
-import org.apache.ibatis.session.RowBounds;
-import org.apache.ibatis.executor.statement.StatementHandler;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.sql.Connection;
@@ -20,6 +18,7 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,8 +27,10 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * 测试侧 MyBatis 拦截器：记录关键写入的真实 statement id、绑定参数、影响行数、
- * 实际连接 SID 与事务活动标记；仅在真实写入返回后按测试钩子抛一次性异常。
+ * 测试侧 MyBatis 拦截器：在每次 Executor.update 调用内建立独立上下文，绑定本次
+ * StatementHandler.prepare 捕获的连接/事务/身份信息，执行后核对实际影响行数与
+ * SQL/statement 对应关系及同一事务连接身份，再记录真实写入并按钩子触发一次性故障。
+ * 无捕获、错误连接、执行失败或上下文不匹配均不得记为成功命中，异常时清理本次上下文。
  */
 @Intercepts({
         @Signature(type = Executor.class, method = "update",
@@ -44,14 +45,35 @@ public class A03MyBatisFaultInterceptor implements Interceptor {
     private static final DateTimeFormatter DATE_TIME_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    private static final List<String> PARAM_KEYS = Collections.unmodifiableList(java.util.Arrays.asList(
-            "taskCode", "topic", "partition", "oldOffset", "newOffset",
+    private static final List<String> PARAM_KEYS = Collections.unmodifiableList(Arrays.asList(
+            "taskCode", "topic", "partition", "oldOffset", "newOffset", "nextOffset",
             "successInc", "errorInc", "increment", "statDate", "statHour",
             "dimType", "dimValue", "batchTime"));
+
+    private static final String[][] WATCHED_SQL_TARGETS = {
+            {"UPDATE CDC_STATS_KAFKA_OFFSET",
+                    A03ExpectedLedger.MAPPER_PACKAGE + "KafkaOffsetMapper.casAdvance"},
+            {"INSERT INTO CDC_STATS_KAFKA_OFFSET",
+                    A03ExpectedLedger.MAPPER_PACKAGE + "KafkaOffsetMapper.insertIfAbsent"},
+            {"MERGE INTO CDC_STATS_CUMULATIVE_OVERVIEW",
+                    A03ExpectedLedger.MAPPER_PACKAGE + "CumulativeOverviewMapper.mergeIncrement"},
+            {"MERGE INTO CDC_STATS_DAILY_OVERVIEW",
+                    A03ExpectedLedger.MAPPER_PACKAGE + "DailyOverviewMapper.mergeIncrement"},
+            {"MERGE INTO CDC_STATS_HOURLY_OVERVIEW",
+                    A03ExpectedLedger.MAPPER_PACKAGE + "HourlyOverviewMapper.mergeIncrement"},
+            {"MERGE INTO CDC_STATS_DIM_CUMULATIVE",
+                    A03ExpectedLedger.MAPPER_PACKAGE + "DimCumulativeMapper.mergeIncrement"},
+            {"MERGE INTO CDC_STATS_DIM_DAILY",
+                    A03ExpectedLedger.MAPPER_PACKAGE + "DimDailyMapper.mergeIncrement"}
+    };
 
     public static final class InjectedFaultException extends RuntimeException {
         public InjectedFaultException(String message) {
             super(message);
+        }
+
+        public InjectedFaultException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 
@@ -152,7 +174,18 @@ public class A03MyBatisFaultInterceptor implements Interceptor {
         }
     }
 
-    private final ThreadLocal<PrepareCapture> currentPrepare = new ThreadLocal<>();
+    private static final class CallContext {
+        private final String statementId;
+        private PrepareCapture capture;
+        private boolean prepared;
+        private boolean failed;
+
+        private CallContext(String statementId) {
+            this.statementId = statementId;
+        }
+    }
+
+    private final ThreadLocal<CallContext> currentCall = new ThreadLocal<>();
     private final List<WriteEvent> events = new ArrayList<>();
     private int sequence;
     private volatile WriteCallback callback;
@@ -174,23 +207,45 @@ public class A03MyBatisFaultInterceptor implements Interceptor {
         if (!isWatchedWriteSql(sql)) {
             return invocation.proceed();
         }
+        CallContext context = currentCall.get();
+        if (context == null) {
+            throw new AssertionError("Write statement prepared without active mapper update context: "
+                    + firstLine(sql));
+        }
         Connection connection = (Connection) invocation.getArgs()[0];
         if (connection == null) {
+            context.failed = true;
             throw new AssertionError("Write statement prepared without a bound JDBC connection");
         }
         boolean txActive = TransactionSynchronizationManager.isActualTransactionActive();
         if (!txActive) {
+            context.failed = true;
             throw new AssertionError("Write statement prepared outside active Spring transaction: "
                     + firstLine(sql));
         }
+        String expectedStatementId = expectedStatementIdForSql(sql);
+        if (expectedStatementId == null || !expectedStatementId.equals(context.statementId)) {
+            context.failed = true;
+            throw new AssertionError("Write SQL does not correspond to mapper statement: statement="
+                    + context.statementId + ", sqlMapsTo=" + expectedStatementId
+                    + ", sql=" + firstLine(sql));
+        }
+        if (context.prepared) {
+            context.failed = true;
+            throw new AssertionError("StatementHandler.prepare captured more than once for "
+                    + context.statementId);
+        }
         Identity identity = readIdentity(connection);
         assertExpectedIdentity(identity, firstLine(sql));
-        currentPrepare.set(new PrepareCapture(connection, identity.sid, identity.user,
-                identity.sessionUser, identity.currentSchema, txActive, sql));
+        PrepareCapture capture = new PrepareCapture(connection, identity.sid, identity.user,
+                identity.sessionUser, identity.currentSchema, txActive, sql);
+        context.prepared = true;
+        context.capture = capture;
         try {
             return invocation.proceed();
         } catch (Throwable t) {
-            currentPrepare.remove();
+            context.capture = null;
+            context.failed = true;
             throw t;
         }
     }
@@ -198,59 +253,124 @@ public class A03MyBatisFaultInterceptor implements Interceptor {
     private Object interceptUpdate(Invocation invocation) throws Throwable {
         MappedStatement statement = (MappedStatement) invocation.getArgs()[0];
         Object parameter = invocation.getArgs()[1];
-        String statementId = statement.getId();
+        String statementId = statement == null ? null : statement.getId();
         if (statementId == null || !statementId.startsWith(A03ExpectedLedger.MAPPER_PACKAGE)) {
             return invocation.proceed();
         }
-        PrepareCapture capture = currentPrepare.get();
-        if (capture == null) {
-            throw new AssertionError(
-                    "StatementHandler.prepare was not observed for mapper write: " + statementId);
+        if (currentCall.get() != null) {
+            throw new AssertionError("Nested mapper write is not supported inside call context: "
+                    + currentCall.get().statementId + " -> " + statementId);
         }
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new AssertionError("Mapper write invoked outside active Spring transaction: "
                     + statementId);
         }
-        Object raw;
+        CallContext context = new CallContext(statementId);
+        currentCall.set(context);
         try {
-            raw = invocation.proceed();
+            Object raw;
+            try {
+                raw = invocation.proceed();
+            } catch (Throwable t) {
+                context.failed = true;
+                context.capture = null;
+                throw t;
+            }
+            if (context.failed) {
+                throw new AssertionError("Mapper write context was marked failed: " + statementId);
+            }
+            PrepareCapture capture = context.capture;
+            if (capture == null || !context.prepared) {
+                throw new AssertionError(
+                        "StatementHandler.prepare was not observed for mapper write: " + statementId);
+            }
+            if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+                throw new AssertionError("Transaction became inactive after mapper write: "
+                        + statementId);
+            }
+            String expectedFromSql = expectedStatementIdForSql(capture.sql);
+            if (!statementId.equals(expectedFromSql)) {
+                throw new AssertionError("Captured write SQL does not correspond to executed statement: "
+                        + statementId + ", sqlMapsTo=" + expectedFromSql);
+            }
+            verifyConnectionAfterExecute(capture, statementId);
+            if (!(raw instanceof Integer)) {
+                throw new AssertionError("Unexpected mapper update result type for " + statementId
+                        + ": " + (raw == null ? "null" : raw.getClass().getName()));
+            }
+            int rows = (Integer) raw;
+            if (rows != 1) {
+                throw new AssertionError("Mapper write affected rows must be 1 for " + statementId
+                        + ", actual=" + rows);
+            }
+            Map<String, Object> params = extractParams(parameter, statementId);
+            WriteEvent event;
+            List<WriteEvent> snapshot;
+            synchronized (this) {
+                sequence++;
+                event = new WriteEvent(sequence, statementId, params, rows,
+                        capture.connectionSid, capture.user, capture.sessionUser,
+                        capture.currentSchema, capture.txActive, capture.connection, capture.sql);
+                events.add(event);
+                snapshot = new ArrayList<>(events);
+            }
+            // 触发故障或回调前清理本次调用上下文，避免回调/异常把本次证据串用到后续调用
+            if (currentCall.get() == context) {
+                currentCall.remove();
+            }
+            context.capture = null;
+            WriteCallback currentCallback = callback;
+            if (currentCallback != null) {
+                currentCallback.onWrite(event, snapshot);
+            }
+            return raw;
         } finally {
-            currentPrepare.remove();
+            if (currentCall.get() == context) {
+                currentCall.remove();
+            }
+            context.capture = null;
         }
-        if (!(raw instanceof Integer)) {
-            throw new AssertionError("Unexpected mapper update result type for " + statementId
-                    + ": " + (raw == null ? "null" : raw.getClass().getName()));
-        }
-        int rows = (Integer) raw;
-        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-            throw new AssertionError("Transaction became inactive after mapper write: " + statementId);
-        }
-        Map<String, Object> params = extractParams(parameter, statementId);
-        WriteEvent event;
-        List<WriteEvent> snapshot;
-        synchronized (this) {
-            sequence++;
-            event = new WriteEvent(sequence, statementId, params, rows,
-                    capture.connectionSid, capture.user, capture.sessionUser,
-                    capture.currentSchema, capture.txActive, capture.connection, capture.sql);
-            events.add(event);
-            snapshot = new ArrayList<>(events);
-        }
-        WriteCallback currentCallback = callback;
-        if (currentCallback != null) {
-            currentCallback.onWrite(event, snapshot);
-        }
-        return raw;
     }
 
-    private boolean isWatchedWriteSql(String sql) {
-        if (sql == null) {
-            return false;
+    private void verifyConnectionAfterExecute(PrepareCapture capture, String statementId) {
+        Connection connection = capture.connection;
+        try {
+            if (connection.isClosed()) {
+                throw new AssertionError("Transaction connection was closed after mapper write: "
+                        + statementId);
+            }
+        } catch (SQLException e) {
+            throw new AssertionError("Failed to inspect transaction connection after write "
+                    + statementId + ": " + e.getClass().getSimpleName());
         }
-        String normalized = sql.trim().toUpperCase(Locale.ROOT);
-        return normalized.startsWith("UPDATE CDC_STATS_KAFKA_OFFSET")
-                || normalized.startsWith("INSERT INTO CDC_STATS_KAFKA_OFFSET")
-                || normalized.startsWith("MERGE INTO CDC_STATS_");
+        Identity after = readIdentity(connection);
+        assertExpectedIdentity(after, firstLine(capture.sql));
+        if (!capture.connectionSid.equals(after.sid)
+                || !capture.user.equals(after.user)
+                || !capture.sessionUser.equals(after.sessionUser)
+                || !capture.currentSchema.equals(after.currentSchema)) {
+            throw new AssertionError("Transaction connection identity changed during write "
+                    + statementId + ": before=" + capture.connectionSid + "/" + capture.user
+                    + "/" + capture.currentSchema + ", after=" + after.sid + "/" + after.user
+                    + "/" + after.currentSchema);
+        }
+    }
+
+    static boolean isWatchedWriteSql(String sql) {
+        return expectedStatementIdForSql(sql) != null;
+    }
+
+    static String expectedStatementIdForSql(String sql) {
+        if (sql == null) {
+            return null;
+        }
+        String normalized = sql.trim().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
+        for (String[] target : WATCHED_SQL_TARGETS) {
+            if (normalized.equals(target[0]) || normalized.startsWith(target[0] + " ")) {
+                return target[1];
+            }
+        }
+        return null;
     }
 
     private Map<String, Object> extractParams(Object parameter, String statementId) {
@@ -355,7 +475,7 @@ public class A03MyBatisFaultInterceptor implements Interceptor {
     }
 
     public synchronized void reset() {
-        currentPrepare.remove();
+        currentCall.remove();
         events.clear();
         sequence = 0;
         callback = null;

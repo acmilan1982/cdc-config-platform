@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.TopicPartition;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.aop.Advisor;
 import org.springframework.aop.framework.Advised;
 import org.springframework.aop.support.AopUtils;
@@ -58,6 +60,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 仅当显式传入 -Da03it.enabled=true 且各审批包分别获批后执行；默认被 JUnit 跳过，
  * 类初始化不建立任何 Oracle/Kafka 连接。
  */
+@ExtendWith(A03RunFailureGuard.class)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class A03TransactionRecoveryIT {
 
@@ -65,6 +68,7 @@ public class A03TransactionRecoveryIT {
     private static final int MAX_FAULT_ATTEMPTS = 10;
     private static final long POLL_TIMEOUT_MS = 1000L;
     private static final long RETRY_BACKOFF_MS = 50L;
+    private static final int FLUSH_INTERVAL_SECONDS = 60;
 
     private String runId;
     private A03ExternalConfigLoader.DbConfig dbConfig;
@@ -80,8 +84,23 @@ public class A03TransactionRecoveryIT {
     private final List<KafkaStatsConsumerEngine> engines = new ArrayList<>();
     private final StringBuilder evidence = new StringBuilder();
 
+    @BeforeAll
+    static void resetRunGuard() {
+        A03RunFailureGuard.reset();
+    }
+
     @BeforeEach
     void setUp() {
+        try {
+            A03RunFailureGuard.assertHealthy("setUp");
+            initialize();
+        } catch (RuntimeException | Error e) {
+            A03RunFailureGuard.trip(e);
+            throw e;
+        }
+    }
+
+    private void initialize() {
         String dbConfigPath = requireProperty("a03it.db.config");
         String kafkaConfigPath = requireProperty("a03it.kafka.config");
         String evidenceDirPath = requireProperty("a03it.evidence.dir");
@@ -99,6 +118,7 @@ public class A03TransactionRecoveryIT {
         objectMapper = new ObjectMapper();
         faultInterceptor = new A03MyBatisFaultInterceptor();
 
+        A03RunFailureGuard.assertHealthy("contextRefresh");
         context = new AnnotationConfigApplicationContext();
         context.registerBean(A03ItSpringConfig.class,
                 () -> new A03ItSpringConfig(dbConfig, faultInterceptor));
@@ -108,6 +128,7 @@ public class A03TransactionRecoveryIT {
         verifier = new A03IndependentSnapshotVerifier(dbConfig);
 
         assertRealTransactionProxy();
+        A03RunFailureGuard.assertHealthy("dbIdentity");
         String dbUser = jdbcTemplate.queryForObject("SELECT USER FROM DUAL", String.class);
         assertEquals(A03IndependentSnapshotVerifier.EXPECTED_USER, dbUser,
                 "Connection must be bound to approved test user");
@@ -115,7 +136,11 @@ public class A03TransactionRecoveryIT {
                 "Trivial select must not leave an active transaction");
         A03IndependentSnapshotVerifier.SchemaIdentity identity = verifier.verifySchemaIdentity();
         evidence.append("schema_identity=").append(identity.summary()).append('\n');
-        producer = new A03FixtureProducer(kafkaConfig, runId);
+        A03RunFailureGuard.assertHealthy("producerInit");
+        A03KafkaTopicOwnership ownership = new A03KafkaTopicOwnership(
+                evidenceDir.resolve("topic-ownership"),
+                A03TestMessages.APPROVED_CLUSTER_ID);
+        producer = new A03FixtureProducer(kafkaConfig, runId, ownership);
     }
 
     @AfterEach
@@ -125,6 +150,7 @@ public class A03TransactionRecoveryIT {
             try {
                 faultInterceptor.setCallback(null);
             } catch (RuntimeException e) {
+                A03RunFailureGuard.trip(e);
                 cleanupErrors.add("interceptor=" + e.getClass().getSimpleName());
             }
         }
@@ -133,6 +159,7 @@ public class A03TransactionRecoveryIT {
                 try {
                     engine.close();
                 } catch (RuntimeException e) {
+                    A03RunFailureGuard.trip(e);
                     cleanupErrors.add("engine=" + e.getClass().getSimpleName());
                 }
             }
@@ -141,6 +168,7 @@ public class A03TransactionRecoveryIT {
             try {
                 producer.close();
             } catch (RuntimeException e) {
+                A03RunFailureGuard.trip(e);
                 cleanupErrors.add("producer=" + e.getClass().getSimpleName());
             }
         }
@@ -148,6 +176,7 @@ public class A03TransactionRecoveryIT {
             try {
                 context.close();
             } catch (RuntimeException e) {
+                A03RunFailureGuard.trip(e);
                 cleanupErrors.add("context=" + e.getClass().getSimpleName());
             }
         }
@@ -158,6 +187,7 @@ public class A03TransactionRecoveryIT {
             try {
                 A03ExternalConfigLoader.writeRestrictedFile(evidenceFile, evidence.toString());
             } catch (RuntimeException e) {
+                A03RunFailureGuard.trip(e);
                 cleanupErrors.add("evidence=" + e.getClass().getSimpleName());
             }
         }
@@ -171,6 +201,7 @@ public class A03TransactionRecoveryIT {
     @Timeout(30)
     @EnabledIfSystemProperty(named = "a03it.enabled", matches = "true")
     void t01ControlledConsumptionAndFullLedger() {
+        A03RunFailureGuard.assertHealthy("t01");
         List<A03TestMessages.Message> messages = A03TestMessages.t01Messages();
         List<A03FixtureProducer.Receipt> receipts = producer.sendBatch(messages);
         assertReceipts("T01", A03TestMessages.TOPIC_T01, receipts, 5);
@@ -184,22 +215,40 @@ public class A03TransactionRecoveryIT {
         A03IndependentSnapshotVerifier.DbSnapshot baseline = readBaseline("T01-baseline", ledger, p);
 
         EngineBundle bundle = createEngine("T01", A03TestMessages.TASK_T01,
-                A03TestMessages.TOPIC_T01, 5);
+                A03TestMessages.TOPIC_T01, 2);
         assertEngineOpenedAt("T01-open", bundle, p,
-                KafkaStatsConsumerEngine.State.READY, 5);
+                KafkaStatsConsumerEngine.State.READY, 2);
 
-        List<Long> processedOffsets = new ArrayList<>();
-        int rounds = 0;
-        while (ledger.expectedNextOffset() < q && rounds < MAX_BATCH_ROUNDS) {
-            A03ExpectedLedger.BatchPlan plan = processOnceAndVerifyCommittedBatch(
-                    "T01-batch-" + rounds, bundle, ledger);
-            if (plan != null) {
-                processedOffsets.addAll(plan.getOffsets());
-            }
-            rounds++;
-        }
-        assertEquals(q, ledger.expectedNextOffset(),
-                "T01 did not reach Q within bounded rounds");
+        // t=0s: first poll accumulates two valid offsets in memory, P and five tables unchanged
+        A03ExpectedLedger.BatchPlan deferred0 = processOnceDeferredPoll(
+                "T01-deferred-0", bundle, ledger, p + 2);
+        assertEquals(2, deferred0.getValidCount());
+        assertEquals(0, deferred0.getInvalidCount());
+        assertSnapshotUnchanged("T01-after-deferred-0", ledger, 0, 0, 0, 0, 0, 0);
+
+        // t=59s: second poll accumulates two more valid offsets, still before the 60s interval
+        advanceSeconds(bundle, 59);
+        A03ExpectedLedger.BatchPlan deferred1 = processOnceDeferredPoll(
+                "T01-deferred-1", bundle, ledger, p + 4);
+        assertEquals(2, deferred1.getValidCount());
+        assertEquals(0, deferred1.getInvalidCount());
+        assertSnapshotUnchanged("T01-after-deferred-1", ledger, 0, 0, 0, 0, 0, 0);
+
+        // t=60s: third poll consumes last invalid offset and commits the whole [p,q) once
+        advanceSeconds(bundle, 1);
+        A03ExpectedLedger.BatchPlan expiryPlan = processOnceAndVerifyCommittedBatch(
+                "T01-expiry-batch", bundle, ledger);
+        assertNotNull(expiryPlan, "T01 expiry batch must commit");
+        assertEquals(p, expiryPlan.getOldOffset());
+        assertEquals(q, expiryPlan.getNewOffset());
+        assertEquals(4, expiryPlan.getValidCount());
+        assertEquals(1, expiryPlan.getInvalidCount());
+        assertEquals(2L, expiryPlan.getBatchSuccess());
+        assertEquals(2L, expiryPlan.getBatchError());
+        assertEquals(14, expiryPlan.getWrites().size(),
+                "T01 cross-poll commit must plan CAS plus thirteen merges");
+        List<Long> processedOffsets = new ArrayList<>(expiryPlan.getOffsets());
+        assertEquals(q, ledger.expectedNextOffset());
         assertEquals(5, processedOffsets.size(), "T01 must process exactly five offsets");
         for (int i = 0; i < 5; i++) {
             assertEquals(p + i, processedOffsets.get(i).longValue(),
@@ -207,6 +256,7 @@ public class A03TransactionRecoveryIT {
         }
         assertEquals(KafkaStatsConsumerEngine.State.READY, bundle.engine.getState());
         assertEquals(q, bundle.engine.getCurrentOffset());
+        assertEquals(q, bundle.engine.getCommittedOffset());
         assertTrackedParserCounts("T01-parser", bundle);
         bundle.parser.assertCounts(5, 4, 1);
         assertEquals(1, bundle.committer.getReadCallCount());
@@ -250,6 +300,7 @@ public class A03TransactionRecoveryIT {
     @Timeout(30)
     @EnabledIfSystemProperty(named = "a03it.enabled", matches = "true")
     void t02RollbackAfterCasBeforeStatMerge() {
+        A03RunFailureGuard.assertHealthy("t02");
         long p = produceCompactBatch("T02", A03TestMessages.TOPIC_T02, 912001L, 912002L, 912003L);
         resetAndPreseed(A03TestMessages.TASK_T02, A03TestMessages.TOPIC_T02, p);
         A03ExpectedLedger ledger = buildLedgerForTopic(A03TestMessages.TASK_T02,
@@ -260,6 +311,7 @@ public class A03TransactionRecoveryIT {
                 A03TestMessages.TOPIC_T02, 3);
         assertEngineOpenedAt("T02-open", bundle, p,
                 KafkaStatsConsumerEngine.State.READY, 3);
+        advanceFlushInterval(bundle);
 
         int writesBase = faultInterceptor.writeCount();
         FaultCallback fault = new FaultCallback("T02", bundle, ledger, p, 1, false);
@@ -302,6 +354,7 @@ public class A03TransactionRecoveryIT {
     @Timeout(30)
     @EnabledIfSystemProperty(named = "a03it.enabled", matches = "true")
     void t03RollbackAfterCumulativeMergeBeforeRemainingTables() {
+        A03RunFailureGuard.assertHealthy("t03");
         long p = produceCompactBatch("T03", A03TestMessages.TOPIC_T03, 913001L, 913002L, 913003L);
         resetAndPreseed(A03TestMessages.TASK_T03, A03TestMessages.TOPIC_T03, p);
         A03ExpectedLedger ledger = buildLedgerForTopic(A03TestMessages.TASK_T03,
@@ -312,6 +365,7 @@ public class A03TransactionRecoveryIT {
                 A03TestMessages.TOPIC_T03, 3);
         assertEngineOpenedAt("T03-open", bundle, p,
                 KafkaStatsConsumerEngine.State.READY, 3);
+        advanceFlushInterval(bundle);
 
         int writesBase = faultInterceptor.writeCount();
         FaultCallback fault = new FaultCallback("T03", bundle, ledger, p, 2, false);
@@ -354,6 +408,7 @@ public class A03TransactionRecoveryIT {
     @Timeout(30)
     @EnabledIfSystemProperty(named = "a03it.enabled", matches = "true")
     void t04AllWritesExecutedInsideTransactionThenRollback() {
+        A03RunFailureGuard.assertHealthy("t04");
         long p = produceCompactBatch("T04", A03TestMessages.TOPIC_T04, 914001L, 914002L, 914003L);
         resetAndPreseed(A03TestMessages.TASK_T04, A03TestMessages.TOPIC_T04, p);
         A03ExpectedLedger ledger = buildLedgerForTopic(A03TestMessages.TASK_T04,
@@ -364,6 +419,7 @@ public class A03TransactionRecoveryIT {
                 A03TestMessages.TOPIC_T04, 3);
         assertEngineOpenedAt("T04-open", bundle, p,
                 KafkaStatsConsumerEngine.State.READY, 3);
+        advanceFlushInterval(bundle);
 
         int writesBase = faultInterceptor.writeCount();
         FaultCallback fault = new FaultCallback("T04", bundle, ledger, p, 0, true);
@@ -427,6 +483,7 @@ public class A03TransactionRecoveryIT {
     @Timeout(30)
     @EnabledIfSystemProperty(named = "a03it.enabled", matches = "true")
     void t05PostCommitCallerFailureThenFollowUpRecord() {
+        A03RunFailureGuard.assertHealthy("t05");
         long p = produceCompactBatch("T05", A03TestMessages.TOPIC_T05,
                 915001L, 915002L, 915003L);
         long qInitial = p + 3;
@@ -446,9 +503,10 @@ public class A03TransactionRecoveryIT {
         bundle.committer.setPostCommitHook(() -> {
             assertFalse(TransactionSynchronizationManager.isActualTransactionActive(),
                     "T05 post-commit hook must run after transaction commit");
-            A03CountingConsumerFactory.PollEvent poll = lastNonEmptyPoll(bundle.factory);
-            List<A03ExpectedLedger.PolledRecord> slice = toPolledRecords(poll);
-            A03ExpectedLedger.BatchPlan plan = ledger.previewPollSlice(p, slice);
+            A03ExpectedLedger.BatchPlan plan = ledger.previewCommitRange(p,
+                    collectPolledRange("T05-hook", bundle,
+                            A03TestMessages.TOPIC_T05, p,
+                            bundle.engine.getCurrentOffset()));
             if (plan.getValidCount() < 1) {
                 throw new AssertionError("T05 hook batch has no valid record");
             }
@@ -488,33 +546,34 @@ public class A03TransactionRecoveryIT {
                     "T05 simulated caller-observed failure after commit");
         });
 
-        int attempts = 0;
-        while (bundle.committer.getPostCommitHookInvocationCount() == 0
-                && attempts < MAX_FAULT_ATTEMPTS) {
-            int commitsBefore = bundle.committer.getCommitCallCount();
-            int writesBefore = faultInterceptor.writeCount();
-            int parsesBefore = bundle.parser.getTotalCalls();
-            bundle.engine.processOnce();
-            if (bundle.committer.getPostCommitHookInvocationCount() == 0) {
-                assertEquals(commitsBefore, bundle.committer.getCommitCallCount(),
-                        "T05 commit must not occur before hook invocation");
-                assertEquals(writesBefore, faultInterceptor.writeCount(),
-                        "T05 writes must not occur before hook invocation");
-                assertEquals(parsesBefore, bundle.parser.getTotalCalls(),
-                        "T05 parse must not occur on empty poll");
-            }
-            attempts++;
-        }
+        // t=0s: poll initial three records into memory; interval not reached so no commit/hook
+        A03ExpectedLedger.BatchPlan pollPlan = processOnceDeferredPoll(
+                "T05-initial-poll", bundle, ledger, qInitial);
+        assertEquals(2, pollPlan.getValidCount());
+        assertEquals(1, pollPlan.getInvalidCount());
+        assertEquals(0, bundle.committer.getPostCommitHookInvocationCount(),
+                "T05 hook must not run before expiry");
+        assertEquals(0, bundle.committer.getCommitCallCount(),
+                "T05 must not commit before the flush interval expires");
+
+        // t=60s: tail check at end commits [p,qInitial) without polling, then hook throws
+        advanceFlushInterval(bundle);
+        int pollsBeforeTail = session(bundle).pollCount();
+        int parsesBeforeTail = bundle.parser.getTotalCalls();
+        bundle.engine.processOnce();
+        assertEquals(pollsBeforeTail, session(bundle).pollCount(),
+                "T05 tail commit must not poll again");
+        assertEquals(parsesBeforeTail, bundle.parser.getTotalCalls(),
+                "T05 tail commit must not parse again");
         assertEquals(1, bundle.committer.getPostCommitHookInvocationCount(),
                 "T05 post-commit hook must be invoked exactly once");
         A03ExpectedLedger.BatchPlan initialPlan = planRef.get();
         assertNotNull(initialPlan, "T05 hook must capture the committed batch plan");
         assertEquals(8, initialPlan.getWrites().size());
+        assertEquals(3, initialPlan.getOffsets().size());
         assertTrue(initialPlan.getValidCount() >= 1);
         assertNotNull(txSidRef.get());
-        addAndAssertParserCounts("T05-initial-parser", bundle,
-                initialPlan.getOffsets().size(), initialPlan.getValidCount(),
-                initialPlan.getInvalidCount());
+        assertTrackedParserCounts("T05-initial-parser", bundle);
 
         assertEquals(1, bundle.committer.getCommitCallCount());
         A03CommitBoundaryCommitter.CallRecord commit = bundle.committer.getLastCommit();
@@ -522,6 +581,10 @@ public class A03TransactionRecoveryIT {
         assertFalse(commit.isFailed());
         assertFalse(commit.isInjected());
         assertNull(commit.getExceptionClass());
+        assertNull(commit.getRootCauseClass());
+        assertEquals(0, commit.getInjectedFaultHits());
+        assertFalse(commit.hasInjectedFaultCause());
+        assertFalse(commit.isVerificationFailure());
         assertEquals(p, commit.getOldOffset().longValue());
         assertEquals(initialPlan.getNewOffset(), commit.getNewOffset().longValue());
         assertEquals(Boolean.TRUE, commit.getHasIncrements());
@@ -529,6 +592,17 @@ public class A03TransactionRecoveryIT {
         assertEquals(initialPlan.getBatchError(), commit.getTotalError());
         assertEquals("PostCommitInjectedException",
                 commit.getPostCommitHookExceptionClass());
+        assertEquals("PostCommitInjectedException",
+                commit.getPostCommitHookRootCauseClass());
+        assertNotNull(commit.getPostCommitHookExceptionChain());
+        assertTrue(commit.getPostCommitHookExceptionChain()
+                        .contains("PostCommitInjectedException"),
+                "T05 post-commit hook chain must name the injected exception");
+        assertEquals(0, commit.getPostCommitHookInjectedFaultHits(),
+                "T05 post-commit hook must not contain interceptor fault hits");
+        assertFalse(commit.hasPostCommitHookInjectedFaultCause());
+        assertFalse(commit.isPostCommitHookVerificationFailure(),
+                "T05 post-commit hook failure is injected, not a verification failure");
         assertEquals(1, bundle.committer.getPostCommitHookInvocationCount());
         assertEquals(2, bundle.committer.getReadCallCount(),
                 "T05 must perform one open read and one recovery read");
@@ -540,9 +614,11 @@ public class A03TransactionRecoveryIT {
         assertEquals(0, bundle.committer.getInitializeCallCount());
         assertEquals(0, bundle.committer.getInjectedReadFailureCount());
         assertTrue(bundle.sleeper.getSleeps().isEmpty());
-        assertEquals(KafkaStatsConsumerEngine.State.READY, bundle.engine.getState());
+        assertEquals(KafkaStatsConsumerEngine.State.WAITING_END, bundle.engine.getState(),
+                "T05 confirmed commit at end must settle in WAITING_END");
         assertEquals(initialPlan.getNewOffset(), bundle.engine.getCurrentOffset(),
                 "Engine must recover to committed Q");
+        assertEquals(initialPlan.getNewOffset(), bundle.engine.getCommittedOffset());
 
         ledger.commitPreview(initialPlan);
         A03IndependentSnapshotVerifier.DbSnapshot afterInitial =
@@ -562,11 +638,12 @@ public class A03TransactionRecoveryIT {
         ledger.registerMessage(qInitial, followUp);
 
         long qFinal = qInitial + 1;
-        int rounds = 0;
-        while (ledger.expectedNextOffset() < qFinal && rounds < MAX_BATCH_ROUNDS) {
-            processOnceAndVerifyCommittedBatch("T05-after-fu-" + rounds, bundle, ledger);
-            rounds++;
-        }
+        advanceFlushInterval(bundle);
+        A03ExpectedLedger.BatchPlan fuPlan = processOnceAndVerifyCommittedBatch(
+                "T05-after-fu", bundle, ledger);
+        assertNotNull(fuPlan, "T05 FU batch must commit");
+        assertEquals(qInitial, fuPlan.getOldOffset());
+        assertEquals(qFinal, fuPlan.getNewOffset());
         assertEquals(qFinal, ledger.expectedNextOffset(),
                 "T05 must consume FU record exactly once");
         assertEquals(qFinal, bundle.engine.getCurrentOffset());
@@ -597,6 +674,7 @@ public class A03TransactionRecoveryIT {
     @Timeout(30)
     @EnabledIfSystemProperty(named = "a03it.enabled", matches = "true")
     void t06ConsumerCloseAndNewEngineResumeFromCommittedOffset() {
+        A03RunFailureGuard.assertHealthy("t06");
         long p = produceCompactBatch("T06", A03TestMessages.TOPIC_T06,
                 916001L, 916002L, 916003L);
         long qInitial = p + 3;
@@ -609,6 +687,7 @@ public class A03TransactionRecoveryIT {
                 A03TestMessages.TOPIC_T06, 3);
         assertEngineOpenedAt("T06-e1-open", engine1, p,
                 KafkaStatsConsumerEngine.State.READY, 3);
+        advanceFlushInterval(engine1);
         int rounds = 0;
         while (ledger.expectedNextOffset() < qInitial && rounds < MAX_BATCH_ROUNDS) {
             processOnceAndVerifyCommittedBatch("T06-e1-batch-" + rounds, engine1, ledger);
@@ -652,6 +731,7 @@ public class A03TransactionRecoveryIT {
                 "T06 restart must use a new engine instance");
         assertEngineOpenedAt("T06-e2-open", engine2, qInitial,
                 KafkaStatsConsumerEngine.State.READY, 3);
+        advanceFlushInterval(engine2);
 
         long qFinal = qInitial + 1;
         List<Long> fuOffsets = new ArrayList<>();
@@ -707,6 +787,7 @@ public class A03TransactionRecoveryIT {
     @Timeout(30)
     @EnabledIfSystemProperty(named = "a03it.enabled", matches = "true")
     void t07RecoveryReadFiniteFailuresThenResumeAndCommit() {
+        A03RunFailureGuard.assertHealthy("t07");
         long p = produceCompactBatch("T07", A03TestMessages.TOPIC_T07,
                 917001L, 917002L, 917003L);
         long q = p + 3;
@@ -719,6 +800,7 @@ public class A03TransactionRecoveryIT {
                 A03TestMessages.TOPIC_T07, 3);
         assertEngineOpenedAt("T07-open", bundle, p,
                 KafkaStatsConsumerEngine.State.READY, 3);
+        advanceFlushInterval(bundle);
 
         int writesBase = faultInterceptor.writeCount();
         bundle.committer.armRecoveryReadFailures(2);
@@ -818,8 +900,9 @@ public class A03TransactionRecoveryIT {
         assertTrackedParserCounts("T07-final-parser", bundle);
         assertEquals(4, bundle.committer.getReadCallCount());
         assertEquals(2, bundle.committer.getInjectedReadFailureCount());
-        assertEquals(Arrays.asList(RETRY_BACKOFF_MS, RETRY_BACKOFF_MS),
-                bundle.sleeper.getSleeps());
+        assertEquals(Arrays.asList(RETRY_BACKOFF_MS, RETRY_BACKOFF_MS, RETRY_BACKOFF_MS),
+                bundle.sleeper.getSleeps(),
+                "T07 recovery failures back off twice and replay backs off once more");
         assertEquals(0, bundle.committer.getInitializeCallCount());
         assertEquals(0, bundle.committer.getPostCommitHookInvocationCount());
         assertCommitChainAfterFailure("T07-commits", bundle.committer, p, failedPlan, q);
@@ -844,6 +927,7 @@ public class A03TransactionRecoveryIT {
     @Timeout(30)
     @EnabledIfSystemProperty(named = "a03it.enabled", matches = "true")
     void t08SerialT08ARollbackRetryRestartThenT08BNewEngineResume() {
+        A03RunFailureGuard.assertHealthy("t08");
         long pA = produceCompactBatch("T08A", A03TestMessages.TOPIC_T08,
                 918101L, 918102L, 918103L);
         long qA = pA + 3;
@@ -856,6 +940,7 @@ public class A03TransactionRecoveryIT {
                 A03TestMessages.TOPIC_T08, 3);
         assertEngineOpenedAt("T08A-e1-open", engineA, pA,
                 KafkaStatsConsumerEngine.State.READY, 3);
+        advanceFlushInterval(engineA);
 
         int writesBaseA = faultInterceptor.writeCount();
         FaultCallback faultA = new FaultCallback("T08A", engineA, ledgerA, pA, 2, false);
@@ -895,6 +980,9 @@ public class A03TransactionRecoveryIT {
                 failedPlanA.getValidCount() + 2, failedPlanA.getInvalidCount() + 1);
         assertTrackedParserCounts("T08A-final-parser", engineA);
         assertEquals(0, engineA.committer.getInjectedReadFailureCount());
+        assertEquals(Collections.singletonList(RETRY_BACKOFF_MS),
+                engineA.sleeper.getSleeps(),
+                "T08A replay after rollback must back off once");
         assertEquals(0, engineA.committer.getInitializeCallCount());
         assertEquals(0, engineA.committer.getPostCommitHookInvocationCount());
         assertCommitChainAfterFailure("T08A-commits", engineA.committer, pA, failedPlanA, qA);
@@ -953,6 +1041,7 @@ public class A03TransactionRecoveryIT {
                 A03TestMessages.TOPIC_T08, 3);
         assertEngineOpenedAt("T08B-e1-open", engineB, pB,
                 KafkaStatsConsumerEngine.State.READY, 3);
+        advanceFlushInterval(engineB);
         int writesBaseB = faultInterceptor.writeCount();
         FaultCallback faultB = new FaultCallback("T08B", engineB, ledgerB, pB, 0, true);
         faultB.install();
@@ -1008,6 +1097,7 @@ public class A03TransactionRecoveryIT {
         assertNotSame(engineB.factory, engineB2.factory);
         assertEngineOpenedAt("T08B-e2-open", engineB2, pB,
                 KafkaStatsConsumerEngine.State.READY, 3);
+        advanceFlushInterval(engineB2);
         int roundsB = 0;
         while (ledgerB.expectedNextOffset() < qB && roundsB < MAX_BATCH_ROUNDS) {
             processOnceAndVerifyCommittedBatch("T08B-retry-" + roundsB, engineB2, ledgerB);
@@ -1018,6 +1108,8 @@ public class A03TransactionRecoveryIT {
         assertEquals(KafkaStatsConsumerEngine.State.READY, engineB2.engine.getState());
         engineB2.parser.assertCounts(3, 2, 1);
         assertTrackedParserCounts("T08B-e2-parser", engineB2);
+        assertTrue(engineB2.sleeper.getSleeps().isEmpty(),
+                "T08B fresh engine must commit without replay backoff");
         assertSuccessfulCommitChain("T08B-e2-commits", engineB2.committer, pB, qB);
         List<A03CountingConsumerFactory.PollRecord> pollsB =
                 assertPolledSlicesWithin("T08B-restart-polls", engineB2.factory,
@@ -1132,13 +1224,23 @@ public class A03TransactionRecoveryIT {
         A03CommitBoundaryCommitter committer =
                 new A03CommitBoundaryCommitter(batchService);
         RecordingSleeper sleeper = new RecordingSleeper();
+        FakeMonotonicClock monotonicClock = new FakeMonotonicClock();
         KafkaStatsConsumerEngine engine = new KafkaStatsConsumerEngine(taskCode, topic,
-                batchSize, clientProperties, properties, factory, committer, parser,
-                new KafkaBatchAggregator(), Clock.systemUTC(), sleeper);
+                batchSize, FLUSH_INTERVAL_SECONDS, clientProperties, properties, factory,
+                committer, parser, new KafkaBatchAggregator(), Clock.systemUTC(),
+                monotonicClock, sleeper);
         EngineBundle bundle = new EngineBundle(label, taskCode, topic, factory, parser,
-                committer, sleeper, engine);
+                committer, sleeper, monotonicClock, engine);
         engines.add(engine);
         return bundle;
+    }
+
+    private void advanceFlushInterval(EngineBundle bundle) {
+        advanceSeconds(bundle, FLUSH_INTERVAL_SECONDS);
+    }
+
+    private void advanceSeconds(EngineBundle bundle, long seconds) {
+        bundle.clock.advanceSeconds(seconds);
     }
 
     private void resetAndPreseed(String taskCode, String topic, long baselineOffset) {
@@ -1392,17 +1494,92 @@ public class A03TransactionRecoveryIT {
                 label + ": client.id must contain A03TR01");
     }
 
+    /**
+     * 未到提交间隔的单轮 poll：只允许 Q 前移，P、五表、写入、提交与计时均保持不变。
+     */
+    private A03ExpectedLedger.BatchPlan processOnceDeferredPoll(
+            String label, EngineBundle bundle, A03ExpectedLedger ledger,
+            long expectedNewOffset) {
+        A03RunFailureGuard.assertHealthy(label);
+        long expectedP = ledger.expectedNextOffset();
+        long qBefore = bundle.engine.getCurrentOffset();
+        assertEquals(expectedP, bundle.engine.getCommittedOffset(),
+                label + ": engine committed P must equal ledger P before poll");
+        assertTrue(expectedNewOffset > qBefore,
+                label + ": deferred poll must advance Q");
+        A03IndependentSnapshotVerifier.DbSnapshot preSnapshot =
+                verifier.readSnapshot(ledger.getTaskCode(), ledger.getTopic());
+        verifier.assertSnapshotMatches(label + "-pre", preSnapshot,
+                ledger.expectedSnapshot());
+        int pollsBefore = session(bundle).pollCount();
+        int writesBefore = faultInterceptor.writeCount();
+        int commitsBefore = bundle.committer.getCommitCallCount();
+        int readsBefore = bundle.committer.getReadCallCount();
+        int sleepsBefore = bundle.sleeper.getSleeps().size();
+
+        bundle.engine.processOnce();
+
+        assertEquals(readsBefore, bundle.committer.getReadCallCount(),
+                label + ": deferred poll must not perform recovery reads");
+        List<A03CountingConsumerFactory.PollEvent> newPolls =
+                newPollsSince(bundle, pollsBefore);
+        assertEquals(1, newPolls.size(),
+                label + ": deferred round must perform exactly one poll");
+        A03CountingConsumerFactory.PollEvent poll = newPolls.get(0);
+        assertFalse(poll.isEmpty(), label + ": deferred poll must be non-empty");
+        List<A03ExpectedLedger.PolledRecord> pollRecords = toPolledRecords(poll);
+        assertEquals(qBefore, pollRecords.get(0).getOffset(),
+                label + ": poll must start at current Q");
+        assertEquals(expectedNewOffset - qBefore, pollRecords.size(),
+                label + ": poll size mismatch");
+        A03ExpectedLedger.BatchPlan pollPlan =
+                ledger.previewPollSlice(qBefore, pollRecords);
+        assertEquals(expectedNewOffset, bundle.engine.getCurrentOffset(),
+                label + ": Q must advance to expectedNewOffset");
+        assertEquals(expectedP, bundle.engine.getCommittedOffset(),
+                label + ": P must remain unchanged before expiry");
+        assertEquals(KafkaStatsConsumerEngine.State.READY, bundle.engine.getState(),
+                label + ": deferred poll must keep engine READY");
+        assertEquals(commitsBefore, bundle.committer.getCommitCallCount(),
+                label + ": non-due poll must not commit");
+        assertEquals(writesBefore, faultInterceptor.writeCount(),
+                label + ": non-due poll must not write");
+        assertEquals(sleepsBefore, bundle.sleeper.getSleeps().size(),
+                label + ": non-due READY poll must not sleep");
+        addAndAssertParserCounts(label + "-parser", bundle, pollRecords.size(),
+                pollPlan.getValidCount(), pollPlan.getInvalidCount());
+        A03IndependentSnapshotVerifier.DbSnapshot postSnapshot =
+                verifier.readSnapshot(ledger.getTaskCode(), ledger.getTopic());
+        verifier.assertSnapshotMatches(label + "-post", postSnapshot,
+                ledger.expectedSnapshot());
+        assertEquals(expectedP, postSnapshot.getNextOffset(),
+                label + ": database P must stay unchanged before expiry");
+        evidence.append(label).append(" deferredPoll offsets=")
+                .append(pollPlan.getOffsets()).append(" q=").append(expectedNewOffset)
+                .append(" committedP=").append(bundle.engine.getCommittedOffset())
+                .append(" sleeps=").append(bundle.sleeper.getSleeps()).append('\n');
+        return pollPlan;
+    }
+
+    /**
+     * 到期提交轮：允许跨批区间、0 或 1 次 poll；按完整 [P,Q) 独立构造预期并校验
+     * 写序列、CAS、同键合并、提交记录与成功后状态。
+     */
     private A03ExpectedLedger.BatchPlan processOnceAndVerifyCommittedBatch(
             String label, EngineBundle bundle, A03ExpectedLedger ledger) {
+        A03RunFailureGuard.assertHealthy(label);
         A03IndependentSnapshotVerifier.DbSnapshot preSnapshot =
                 verifier.readSnapshot(ledger.getTaskCode(), ledger.getTopic());
         verifier.assertSnapshotMatches(label + "-pre", preSnapshot,
                 ledger.expectedSnapshot());
         long expectedStart = ledger.expectedNextOffset();
+        long qBefore = bundle.engine.getCurrentOffset();
         int pollsBefore = session(bundle).pollCount();
         int writesBefore = faultInterceptor.writeCount();
         int commitsBefore = bundle.committer.getCommitCallCount();
         int readsBefore = bundle.committer.getReadCallCount();
+        int parsesBefore = bundle.parser.getTotalCalls();
+        int sleepsBefore = bundle.sleeper.getSleeps().size();
 
         bundle.engine.processOnce();
 
@@ -1410,29 +1587,59 @@ public class A03TransactionRecoveryIT {
                 label + ": committed consumption must not perform recovery reads");
         List<A03CountingConsumerFactory.PollEvent> newPolls =
                 newPollsSince(bundle, pollsBefore);
-        assertEquals(1, newPolls.size(),
-                label + ": each READY processOnce must perform exactly one poll");
-        A03CountingConsumerFactory.PollEvent poll = newPolls.get(0);
-        if (poll.isEmpty()) {
-            assertEquals(commitsBefore, bundle.committer.getCommitCallCount(),
-                    label + ": empty poll must not commit");
-            assertEquals(writesBefore, faultInterceptor.writeCount(),
-                    label + ": empty poll must not write");
-            assertTrackedParserCounts(label + "-empty-poll-parser", bundle);
-            assertEquals(expectedStart, bundle.engine.getCurrentOffset(),
-                    label + ": empty poll must not move engine offset");
-            assertEquals(KafkaStatsConsumerEngine.State.READY, bundle.engine.getState(),
-                    label + ": empty poll must keep engine READY");
-            evidence.append(label).append(" empty_poll offset=").append(expectedStart)
-                    .append('\n');
-            return null;
+        assertTrue(newPolls.size() <= 1,
+                label + ": each processOnce round must perform at most one poll");
+        long newQ = bundle.engine.getCurrentOffset();
+        assertTrue(newQ > expectedStart,
+                label + ": committed round must advance Q past P: " + newQ
+                        + " vs " + expectedStart);
+        List<A03ExpectedLedger.PolledRecord> pollRecords = Collections.emptyList();
+        A03ExpectedLedger.BatchPlan pollPlan = null;
+        if (newPolls.size() == 1) {
+            A03CountingConsumerFactory.PollEvent poll = newPolls.get(0);
+            assertFalse(poll.isEmpty(), label + ": due round poll must be non-empty");
+            pollRecords = toPolledRecords(poll);
+            assertEquals(qBefore, pollRecords.get(0).getOffset(),
+                    label + ": poll must start at previous Q");
+            assertEquals(newQ - qBefore, pollRecords.size(),
+                    label + ": poll must cover Q advancement");
+            pollPlan = ledger.previewPollSlice(qBefore, pollRecords);
+            assertEquals(KafkaStatsConsumerEngine.State.READY,
+                    bundle.engine.getState(),
+                    label + ": due batch poll must keep engine READY");
+            int sleepsDelta = bundle.sleeper.getSleeps().size() - sleepsBefore;
+            assertTrue(sleepsDelta == 0 || sleepsDelta == 1,
+                    label + ": due batch may only add replay backoff sleep");
+            if (sleepsDelta == 1) {
+                assertEquals(RETRY_BACKOFF_MS,
+                        bundle.sleeper.getSleeps().get(sleepsBefore).longValue(),
+                        label + ": only replay backoff sleep is allowed before poll");
+            }
+        } else {
+            assertEquals(qBefore, newQ,
+                    label + ": tail commit without poll must not move Q");
+            assertEquals(KafkaStatsConsumerEngine.State.WAITING_END,
+                    bundle.engine.getState(),
+                    label + ": tail commit at end must enter WAITING_END");
+            assertEquals(sleepsBefore + 1, bundle.sleeper.getSleeps().size(),
+                    label + ": tail commit must pause pollTimeoutMs once");
+            assertEquals(POLL_TIMEOUT_MS,
+                    bundle.sleeper.getSleeps().get(sleepsBefore).longValue(),
+                    label + ": tail commit pause duration mismatch");
+            assertEquals(parsesBefore, bundle.parser.getTotalCalls(),
+                    label + ": tail commit without poll must not parse");
         }
-        List<A03ExpectedLedger.PolledRecord> slice = toPolledRecords(poll);
-        A03ExpectedLedger.BatchPlan plan = ledger.previewPollSlice(expectedStart, slice);
+        List<A03ExpectedLedger.PolledRecord> range = collectPolledRange(label,
+                bundle, ledger.getTopic(), expectedStart, newQ);
+        A03ExpectedLedger.BatchPlan plan =
+                ledger.previewCommitRange(expectedStart, range);
+        assertEquals(newQ, plan.getNewOffset(),
+                label + ": plan newOffset must equal engine Q");
         validateBatchWrites(label, plan, faultInterceptor.getWrites(), writesBefore);
         assertEquals(commitsBefore + 1, bundle.committer.getCommitCallCount(),
                 label + ": expected exactly one commit call");
         A03CommitBoundaryCommitter.CallRecord commit = bundle.committer.getLastCommit();
+        assertNotNull(commit, label + ": missing commit record");
         assertTrue(commit.isSucceeded(), label + ": commit must succeed");
         assertFalse(commit.isFailed());
         assertFalse(commit.isInjected());
@@ -1448,12 +1655,14 @@ public class A03TransactionRecoveryIT {
                 label + ": commit success total mismatch");
         assertEquals(plan.getBatchError(), commit.getTotalError(),
                 label + ": commit error total mismatch");
-        assertEquals(plan.getNewOffset(), bundle.engine.getCurrentOffset(),
-                label + ": engine offset must advance to plan newOffset");
-        assertEquals(KafkaStatsConsumerEngine.State.READY, bundle.engine.getState(),
-                label + ": engine state must remain READY");
-        addAndAssertParserCounts(label + "-parser", bundle, slice.size(),
-                plan.getValidCount(), plan.getInvalidCount());
+        assertEquals(newQ, bundle.engine.getCurrentOffset(),
+                label + ": engine offset must equal committed Q");
+        assertEquals(newQ, bundle.engine.getCommittedOffset(),
+                label + ": engine committed offset must equal committed Q");
+        if (pollPlan != null) {
+            addAndAssertParserCounts(label + "-parser", bundle, pollRecords.size(),
+                    pollPlan.getValidCount(), pollPlan.getInvalidCount());
+        }
 
         ledger.commitPreview(plan);
         A03IndependentSnapshotVerifier.DbSnapshot postSnapshot =
@@ -1465,8 +1674,8 @@ public class A03TransactionRecoveryIT {
                 label + ": transaction SID must differ from pre-snapshot SID");
         assertNotEquals(postSnapshot.getSid(), txSid,
                 label + ": transaction SID must differ from post-snapshot SID");
-        evidence.append(label).append(" slice=").append(plan.getOffsets())
-                .append(" valid=").append(plan.getValidCount())
+        evidence.append(label).append(" range=[").append(expectedStart)
+                .append(',').append(newQ).append(") valid=").append(plan.getValidCount())
                 .append(" invalid=").append(plan.getInvalidCount())
                 .append(" writes=").append(plan.getWrites().size())
                 .append(" newOffset=").append(plan.getNewOffset())
@@ -1476,13 +1685,64 @@ public class A03TransactionRecoveryIT {
         return plan;
     }
 
+    /**
+     * 汇总该引擎实际轮询到的完整 [start,end) 记录；容忍回滚重放的同值重复，
+     * 拒绝缺口或同偏移不同值。
+     */
+    private List<A03ExpectedLedger.PolledRecord> collectPolledRange(
+            String label, EngineBundle bundle, String topic, long startInclusive,
+            long endExclusive) {
+        if (endExclusive <= startInclusive) {
+            throw new AssertionError(label + ": empty polled range ["
+                    + startInclusive + ", " + endExclusive + ")");
+        }
+        Map<Long, A03CountingConsumerFactory.PollRecord> byOffset = new LinkedHashMap<>();
+        for (A03CountingConsumerFactory.Session current : bundle.factory.getSessions()) {
+            for (A03CountingConsumerFactory.PollEvent poll : current.getPolls()) {
+                for (A03CountingConsumerFactory.PollRecord record : poll.getRecords()) {
+                    assertEquals(topic, record.getTopic(),
+                            label + ": poll topic mismatch");
+                    assertEquals(0, record.getPartition(),
+                            label + ": poll partition must be 0");
+                    assertNotNull(record.getValue(), label + ": null polled value");
+                    if (record.getOffset() < startInclusive
+                            || record.getOffset() >= endExclusive) {
+                        continue;
+                    }
+                    A03CountingConsumerFactory.PollRecord existing =
+                            byOffset.get(record.getOffset());
+                    if (existing == null) {
+                        byOffset.put(record.getOffset(), record);
+                    } else if (!existing.getValue().equals(record.getValue())) {
+                        throw new AssertionError(label
+                                + ": replayed offset has different value: "
+                                + record.getOffset());
+                    }
+                }
+            }
+        }
+        List<A03ExpectedLedger.PolledRecord> range = new ArrayList<>();
+        for (long offset = startInclusive; offset < endExclusive; offset++) {
+            A03CountingConsumerFactory.PollRecord record = byOffset.get(offset);
+            if (record == null) {
+                throw new AssertionError(label + ": polled range missing offset "
+                        + offset + " in [" + startInclusive + ", " + endExclusive + ")");
+            }
+            range.add(new A03ExpectedLedger.PolledRecord(record.getTopic(),
+                    record.getPartition(), record.getOffset(), record.getValue()));
+        }
+        return range;
+    }
+
     private A03ExpectedLedger.BatchPlan triggerFaultBatch(String label, EngineBundle bundle,
                                                           FaultCallback fault) {
         int attempts = 0;
         while (fault.getTriggerCount() == 0 && attempts < MAX_FAULT_ATTEMPTS) {
+            A03RunFailureGuard.assertHealthy(label + "-attempt-" + attempts);
             int writesBefore = faultInterceptor.writeCount();
             int commitsBefore = bundle.committer.getCommitCallCount();
             int parsesBefore = bundle.parser.getTotalCalls();
+            int pollsBefore = session(bundle).pollCount();
             bundle.engine.processOnce();
             if (fault.getTriggerCount() == 0) {
                 assertEquals(commitsBefore, bundle.committer.getCommitCallCount(),
@@ -1491,8 +1751,18 @@ public class A03TransactionRecoveryIT {
                 assertEquals(writesBefore, faultInterceptor.writeCount(),
                         label + ": writes must not occur before fault trigger, attempt="
                                 + attempts);
-                assertEquals(parsesBefore, bundle.parser.getTotalCalls(),
-                        label + ": parse must not occur on empty poll, attempt=" + attempts);
+                List<A03CountingConsumerFactory.PollEvent> newPolls =
+                        newPollsSince(bundle, pollsBefore);
+                boolean allEmpty = true;
+                for (A03CountingConsumerFactory.PollEvent poll : newPolls) {
+                    if (!poll.isEmpty()) {
+                        allEmpty = false;
+                    }
+                }
+                if (allEmpty) {
+                    assertEquals(parsesBefore, bundle.parser.getTotalCalls(),
+                            label + ": empty poll must not parse, attempt=" + attempts);
+                }
             }
             attempts++;
         }
@@ -1517,6 +1787,19 @@ public class A03TransactionRecoveryIT {
         assertFalse(commit.isInjected(), label + ": commit record must not be injected-flag");
         assertEquals(expectedExceptionClass, commit.getExceptionClass(),
                 label + ": unexpected commit exception class");
+        assertEquals(1, commit.getInjectedFaultHits(),
+                label + ": expected exactly one injected fault hit in chain");
+        assertTrue(commit.hasInjectedFaultCause(),
+                label + ": exception chain must contain injected fault cause");
+        assertFalse(commit.isVerificationFailure(),
+                label + ": injected fault must not be a verification failure");
+        assertEquals(expectedExceptionClass, commit.getRootCauseClass(),
+                label + ": root cause must be the injected fault");
+        assertNotNull(commit.getExceptionChain(),
+                label + ": exception chain description missing");
+        assertTrue(commit.exceptionChainContains(
+                        A03MyBatisFaultInterceptor.InjectedFaultException.class),
+                label + ": exception chain must contain interceptor fault type");
         assertNull(commit.getPostCommitHookExceptionClass(),
                 label + ": unexpected post-commit hook exception");
         assertEquals(expectedOldOffset, commit.getOldOffset().longValue(),
@@ -1602,6 +1885,17 @@ public class A03TransactionRecoveryIT {
         assertFalse(failed.isInjected());
         assertEquals("InjectedFaultException", failed.getExceptionClass(),
                 label + ": first failure must come from interceptor injection");
+        assertEquals(1, failed.getInjectedFaultHits(),
+                label + ": first failure must have exactly one injected fault hit");
+        assertTrue(failed.hasInjectedFaultCause());
+        assertFalse(failed.isVerificationFailure(),
+                label + ": first failure must not be a verification failure");
+        assertEquals("InjectedFaultException", failed.getRootCauseClass(),
+                label + ": first failure root cause must be the injected fault");
+        assertNotNull(failed.getExceptionChain());
+        assertTrue(failed.exceptionChainContains(
+                        A03MyBatisFaultInterceptor.InjectedFaultException.class),
+                label + ": first failure chain must contain interceptor fault type");
         assertEquals(startOffset, failed.getOldOffset().longValue(),
                 label + ": first failed commit old offset");
         assertEquals(failedPlan.getNewOffset(), failed.getNewOffset().longValue(),
@@ -1619,8 +1913,20 @@ public class A03TransactionRecoveryIT {
         assertFalse(first.isFailed());
         assertFalse(first.isInjected());
         assertNull(first.getExceptionClass());
+        assertNull(first.getRootCauseClass());
+        assertEquals(0, first.getInjectedFaultHits());
+        assertFalse(first.isVerificationFailure());
         assertEquals("PostCommitInjectedException", first.getPostCommitHookExceptionClass(),
                 label + ": first commit hook exception class mismatch");
+        assertEquals("PostCommitInjectedException",
+                first.getPostCommitHookRootCauseClass());
+        assertTrue(first.getPostCommitHookExceptionChain()
+                        .contains("PostCommitInjectedException"),
+                label + ": first commit hook chain must name the injected exception");
+        assertEquals(0, first.getPostCommitHookInjectedFaultHits());
+        assertFalse(first.hasPostCommitHookInjectedFaultCause());
+        assertFalse(first.isPostCommitHookVerificationFailure(),
+                label + ": post-commit failure is injected, not verification failure");
         assertEquals(startOffset, first.getOldOffset().longValue(),
                 label + ": first commit old offset mismatch");
         assertEquals(firstNewOffset, first.getNewOffset().longValue(),
@@ -1879,19 +2185,6 @@ public class A03TransactionRecoveryIT {
         return new ArrayList<>(polls.subList(pollsBefore, polls.size()));
     }
 
-    private static A03CountingConsumerFactory.PollEvent lastNonEmptyPoll(
-            A03CountingConsumerFactory factory) {
-        A03CountingConsumerFactory.Session session = factory.lastSession();
-        List<A03CountingConsumerFactory.PollEvent> polls = session.getPolls();
-        for (int i = polls.size() - 1; i >= 0; i--) {
-            if (!polls.get(i).isEmpty()) {
-                return polls.get(i);
-            }
-        }
-        throw new AssertionError("No non-empty poll recorded for session "
-                + session.getLabel());
-    }
-
     private static List<A03ExpectedLedger.PolledRecord> toPolledRecords(
             A03CountingConsumerFactory.PollEvent poll) {
         List<A03ExpectedLedger.PolledRecord> records = new ArrayList<>();
@@ -1908,6 +2201,23 @@ public class A03TransactionRecoveryIT {
             throw new IllegalStateException("Required system property is missing: " + name);
         }
         return value.trim();
+    }
+
+    private static final class FakeMonotonicClock
+            implements KafkaStatsConsumerEngine.MonotonicClock {
+        private long nanos;
+
+        @Override
+        public synchronized long nanoTime() {
+            return nanos;
+        }
+
+        synchronized void advanceSeconds(long seconds) {
+            if (seconds <= 0) {
+                throw new IllegalArgumentException("seconds must be positive");
+            }
+            nanos = Math.addExact(nanos, Math.multiplyExact(seconds, 1_000_000_000L));
+        }
     }
 
     private static final class RecordingSleeper implements KafkaStatsConsumerEngine.Sleeper {
@@ -1931,6 +2241,7 @@ public class A03TransactionRecoveryIT {
         private final A03CountingParser parser;
         private final A03CommitBoundaryCommitter committer;
         private final RecordingSleeper sleeper;
+        private final FakeMonotonicClock clock;
         private final KafkaStatsConsumerEngine engine;
         private int trackedParseTotal;
         private int trackedParseValid;
@@ -1939,7 +2250,8 @@ public class A03TransactionRecoveryIT {
         private EngineBundle(String label, String taskCode, String topic,
                              A03CountingConsumerFactory factory, A03CountingParser parser,
                              A03CommitBoundaryCommitter committer,
-                             RecordingSleeper sleeper, KafkaStatsConsumerEngine engine) {
+                             RecordingSleeper sleeper, FakeMonotonicClock clock,
+                             KafkaStatsConsumerEngine engine) {
             this.label = label;
             this.taskCode = taskCode;
             this.topic = topic;
@@ -1947,6 +2259,7 @@ public class A03TransactionRecoveryIT {
             this.parser = parser;
             this.committer = committer;
             this.sleeper = sleeper;
+            this.clock = clock;
             this.engine = engine;
         }
     }
@@ -2003,10 +2316,10 @@ public class A03TransactionRecoveryIT {
                 throw new AssertionError(label + ": invalid write index " + writeIndex);
             }
             if (plan == null) {
-                A03CountingConsumerFactory.PollEvent poll =
-                        lastNonEmptyPoll(bundle.factory);
-                List<A03ExpectedLedger.PolledRecord> slice = toPolledRecords(poll);
-                plan = ledger.previewPollSlice(expectedStartOffset, slice);
+                long targetQ = bundle.engine.getCurrentOffset();
+                List<A03ExpectedLedger.PolledRecord> range = collectPolledRange(
+                        label, bundle, ledger.getTopic(), expectedStartOffset, targetQ);
+                plan = ledger.previewCommitRange(expectedStartOffset, range);
                 if (plan.getValidCount() < 1) {
                     throw new AssertionError(label
                             + ": fault batch must contain at least one valid record");
