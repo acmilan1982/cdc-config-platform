@@ -4,9 +4,11 @@
 
 ## 大屏展示优化（2026-12-22）
 
-[初版](prompts/LARGE-SCREEN-DISPLAY-OPTIMIZATION-001.md) 与 [R1](prompts/LARGE-SCREEN-DISPLAY-OPTIMIZATION-001-R1.md) 已合并发布于 `9432f74`。Agent 回传 130 项定向测试、76 项浏览器检查及构建通过，负责人已接受视觉效果。远程源码复审发现分时图标签在边界偏移后可能与当前小时标记重叠，转 [R2](prompts/LARGE-SCREEN-DISPLAY-OPTIMIZATION-001-R2.md) 修正。
+**实现已接受（`IMPLEMENTED_ACCEPTED`）。** [初版](prompts/LARGE-SCREEN-DISPLAY-OPTIMIZATION-001.md) 与 [R1](prompts/LARGE-SCREEN-DISPLAY-OPTIMIZATION-001-R1.md) 合并于 `9432f74`，负责人已在开发环境目测并接受展示效果。[R2](prompts/LARGE-SCREEN-DISPLAY-OPTIMIZATION-001-R2.md) 修正分时峰值边界避让，最终代码 `7633bf82f99c9891313663461214364786a1a642` 已通过远程源码复审。此结论限前端展示，不代表生产发布。
 
-[R47～R51](REQUIREMENTS.md#display-optimization) 需求不变。[A65～A70](ACCEPTANCE.md#display-checks) 正式验收尚未收口。R2 已登记，待实施及复审，重点复核 A67。与 Kafka 专项独立跟踪。
+- [R47～R51](REQUIREMENTS.md#display-optimization) 涵盖中央动态单位及居中、左侧两张机构卡、双图峰值和精确悬停、七日曲线及目标库整数错误量。详见[实现入口](DESIGN.md#display-design)与[现行界面](UI.md#display-ui)。沿用 `/large-screen`、`GET /api/large-screen/dashboard`、原刷新机制及数据源，未改变接口、表结构或统计事务。
+- [A65～A70 证据与状态](ACCEPTANCE.md#display-checks) 已回写。R1 定向测试 130 项、浏览器检查 76 项及 R2 定向测试 40 项均通过。正式执行状态仍为 `NOT_RUN`，不重复累计各轮用例。既有最小布局高度 900px 限制保留。
+- 下一步回到 Kafka 专项步骤 5，离线适配 A03 测试和 O2-A 五项修正。A03 仍为 `BLOCKED`，A48～A64 仍为 `NOT_RUN`，不沿用历史写入授权。
 
 ## Kafka 跨批聚合与按时间写入（2026-12-21 修订）
 

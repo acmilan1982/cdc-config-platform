@@ -1,6 +1,6 @@
 # 数据同步观测中心 · 功能设计
 
-状态：`APPROVED`。2026-12-07，依据 [R01～R12](REQUIREMENTS.md) 和 [A01～A12](ACCEPTANCE.md) 编制。2026-12-08 负责人确认功能设计无误，审阅版本 `551465e2a0bca97b5bc114ecad32ddd92b887f5f`。本文描述目标实现，现场核验和验收待执行。
+状态：`APPROVED`。2026-12-07，依据 [R01～R12](REQUIREMENTS.md) 和 [A01～A12](ACCEPTANCE.md) 编制。2026-12-08 负责人确认功能设计无误，审阅版本 `551465e2a0bca97b5bc114ecad32ddd92b887f5f`。该记录为初版设计。展示变更见[现行展示实现](#display-design)。
 
 ## 一条日志如何进入大屏
 
@@ -197,3 +197,16 @@ cdc:
 - 对比同一组实际 poll 切片和输入，确认最终统计、位点一致且正常统计提交次数减少。记录 SQL 次数、耗时、吞吐量、实际消息数与不同键数量。内存受统计键基数影响，追赶跨多日积压时关注峰值和故障重放成本。每轮只保留本次解析数据和区间聚合，禁止跨轮保存原始消息列表。
 - API 与 UI 核对结论：沿用 [Dashboard 接口](API.md) 与[页面行为](UI.md)。dataUpdateTime 仍取已提交汇总结果时间，单独推进位点不改变它。间隔不保证端到端延迟，页面可见时仍每 60 秒刷新，隐藏暂停、恢复立即刷新。无新接口、菜单或配置页面。
 - 原 A03 R3 暂缓。后续将测试预期从单次 poll 改为完整提交区间，保留各次 poll 证据。先解决拦截时序、异常链、失败停止、Oracle 目标校验和 Kafka Topic 归属检查。真实验证与清理另批，不继承旧授权。
+
+<a id="display-design"></a>
+
+## 现行展示实现（2026-12-22，R47～R51）
+
+[展示需求](REQUIREMENTS.md#display-optimization) 适用于 `9432f74` 和 `7633bf8`。下述规则优先于历史版本同项描述。实现目录为 [frontend/src/views/large-screen](../../../frontend/src/views/large-screen/)。
+
+1. `LargeScreenCenter.vue` 分别以 todaySync、cumulativeSync 调用 `formatSyncCount`。按原值选单位，万、亿按整数商余数四舍五入。精确悬停和目标库错误量调用 `formatRaw`。柱高、排序和错误判断使用原始值。
+2. `LargeScreenLeft.vue` 从同一快照的完整 todaySourceDatabases 逐行统计 totalCount > 0，未同步数取总行数减已同步数。沿用 ID 口径，不按名称去重，不依赖可见行或滚动副本。
+3. `LargeScreenRight.vue` 保留七日双系列，折线 smooth 为 0.2。两图取时间顺序第一个正最大值，忽略未来空值，全零无峰。标签复用 `formatPeakWan`，峰值提示绑定原始时间和整数，独立于偏移后的横坐标。刷新先隐藏旧提示再更新图表。
+4. `peakLabel.ts` 先用 computePeakLabelDx 处理绘图区边界。分时图在峰值靠近顶部时按校正后的左右缘与当前小时标记比较；满足间隙即复用边界偏移，否则优先选择可容纳标签的一侧。返回相对原峰中心的总偏移，渲染时按 0.5px 取整。刷新、主题和尺寸变化后重算。
+
+本次未修改服务端、API、数据库、刷新周期或 Kafka 消费逻辑。验证记录见 [A65～A70](ACCEPTANCE.md#display-checks)。
