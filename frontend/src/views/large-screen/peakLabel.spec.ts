@@ -91,4 +91,65 @@ describe('computeHourlyPeakLabelDx 分时峰值标签避让（R49）', () => {
     expect(computeHourlyPeakLabelDx(100, plotLeft, plotRight, labelWidth, markerWidth, clear, gap, 300))
       .toBe(computePeakLabelDx(100, plotLeft, plotRight, labelWidth, clear))
   })
+
+  it('左端边界校正后与当前小时标记重叠时改放到能放下的一侧', () => {
+    const right = 432
+    const labelWidth = 78
+    const markerWidth = 28
+    const gap = 4
+    const peakX = 9
+    const currentHourX = 81
+    const dx = computeHourlyPeakLabelDx(peakX, plotLeft, right, labelWidth, markerWidth, clear, gap, currentHourX)
+    const labelLeft = peakX - labelWidth / 2 + dx
+    const labelRight = peakX + labelWidth / 2 + dx
+    const markerLeft = currentHourX - markerWidth / 2
+    const markerRight = currentHourX + markerWidth / 2
+
+    // 仅做边界校正时标签为 [12,90]，与标记 [67,95] 重叠 23px；修正后应完整放入且保留间隙
+    expect(dx).not.toBe(computePeakLabelDx(peakX, plotLeft, right, labelWidth, clear))
+    expect(labelLeft).toBeGreaterThanOrEqual(plotLeft + clear)
+    expect(labelRight).toBeLessThanOrEqual(right - clear)
+    expect(labelLeft >= markerRight + gap || labelRight + gap <= markerLeft).toBe(true)
+  })
+
+  it('右端镜像几何边界校正后与当前小时标记重叠时改放到能放下的一侧', () => {
+    const right = 432
+    const labelWidth = 78
+    const markerWidth = 28
+    const gap = 4
+    const peakX = 423
+    const currentHourX = 351
+    const dx = computeHourlyPeakLabelDx(peakX, plotLeft, right, labelWidth, markerWidth, clear, gap, currentHourX)
+    const labelLeft = peakX - labelWidth / 2 + dx
+    const labelRight = peakX + labelWidth / 2 + dx
+    const markerLeft = currentHourX - markerWidth / 2
+    const markerRight = currentHourX + markerWidth / 2
+
+    // 仅做边界校正时标签为 [342,420]，与标记 [337,365] 重叠 23px；修正后应完整放入且保留间隙
+    expect(dx).not.toBe(computePeakLabelDx(peakX, plotLeft, right, labelWidth, clear))
+    expect(labelLeft).toBeGreaterThanOrEqual(plotLeft + clear)
+    expect(labelRight).toBeLessThanOrEqual(right - clear)
+    expect(labelLeft >= markerRight + gap || labelRight + gap <= markerLeft).toBe(true)
+  })
+
+  it('边界校正后仍无碰撞或恰好满足间隙时直接返回边界偏移', () => {
+    const right = 432
+    const labelWidth = 78
+    const markerWidth = 28
+    const gap = 4
+
+    // 首小时峰值靠近左边界，时间标记在右侧较远位置：只需边界偏移，不再额外移动
+    const boundaryOnly = computeHourlyPeakLabelDx(5, plotLeft, right, labelWidth, markerWidth, clear, gap, 300)
+    expect(boundaryOnly).toBe(computePeakLabelDx(5, plotLeft, right, labelWidth, clear))
+
+    // 边界校正后标签右缘与时间标记左缘恰好相距 gap：仍直接返回边界偏移
+    const peakX = 9
+    const currentHourX = 108
+    const exactGap = computeHourlyPeakLabelDx(peakX, plotLeft, right, labelWidth, markerWidth, clear, gap, currentHourX)
+    const boundaryDx = computePeakLabelDx(peakX, plotLeft, right, labelWidth, clear)
+    const labelRight = peakX + labelWidth / 2 + exactGap
+    const markerLeft = currentHourX - markerWidth / 2
+    expect(exactGap).toBe(boundaryDx)
+    expect(markerLeft - labelRight).toBe(gap)
+  })
 })

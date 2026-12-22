@@ -23,8 +23,9 @@ export function computePeakLabelDx(
   return 0
 }
 
-// 分时峰值标签水平偏移（R49）：与当前小时时间标记水平重叠（含同小时及相邻小时）时错开显示，
-// 优先远离时间标记所在方向，放不下时改放另一侧，并保持在绘图区边界内。
+// 分时峰值标签水平偏移（R49）：先做绘图区边界避让，再基于校正后的标签范围检查与当前小时
+// 时间标记的水平重叠（含同小时及相邻小时）；冲突时错开显示，优先远离时间标记所在方向，
+// 放不下时改放另一侧，并保持在绘图区边界内。
 export function computeHourlyPeakLabelDx(
   peakX: number,
   plotLeft: number,
@@ -47,10 +48,11 @@ export function computeHourlyPeakLabelDx(
   const maxRight = plotRight - clear
   const markerLeft = hourX - halfMarker
   const markerRight = hourX + halfMarker
-  const labelLeft = peakX - halfLabel
-  const labelRight = peakX + halfLabel
+  const boundaryDx = computePeakLabelDx(peakX, plotLeft, plotRight, labelWidth, clear)
+  const labelLeft = peakX - halfLabel + boundaryDx
+  const labelRight = peakX + halfLabel + boundaryDx
   if (labelRight + gap <= markerLeft || labelLeft >= markerRight + gap) {
-    return computePeakLabelDx(peakX, plotLeft, plotRight, labelWidth, clear)
+    return boundaryDx
   }
   const rightLabelLeft = markerRight + gap
   const rightFits = rightLabelLeft >= minLeft && rightLabelLeft + labelWidth <= maxRight
