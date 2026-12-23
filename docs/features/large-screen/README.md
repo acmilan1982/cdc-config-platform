@@ -8,7 +8,7 @@
 
 - [R47～R51](REQUIREMENTS.md#display-optimization) 涵盖中央动态单位及居中、左侧两张机构卡、双图峰值和精确悬停、七日曲线及目标库整数错误量。详见[实现入口](DESIGN.md#display-design)与[现行界面](UI.md#display-ui)。沿用 `/large-screen`、`GET /api/large-screen/dashboard`、原刷新机制及数据源，未改变接口、表结构或统计事务。
 - [A65～A70 证据与状态](ACCEPTANCE.md#display-checks) 已回写。R1 定向测试 130 项、浏览器检查 76 项及 R2 定向测试 40 项均通过。正式执行状态仍为 `NOT_RUN`，不重复累计各轮用例。既有最小布局高度 900px 限制保留。
-- Kafka 专项步骤 5 测试适配 R3 已通过源码复审，环境预检及 K1 回传复审通过。首轮真实 IT 因测试驱动误报超时停止，超时修正 R1 已通过复审。第二轮在 T01 提交后的 SID 断言处失败，R3 已修正并通过源码复审。第三轮 T01 通过，T02 在异常类型断言处停止。R5 已通过源码复审。第四轮 T01～T07 通过，T08B 在新引擎提交时触发旧回调。R7 已通过源码复审。当前任务 [步骤 6 T08 专项补测 R8](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R8.md)，仅运行 T08 一次。A03 仍为 `BLOCKED`，A48～A64 仍为 `NOT_RUN`，不沿用历史写入授权。
+- Kafka 专项步骤 5 测试适配 R3 已通过源码复审，环境预检及 K1 回传复审通过。首轮真实 IT 因测试驱动误报超时停止，超时修正 R1 已通过复审。第二轮在 T01 提交后的 SID 断言处失败，R3 已修正并通过源码复审。第三轮 T01 通过，T02 在异常类型断言处停止。R5 已通过源码复审。第四轮 T01～T07 通过，T08B 在新引擎提交时触发旧回调。R7 已通过源码复审。R8 单独补测 T08 通过。当前任务 [步骤 6 事务测试证据整理](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-CLOSEOUT-001.md)。A03 历史子项仍为 `BLOCKED`，A48～A70 正式执行仍为 `NOT_RUN`，不沿用历史写入授权。
 
 ## Kafka 跨批聚合与按时间写入（2026-12-21 修订）
 
@@ -27,7 +27,7 @@
 | 3 | 清理旧链路残余代码，改造映射、启动校验、告警、跨批聚合、计时与恢复。隔离编译、测试及远程复审。 | R1 已发布，远程源码复审通过 |
 | 4 | 停旧实例，按 01 → 02 → 03 完成开发迁移并核对八列、Kafka 五表和位点。单实例启动验证续读与 SQL。 | 已完成，见[真实消费联调报告](reports/LARGE-SCREEN-KAFKA-FLUSH-DEV-RUNTIME-001/REPORT.md) |
 | 5 | 适配 A03 测试与 O2-A 五项修正，完成离线验证和复审。后续真实操作按包另批。 | 测试适配 R3 已发布并通过源码复审，O2-A 离线阶段完成 |
-| 6 | 按批准范围执行 A48～A64 和关联回归，留存故障恢复及性能对照证据。隔离资源清理另批，负责人批准后收口。 | 预检及 K1 已完成。首轮 T01 失败，T02～T08 跳过；R1 已修正测试超时。第二轮 T01 已提交但断言失败，待 R3 离线修正 |
+| 6 | 按批准范围执行 A48～A64 和关联回归，留存故障恢复及性能对照证据。隔离资源清理另批，负责人批准后收口。 | R6 的 T01～T07 与 R8 的 T08 分轮通过，正在整理证据及验收缺口。正式验收和资源清理尚未完成。 |
 
 ### 已下发任务
 
@@ -58,7 +58,8 @@
 | 6 · 真实 IT 修正 R5 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R5](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R5.md) | 核查 R4 脱敏证据，修正三处异常包装断言，补充离线回归。 | 2026-12-23 已发布 `b42b6bf`，44 项离线测试通过，源码复审通过。R4 内部异常链仍未证实。 |
 | 6 · 真实 IT R6 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R6](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R6.md) | 保留历史 18 条消息，从 T01、T02 的 Oracle 位点 15、0 及 Kafka 末端 15、3 开始，按回执预置夹具并执行一次 T01～T08。 | 2026-12-23 `7b5e4bf` 回传 FAILED。T01～T07 通过，T08A 子场景通过，T08B-e1 回滚成功，e2 提交触发旧回调，T08 失败。累计 49 条消息、9 行位点、51 行汇总，第四轮授权结束。 |
 | 6 · 真实 IT 修正 R7 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R7](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R7.md) | T08B 切换引擎前解除故障回调，补充离线验证并核查 R6 脱敏证据。 | 2026-12-23 已发布 `f1e412e`，40 项离线测试通过，源码复审通过。 |
-| 6 · T08 专项补测 R8 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R8](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R8.md) | 保留 R6 的 T01～T07 结果，单独执行 T08A、T08B 串行恢复测试并比对其他任务快照。 | 2026-12-23 负责人批准一次 T08 专项补测。O2-B 仅限 T08A/B，K2 仅向 T08 新增最多 6 条，待执行。禁止自动复跑或清理。 |
+| 6 · T08 专项补测 R8 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R8](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R8.md) | 保留 R6 的 T01～T07 结果，单独执行 T08A、T08B 串行恢复测试并比对其他任务快照。 | 2026-12-23 `bd998bb` 回传 T08 单方法 1/1 通过。新增 6 条、累计 55 条，T08A/B 位点 9/12，合计 9 行位点、58 行汇总。T01～T07 六表差异 0。授权结束，现场保留。 |
+| 6 · 事务测试证据整理 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-CLOSEOUT-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-CLOSEOUT-001.md) | 核对 R6、R8 脱敏证据，整理综合报告和 A03、A48～A70 证据清单。 | 2026-12-23 已批准只读核查历史材料并编写两份文档，待回传。报告发布、验收状态变更及资源清理另批。 |
 
 ### 现行迁移入口（2026-12-21 负责人确认）
 
