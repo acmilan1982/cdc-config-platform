@@ -8,7 +8,7 @@
 
 - [R47～R51](REQUIREMENTS.md#display-optimization) 涵盖中央动态单位及居中、左侧两张机构卡、双图峰值和精确悬停、七日曲线及目标库整数错误量。详见[实现入口](DESIGN.md#display-design)与[现行界面](UI.md#display-ui)。沿用 `/large-screen`、`GET /api/large-screen/dashboard`、原刷新机制及数据源，未改变接口、表结构或统计事务。
 - [A65～A70 证据与状态](ACCEPTANCE.md#display-checks) 已回写。R1 定向测试 130 项、浏览器检查 76 项及 R2 定向测试 40 项均通过。正式执行状态仍为 `NOT_RUN`，不重复累计各轮用例。既有最小布局高度 900px 限制保留。
-- Kafka 专项步骤 5 R1 已发布，远程复审要求修正，当前任务 [R2](prompts/LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R2.md)（仅离线）。A03 仍为 `BLOCKED`，A48～A64 仍为 `NOT_RUN`，不沿用历史写入授权。
+- Kafka 专项步骤 5 R2 已发布，当前任务 [测试适配 R3](prompts/LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R3.md)（仅离线）。A03 仍为 `BLOCKED`，A48～A64 仍为 `NOT_RUN`，不沿用历史写入授权。
 
 ## Kafka 跨批聚合与按时间写入（2026-12-21 修订）
 
@@ -26,7 +26,7 @@
 | 2 | 开发库核查已复审。采用下方 Oracle 19c 简版脚本，执行时先备份。 | 简版已入库，步骤 4 已执行 |
 | 3 | 清理旧链路残余代码，改造映射、启动校验、告警、跨批聚合、计时与恢复。隔离编译、测试及远程复审。 | R1 已发布，远程源码复审通过 |
 | 4 | 停旧实例，按 01 → 02 → 03 完成开发迁移并核对八列、Kafka 五表和位点。单实例启动验证续读与 SQL。 | 已完成，见[真实消费联调报告](reports/LARGE-SCREEN-KAFKA-FLUSH-DEV-RUNTIME-001/REPORT.md) |
-| 5 | 适配 A03 测试与 O2-A 五项修正，完成离线验证和复审。后续真实操作按包另批。 | R1 已复审，待 R2 离线修正，原 R3 暂缓 |
+| 5 | 适配 A03 测试与 O2-A 五项修正，完成离线验证和复审。后续真实操作按包另批。 | R2 已复审，待测试适配 R3 离线修正，历史 A03 真实执行任务仍暂缓 |
 | 6 | 按批准范围执行 A48～A64 和关联回归，留存故障恢复及性能对照证据。隔离资源清理另批，负责人批准后收口。 | 待实施 |
 
 ### 已下发任务
@@ -47,7 +47,8 @@
 | 4 | [LARGE-SCREEN-KAFKA-FLUSH-DEV-RUNTIME-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-DEV-RUNTIME-001.md) | 新版开发后端单实例续读，观察定时写入、积压及资源占用。 | 2026-12-21 [运行观察复审通过](reports/LARGE-SCREEN-KAFKA-FLUSH-DEV-RUNTIME-001/REPORT.md)，9 次提交后追平，观察结束时后端保持运行。 |
 | 5 | [LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001.md) | 适配跨批定时提交，修正 O2-A 五项问题，按 A03、A48～A70 复用证据并列出缺口。 | 2026-12-22 已发布 `96228ab`，[证据清单](reports/LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001/EVIDENCE.md)。初版回传 86 项离线单测通过，远程复审要求 R1 修正。 |
 | 5 · R1 | [LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R1.md) | 消除固定 poll 条数假设，验证多批异常恢复，统一本轮 Topic 归属与按 ID 删除保护。 | 已发布 `a50a135`，回传 92 项离线单测通过。远程复审发现 T01 累计断言、空轮与短批、创建凭证问题，转 R2。 |
-| 5 · R2 | [LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R2](prompts/LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R2.md) | 修正 T01 累计断言、T01/T05/T06/T08B 读取时序和 Topic 创建 ID 核验，补充离线回归。 | 已授权测试修正及更新证据清单，待回传。真实操作及 Agent 成果发布另批。 |
+| 5 · R2 | [LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R2](prompts/LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R2.md) | 修正 T01 累计断言、T01/T05/T06/T08B 读取时序和 Topic 创建 ID 核验，补充离线回归。 | 已发布 `0f3fc1d`，回传 26 项定向单测通过。远程复审遗留两项，转测试适配 R3。 |
+| 5 · R3 | [LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R3](prompts/LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R3.md) | 修正 T01 末条连续空轮及 Topic 逐个确权失败即停，补充离线回归。 | 2026-12-23 已授权离线测试修正及证据更新，待回传。真实操作及 Agent 成果发布另批。 |
 
 ### 现行迁移入口（2026-12-21 负责人确认）
 
