@@ -606,8 +606,9 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
         }
 
         Map<String, String> statuses = new LinkedHashMap<>();
-        Map<String, CreateResponseId> responseIds = new LinkedHashMap<>();
+        Map<String, TopicMeta> post = new LinkedHashMap<>();
         Map<String, String> responseIdTexts = new LinkedHashMap<>();
+        Set<String> unconfirmedCreated = new LinkedHashSet<>();
         List<String> errors = new ArrayList<>();
         boolean stopped = false;
         for (String name : A03TestMessages.APPROVED_TOPICS) {
@@ -615,92 +616,116 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
                 statuses.put(name, "NOT_ATTEMPTED");
                 continue;
             }
-            CreateTopicsResult result = adminClient.createTopics(
-                    Collections.singletonList(
-                            new NewTopic(name, EXPECTED_PARTITIONS, EXPECTED_REPLICATION)));
+            NewTopic newTopic = new NewTopic(name, EXPECTED_PARTITIONS, EXPECTED_REPLICATION);
+            CreateTopicsResult result;
+            try {
+                result = adminClient.createTopics(Collections.singletonList(newTopic));
+            } catch (RuntimeException e) {
+                statuses.put(name, "FAILED:" + simpleName(e));
+                errors.add(name + ": createTopics failed: " + simpleName(e));
+                unconfirmedCreated.add(name);
+                stopped = true;
+                continue;
+            }
             KafkaFuture<Void> future = result.values().get(name);
             if (future == null) {
                 statuses.put(name, "FAILED:NoFuture");
                 errors.add(name + ": createTopics returned no future");
+                unconfirmedCreated.add(name);
                 stopped = true;
                 continue;
             }
             try {
                 future.get(MUTATE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
                 statuses.put(name, "CREATED");
-                CreateResponseId responseId = readCreateResponseTopicId(name, result);
-                responseIds.put(name, responseId);
-                responseIdTexts.put(name, responseId.describe());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 statuses.put(name, "FAILED:InterruptedException");
                 errors.add(name + ": interrupted");
+                unconfirmedCreated.add(name);
                 stopped = true;
+                continue;
             } catch (TimeoutException e) {
                 statuses.put(name, "FAILED:TimeoutException");
                 errors.add(name + ": timeout");
+                unconfirmedCreated.add(name);
                 stopped = true;
+                continue;
             } catch (ExecutionException e) {
                 Throwable cause = e.getCause();
                 statuses.put(name, "FAILED:" + simpleName(cause));
                 errors.add(name + ": " + simpleName(cause));
-                stopped = true;
-            }
-        }
-
-        Map<String, TopicMeta> post = new LinkedHashMap<>();
-        Set<String> unconfirmedCreated = new LinkedHashSet<>();
-        for (String name : A03TestMessages.APPROVED_TOPICS) {
-            TopicMeta meta = describeTopicRaw(name);
-            post.put(name, meta);
-            String status = statuses.get(name);
-            if ("CREATED".equals(status)) {
-                if (!meta.isExpectedShape()) {
-                    errors.add(name + ": post-create shape mismatch: " + meta.describeLine());
-                    unconfirmedCreated.add(name);
-                    continue;
-                }
-                CreateResponseId responseId = responseIds.get(name);
-                if (responseId == null || !responseId.isValid()) {
-                    errors.add(name + ": create response topicId rejected ("
-                            + (responseId == null ? "MISSING" : responseId.describe())
-                            + "); ownership credential not recorded; created object requires "
-                            + "manual handling");
-                    unconfirmedCreated.add(name);
-                    continue;
-                }
-                String actualTopicId;
-                try {
-                    actualTopicId = A03KafkaTopicOwnership.canonicalTopicId(
-                            meta.getTopicId(), "create");
-                } catch (IllegalArgumentException e) {
-                    errors.add(name + ": " + e.getMessage());
-                    unconfirmedCreated.add(name);
-                    continue;
-                }
-                if (!responseId.canonicalId.equals(actualTopicId)) {
-                    errors.add(name + ": create response topicId=" + responseId.canonicalId
-                            + " does not match described topicId=" + actualTopicId
-                            + " (possible same-name replacement); ownership credential not "
-                            + "recorded; object must not be operated on");
-                    unconfirmedCreated.add(name);
-                    continue;
-                }
-                if (!A03TestMessages.APPROVED_CLUSTER_ID.equals(cluster.getClusterId())) {
-                    errors.add(name + ": cluster is not approved");
-                    unconfirmedCreated.add(name);
-                    continue;
-                }
-                try {
-                    ownership.recordCreated(name, actualTopicId);
-                    ownership.requireOwned(name, cluster.getClusterId(), actualTopicId);
-                } catch (RuntimeException e) {
-                    errors.add(name + ": ownership credential failed: " + e.getMessage());
-                    unconfirmedCreated.add(name);
-                }
-            } else if (meta.isExists()) {
-                errors.add(name + ": unexpectedly present after status=" + status);
                 unconfirmedCreated.add(name);
+                stopped = true;
+                continue;
+            } catch (RuntimeException e) {
+                statuses.put(name, "FAILED:" + simpleName(e));
+                errors.add(name + ": create result failed: " + simpleName(e));
+                unconfirmedCreated.add(name);
+                stopped = true;
+                continue;
+            }
+
+            CreateResponseId responseId = readCreateResponseTopicId(name, result);
+            responseIdTexts.put(name, responseId.describe());
+            if (!responseId.isValid()) {
+                errors.add(name + ": create response topicId rejected ("
+                        + responseId.describe()
+                        + "); ownership credential not recorded; created object requires "
+                        + "manual handling");
+                unconfirmedCreated.add(name);
+                stopped = true;
+                continue;
+            }
+
+            TopicMeta meta;
+            try {
+                meta = describeTopicRaw(name);
+            } catch (RuntimeException e) {
+                errors.add(name + ": post-create describe failed: " + e.getMessage());
+                unconfirmedCreated.add(name);
+                stopped = true;
+                continue;
+            }
+            post.put(name, meta);
+            if (!meta.isExpectedShape()) {
+                errors.add(name + ": post-create shape mismatch: " + meta.describeLine());
+                unconfirmedCreated.add(name);
+                stopped = true;
+                continue;
+            }
+            String actualTopicId;
+            try {
+                actualTopicId = A03KafkaTopicOwnership.canonicalTopicId(
+                        meta.getTopicId(), "create");
+            } catch (IllegalArgumentException e) {
+                errors.add(name + ": " + e.getMessage());
+                unconfirmedCreated.add(name);
+                stopped = true;
+                continue;
+            }
+            if (!responseId.canonicalId.equals(actualTopicId)) {
+                errors.add(name + ": create response topicId=" + responseId.canonicalId
+                        + " does not match described topicId=" + actualTopicId
+                        + " (possible same-name replacement); ownership credential not "
+                        + "recorded; object must not be operated on");
+                unconfirmedCreated.add(name);
+                stopped = true;
+                continue;
+            }
+            if (!A03TestMessages.APPROVED_CLUSTER_ID.equals(cluster.getClusterId())) {
+                errors.add(name + ": cluster is not approved");
+                unconfirmedCreated.add(name);
+                stopped = true;
+                continue;
+            }
+            try {
+                ownership.recordCreated(name, actualTopicId);
+                ownership.requireOwned(name, cluster.getClusterId(), actualTopicId);
+            } catch (RuntimeException e) {
+                errors.add(name + ": ownership credential failed: " + e.getMessage());
+                unconfirmedCreated.add(name);
+                stopped = true;
             }
         }
         CreateResult result = new CreateResult(cluster, pre, statuses, post,

@@ -795,9 +795,21 @@ public class A03FlushDriverTest {
         assertEquals(2L, afterPrefix.getCumulativeError());
 
         rig.broker.setSuppressAllPolls(false);
+        rig.broker.setInitialEmptyPolls(2);
+        assertEquals(14L, rig.engine.getCommittedOffset(),
+                "T01EMPTY remaining stage must start at committed P+4");
+        assertEquals(14L, rig.engine.getCurrentOffset(),
+                "T01EMPTY remaining stage must start at in-memory P+4");
         rig.advanceSeconds(FLUSH_INTERVAL_SECONDS);
-        A03ExpectedLedger.BatchPlan remaining =
-                driver.commitDueRound("T01EMPTY-remaining-expiry", false, false);
+        // 前缀提交后先经历连续两次空 poll，才返回末条无效消息；
+        // 空轮期间不重复写入、不重置计时，由有界驱动完成唯一剩余提交计划
+        List<A03ExpectedLedger.BatchPlan> remainingPlans = driver.commitToTarget(
+                "T01EMPTY-remaining-expiry", 15L,
+                A03FlushDriver.DEFAULT_MAX_ROUNDS,
+                A03FlushDriver.DEFAULT_MAX_ELAPSED_MILLIS, false);
+        assertEquals(1, remainingPlans.size(),
+                "T01EMPTY remaining stage must commit exactly one remaining plan");
+        A03ExpectedLedger.BatchPlan remaining = remainingPlans.get(0);
         assertEquals(14L, remaining.getOldOffset());
         assertEquals(15L, remaining.getNewOffset());
         assertEquals(Collections.singletonList(14L), remaining.getOffsets());
@@ -816,7 +828,10 @@ public class A03FlushDriverTest {
         assertEquals(15L, rig.engine.getCommittedOffset());
         rig.parser.assertCounts(5, 4, 1);
         driver.assertParserCounts("T01EMPTY-parser-final");
-        assertEquals(6, rig.broker.pollCount());
+        assertEquals(8, rig.broker.pollCount(),
+                "T01EMPTY remaining stage must include two empty expiry polls plus one trailing message poll");
+        assertEquals(15, rig.store.writeCount(),
+                "T01EMPTY consecutive empty polls must not duplicate writes");
         assertTrue(rig.sleeper.getSleeps().isEmpty());
         assertEquals(1, rig.committer.getReadCallCount());
         A03ExpectedLedger.ExpectedSnapshot afterRemaining = rig.store.currentSnapshot();
@@ -829,9 +844,54 @@ public class A03FlushDriverTest {
         driver.idleTailExpiryRound("T01EMPTY-tail-idle");
         assertEquals(2, rig.committer.getCommitCallCount(),
                 "T01EMPTY idle tail must not re-commit");
-        assertEquals(6, rig.broker.pollCount(), "T01EMPTY idle tail must not poll");
+        assertEquals(8, rig.broker.pollCount(), "T01EMPTY idle tail must not poll");
         assertEquals(Collections.singletonList(POLL_TIMEOUT_MS), rig.sleeper.getSleeps());
         assertSnapshotEquals("T01EMPTY-tail-idle-snapshot", afterRemaining,
+                rig.store.currentSnapshot());
+    }
+
+    @Test
+    @Timeout(30)
+    void t01ExpiryRemainingPersistentEmptyPollsFailAtBound() {
+        String scenario = "t01-expiry-bound";
+        String topic = "offline.a03." + scenario;
+        OfflineRig rig = new OfflineRig(scenario, "TASK_OFF_24", 1, 10L, 0, 0L,
+                A03TestMessages.t01Messages(topic));
+        rig.open();
+        A03FlushDriver driver = rig.driver;
+
+        driver.accumulateTo("T01BOUND-acc", 14L);
+        rig.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+        rig.broker.setSuppressAllPolls(true);
+        A03ExpectedLedger.BatchPlan prefix =
+                driver.commitDueRound("T01BOUND-empty-expiry", false, false);
+        assertEquals(10L, prefix.getOldOffset());
+        assertEquals(14L, prefix.getNewOffset());
+        assertEquals(1, rig.committer.getCommitCallCount());
+        A03ExpectedLedger.ExpectedSnapshot afterPrefix = rig.store.currentSnapshot();
+        int writesAfterPrefix = rig.store.writeCount();
+        int pollsAfterPrefix = rig.broker.pollCount();
+
+        rig.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+        AssertionError failure = assertThrows(AssertionError.class,
+                () -> driver.commitToTarget("T01BOUND-remaining-empty", 15L, 3, 10_000L,
+                        false));
+        assertTrue(failure.getMessage().contains("exceeded maxRounds=3"),
+                failure.getMessage());
+        assertTrue(failure.getMessage().contains("target=15"), failure.getMessage());
+        assertTrue(failure.getMessage().contains("P=14"), failure.getMessage());
+        assertTrue(failure.getMessage().contains("Q=14"), failure.getMessage());
+        assertEquals(pollsAfterPrefix + 3, rig.broker.pollCount(),
+                "T01BOUND must poll once per bounded idle round and then stop");
+        assertEquals(1, rig.committer.getCommitCallCount(),
+                "T01BOUND persistent empty polls must not commit");
+        assertEquals(writesAfterPrefix, rig.store.writeCount(),
+                "T01BOUND persistent empty polls must not write");
+        assertEquals(14L, rig.engine.getCommittedOffset());
+        assertEquals(14L, rig.engine.getCurrentOffset());
+        assertEquals(KafkaStatsConsumerEngine.State.READY, rig.engine.getState());
+        assertTrue(rig.sleeper.getSleeps().isEmpty());
+        assertSnapshotEquals("T01BOUND-snapshot", afterPrefix,
                 rig.store.currentSnapshot());
     }
 

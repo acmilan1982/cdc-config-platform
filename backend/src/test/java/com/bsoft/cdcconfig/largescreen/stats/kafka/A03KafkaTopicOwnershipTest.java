@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -290,11 +291,16 @@ class A03KafkaTopicOwnershipTest {
         assertTrue(result.getUnconfirmedCreated().isEmpty(),
                 "confirmed create must not report unconfirmed objects");
         assertEquals(A03TestMessages.APPROVED_TOPICS.size(), fake.createCalls.size());
-        for (Collection<NewTopic> createCall : fake.createCalls) {
+        for (int i = 0; i < A03TestMessages.APPROVED_TOPICS.size(); i++) {
+            Collection<NewTopic> createCall = fake.createCalls.get(i);
             assertEquals(1, createCall.size());
             NewTopic created = createCall.iterator().next();
-            assertTrue(A03TestMessages.APPROVED_TOPICS.contains(created.name()));
+            assertEquals(A03TestMessages.APPROVED_TOPICS.get(i), created.name(),
+                    "create requests must follow approved whitelist order at index " + i);
         }
+        assertEquals(createRequestSequence(A03TestMessages.APPROVED_TOPICS.size()),
+                fake.requestSequence,
+                "each topic must be created then verified before the next create request");
         for (String topic : A03TestMessages.APPROVED_TOPICS) {
             assertEquals("CREATED", result.getStatuses().get(topic));
             A03KafkaTopicAdmin.TopicMeta post = result.getPostDescribe().get(topic);
@@ -347,13 +353,33 @@ class A03KafkaTopicOwnershipTest {
                 zeroFake.admin(), zeroOwnership);
         A03KafkaTopicAdmin.AdminOperationException zeroError =
                 assertThrows(A03KafkaTopicAdmin.AdminOperationException.class, zeroAdmin::create);
-        assertTrue(zeroError.getMessage().contains("Zero/empty actual topicId"));
-        assertTrue(zeroError.getSanitizedDetails().contains("unconfirmedCreated=["));
+        assertTrue(zeroError.getMessage().contains("Zero/empty actual topicId"),
+                zeroError.getMessage());
+        assertTrue(zeroError.getSanitizedDetails().contains(
+                "unconfirmedCreated=[" + TOPIC + "]"), zeroError.getSanitizedDetails());
+        assertEquals(1, zeroFake.createCalls.size(),
+                "first topic verification failure must stop further create requests");
+        assertEquals(1, zeroFake.createCalls.get(0).size());
+        assertEquals(TOPIC, zeroFake.createCalls.get(0).iterator().next().name());
+        List<String> zeroSequence = preDescribeSequence();
+        zeroSequence.add("create:" + TOPIC);
+        assertEquals(zeroSequence, zeroFake.requestSequence,
+                "response topicId failure must stop before describe or next create");
+        assertEquals(1, zeroFake.topics.size());
+        assertTrue(zeroFake.topics.containsKey(TOPIC),
+                "created object requiring manual handling must remain");
         assertTrue(zeroFake.deleteCalls.isEmpty(), "zero topicId must not trigger delete-by-name");
         assertTrue(zeroFake.deleteByIdCalls.isEmpty(),
                 "zero topicId must not trigger delete-by-id");
         for (String topic : A03TestMessages.APPROVED_TOPICS) {
-            assertFalse(zeroOwnership.hasCredential(topic));
+            assertFalse(zeroOwnership.hasCredential(topic),
+                    "unconfirmed topic must not get credential: " + topic);
+            if (!TOPIC.equals(topic)) {
+                assertFalse(zeroFake.topics.containsKey(topic),
+                        "later topic must not be created: " + topic);
+                assertTrue(zeroError.getSanitizedDetails().contains(
+                        "topic=" + topic + " status=NOT_ATTEMPTED"));
+            }
         }
     }
 
@@ -373,18 +399,7 @@ class A03KafkaTopicOwnershipTest {
                         missingAdmin::create);
         assertTrue(missingError.getMessage().contains(
                 "create response topicId rejected (MISSING)"), missingError.getMessage());
-        assertTrue(missingError.getSanitizedDetails().contains("topicId=MISSING"));
-        assertTrue(missingError.getSanitizedDetails().contains("unconfirmedCreated=["));
-        assertEquals(A03TestMessages.APPROVED_TOPICS.size(), missingFake.topics.size(),
-                "created objects must remain for manual handling");
-        assertTrue(missingFake.deleteCalls.isEmpty(),
-                "missing response topicId must not trigger delete-by-name");
-        assertTrue(missingFake.deleteByIdCalls.isEmpty(),
-                "missing response topicId must not trigger automatic cleanup");
-        for (String topic : A03TestMessages.APPROVED_TOPICS) {
-            assertFalse(missingOwnership.hasCredential(topic),
-                    "unconfirmed topic must not get credential: " + topic);
-        }
+        assertResponseIdFailureStopped(missingFake, missingError, missingOwnership, "MISSING");
 
         // 创建响应 topicId 值为 null：同样视作缺失并失败
         FakeAdmin nullIdFake = new FakeAdmin();
@@ -399,10 +414,7 @@ class A03KafkaTopicOwnershipTest {
                         nullIdAdmin::create);
         assertTrue(nullIdError.getMessage().contains(
                 "create response topicId rejected (MISSING)"), nullIdError.getMessage());
-        assertTrue(nullIdFake.deleteByIdCalls.isEmpty());
-        for (String topic : A03TestMessages.APPROVED_TOPICS) {
-            assertFalse(nullIdOwnership.hasCredential(topic));
-        }
+        assertResponseIdFailureStopped(nullIdFake, nullIdError, nullIdOwnership, "MISSING");
 
         // 创建响应 topicId 无法读取：失败且不登记凭证
         FakeAdmin unreadableFake = new FakeAdmin();
@@ -418,10 +430,8 @@ class A03KafkaTopicOwnershipTest {
         assertTrue(unreadableError.getMessage().contains(
                 "create response topicId rejected (UNREADABLE:IllegalStateException)"),
                 unreadableError.getMessage());
-        assertTrue(unreadableFake.deleteByIdCalls.isEmpty());
-        for (String topic : A03TestMessages.APPROVED_TOPICS) {
-            assertFalse(unreadableOwnership.hasCredential(topic));
-        }
+        assertResponseIdFailureStopped(unreadableFake, unreadableError, unreadableOwnership,
+                "UNREADABLE:IllegalStateException");
 
         // 创建响应 topicId 不受支持：失败且不登记凭证
         FakeAdmin unsupportedFake = new FakeAdmin();
@@ -437,13 +447,11 @@ class A03KafkaTopicOwnershipTest {
         assertTrue(unsupportedError.getMessage().contains(
                 "create response topicId rejected (UNSUPPORTED)"),
                 unsupportedError.getMessage());
-        assertTrue(unsupportedFake.deleteByIdCalls.isEmpty());
-        for (String topic : A03TestMessages.APPROVED_TOPICS) {
-            assertFalse(unsupportedOwnership.hasCredential(topic));
-        }
+        assertResponseIdFailureStopped(unsupportedFake, unsupportedError,
+                unsupportedOwnership, "UNSUPPORTED");
 
-        // 创建后同名替换：查询到的 ID 与创建响应 ID 不一致，错误对象不得获得凭证
-        // 也不得被按名称或按 ID 删除，其他匹配对象仍按响应 ID 登记
+        // 创建后同名替换：查询到的 ID 与创建响应 ID 不一致，立即停止后续创建，
+        // 错误对象不得获得凭证、不得被按名称或按 ID 删除，也不得被当作可用对象
         FakeAdmin replaceFake = new FakeAdmin();
         replaceFake.postCreateReplaceTopic = TOPIC;
         Uuid replacementId = new Uuid(777L, 888L);
@@ -459,10 +467,15 @@ class A03KafkaTopicOwnershipTest {
         assertTrue(replaceError.getMessage().contains("possible same-name replacement"),
                 replaceError.getMessage());
         assertTrue(replaceError.getSanitizedDetails().contains("unconfirmedCreated=[" + TOPIC + "]"));
+        assertEquals(1, replaceFake.createCalls.size(),
+                "same-name replacement on first topic must stop further create requests");
+        assertEquals(TOPIC, replaceFake.createCalls.get(0).iterator().next().name());
+        assertEquals(createRequestSequence(1), replaceFake.requestSequence);
         assertTrue(replaceFake.deleteCalls.isEmpty(),
                 "unconfirmed object must not be deleted by name");
         assertTrue(replaceFake.deleteByIdCalls.isEmpty(),
                 "unconfirmed object must not be deleted by id during create");
+        assertEquals(1, replaceFake.topics.size());
         assertEquals(replacementId, replaceFake.topics.get(TOPIC).id,
                 "replacement object must remain for manual handling");
         assertFalse(replaceOwnership.hasCredential(TOPIC),
@@ -470,12 +483,20 @@ class A03KafkaTopicOwnershipTest {
         assertThrows(RuntimeException.class,
                 () -> replaceOwnership.requireOwned(TOPIC,
                         A03TestMessages.APPROVED_CLUSTER_ID, replacementId.toString()));
+        A03FixtureProducer replaceProducer = new A03FixtureProducer(
+                replaceFake.admin(), replaceOwnership);
+        IllegalStateException unusable = assertThrows(IllegalStateException.class,
+                () -> replaceProducer.verifyTopicReady(TOPIC),
+                "unconfirmed replaced object must not be usable");
+        assertTrue(unusable.getMessage().contains("credential missing"), unusable.getMessage());
         for (int i = 1; i < A03TestMessages.APPROVED_TOPICS.size(); i++) {
             String topic = A03TestMessages.APPROVED_TOPICS.get(i);
-            assertTrue(replaceOwnership.hasCredential(topic),
-                    "confirmed matching topic must be registered: " + topic);
-            assertEquals(replaceFake.topics.get(topic).id.toString(),
-                    replaceOwnership.readCredential(topic).getTopicId());
+            assertFalse(replaceOwnership.hasCredential(topic),
+                    "unattempted topic must not get credential: " + topic);
+            assertFalse(replaceFake.topics.containsKey(topic),
+                    "later topic must not be created: " + topic);
+            assertTrue(replaceError.getSanitizedDetails().contains(
+                    "topic=" + topic + " status=NOT_ATTEMPTED"));
         }
 
         // 无凭证的替换对象不能被后续 delete 操作波及
@@ -486,11 +507,274 @@ class A03KafkaTopicOwnershipTest {
                 "delete by name must not be attempted for unconfirmed object");
         assertTrue(replaceFake.deleteByIdCalls.isEmpty(),
                 "delete by id must not be attempted when an object lacks credential");
-        assertEquals(replacementId, replaceFake.topics.get(TOPIC).id);
-        for (String topic : A03TestMessages.APPROVED_TOPICS) {
-            assertTrue(replaceFake.topics.containsKey(topic),
-                    "no object may be removed during failed delete");
+        assertEquals(1, replaceFake.topics.size());
+        assertEquals(replacementId, replaceFake.topics.get(TOPIC).id,
+                "no object may be removed during failed delete");
+    }
+
+    @Test
+    void mockedAdminCreateStopsAtMidSequenceFailureAndPreservesConfirmedObjects()
+            throws Exception {
+        FakeAdmin fake = new FakeAdmin();
+        String failedTopic = A03TestMessages.APPROVED_TOPICS.get(2);
+        Uuid replacementId = new Uuid(777L, 888L);
+        fake.postCreateReplaceTopic = failedTopic;
+        fake.postCreateReplacementId = replacementId;
+        A03KafkaTopicOwnership ownership = new A03KafkaTopicOwnership(
+                tempDir.resolve("ownership-create-mid-replace"),
+                A03TestMessages.APPROVED_CLUSTER_ID, "round-create");
+        A03KafkaTopicAdmin admin = new A03KafkaTopicAdmin(fake.admin(), ownership);
+
+        A03KafkaTopicAdmin.AdminOperationException error =
+                assertThrows(A03KafkaTopicAdmin.AdminOperationException.class, admin::create);
+        assertTrue(error.getMessage().contains("possible same-name replacement"),
+                error.getMessage());
+        assertTrue(error.getSanitizedDetails().contains(
+                "unconfirmedCreated=[" + failedTopic + "]"), error.getSanitizedDetails());
+
+        // 按实际请求序列断言：前两个 Topic 依次 create → describe → describeConfigs，
+        // 第三个 Topic 创建后核验同名替换失败即停，不再发出后续创建请求
+        assertEquals(3, fake.createCalls.size(),
+                "mid-sequence verification failure must stop further create requests");
+        for (int i = 0; i < 3; i++) {
+            assertEquals(1, fake.createCalls.get(i).size());
+            assertEquals(A03TestMessages.APPROVED_TOPICS.get(i),
+                    fake.createCalls.get(i).iterator().next().name());
         }
+        assertEquals(createRequestSequence(3), fake.requestSequence);
+
+        // 先前已核验对象与凭证保留
+        for (int i = 0; i < 2; i++) {
+            String topic = A03TestMessages.APPROVED_TOPICS.get(i);
+            assertTrue(fake.topics.containsKey(topic));
+            A03KafkaTopicOwnership.TopicCredential credential =
+                    ownership.requireOwned(topic, A03TestMessages.APPROVED_CLUSTER_ID,
+                            fake.topics.get(topic).id.toString());
+            assertEquals(fake.topics.get(topic).id.toString(), credential.getTopicId());
+            assertEquals("round-create", credential.getRunId());
+        }
+        // 未确权替换对象保留但不可使用
+        assertEquals(replacementId, fake.topics.get(failedTopic).id);
+        assertFalse(ownership.hasCredential(failedTopic));
+        A03FixtureProducer producer = new A03FixtureProducer(fake.admin(), ownership);
+        IllegalStateException unusable = assertThrows(IllegalStateException.class,
+                () -> producer.verifyTopicReady(failedTopic),
+                "unconfirmed object must not be usable");
+        assertTrue(unusable.getMessage().contains("credential missing"), unusable.getMessage());
+        assertThrows(RuntimeException.class,
+                () -> ownership.requireOwned(failedTopic, A03TestMessages.APPROVED_CLUSTER_ID,
+                        replacementId.toString()));
+        // 其余对象未尝试、未创建、无凭证、无删除
+        for (int i = 3; i < A03TestMessages.APPROVED_TOPICS.size(); i++) {
+            String topic = A03TestMessages.APPROVED_TOPICS.get(i);
+            assertFalse(fake.topics.containsKey(topic), "must not create later topic: " + topic);
+            assertFalse(ownership.hasCredential(topic));
+            assertTrue(error.getSanitizedDetails().contains(
+                    "topic=" + topic + " status=NOT_ATTEMPTED"),
+                    "later topic must be NOT_ATTEMPTED: " + topic);
+        }
+        assertTrue(fake.deleteCalls.isEmpty());
+        assertTrue(fake.deleteByIdCalls.isEmpty());
+    }
+
+    @Test
+    void mockedAdminCreateStopsOnCreateResultFailures() throws Exception {
+        // 创建调用同步异常：前序对象已确认并保留凭证，失败即停
+        FakeAdmin throwFake = new FakeAdmin();
+        String throwTopic = A03TestMessages.APPROVED_TOPICS.get(2);
+        throwFake.createThrowsTopic = throwTopic;
+        throwFake.createThrowsException = new UnsupportedVersionException(
+                "create topics unsupported");
+        A03KafkaTopicOwnership throwOwnership = new A03KafkaTopicOwnership(
+                tempDir.resolve("ownership-create-throw"),
+                A03TestMessages.APPROVED_CLUSTER_ID, "round-create");
+        A03KafkaTopicAdmin throwAdmin = new A03KafkaTopicAdmin(
+                throwFake.admin(), throwOwnership);
+        A03KafkaTopicAdmin.AdminOperationException throwError =
+                assertThrows(A03KafkaTopicAdmin.AdminOperationException.class,
+                        throwAdmin::create);
+        assertTrue(throwError.getMessage().contains("createTopics failed: UnsupportedVersionException"),
+                throwError.getMessage());
+        assertEquals(3, throwFake.createCalls.size());
+        List<String> throwSequence = createRequestSequence(2);
+        throwSequence.add("create:" + throwTopic);
+        assertEquals(throwSequence, throwFake.requestSequence,
+                "createTopics exception must stop before describe or next create");
+        assertTrue(throwError.getSanitizedDetails().contains(
+                "unconfirmedCreated=[" + throwTopic + "]"));
+        assertFalse(throwFake.topics.containsKey(throwTopic));
+        for (int i = 0; i < 2; i++) {
+            String topic = A03TestMessages.APPROVED_TOPICS.get(i);
+            assertTrue(throwOwnership.hasCredential(topic));
+        }
+        for (int i = 3; i < A03TestMessages.APPROVED_TOPICS.size(); i++) {
+            String topic = A03TestMessages.APPROVED_TOPICS.get(i);
+            assertFalse(throwFake.topics.containsKey(topic));
+            assertTrue(throwError.getSanitizedDetails().contains(
+                    "topic=" + topic + " status=NOT_ATTEMPTED"));
+        }
+        assertTrue(throwFake.deleteCalls.isEmpty());
+        assertTrue(throwFake.deleteByIdCalls.isEmpty());
+
+        // 创建 future 超时：对象结果未知时保留记录但不得视为可用
+        FakeAdmin timeoutFake = new FakeAdmin();
+        timeoutFake.createTimeoutTopic = TOPIC;
+        A03KafkaTopicOwnership timeoutOwnership = new A03KafkaTopicOwnership(
+                tempDir.resolve("ownership-create-timeout"),
+                A03TestMessages.APPROVED_CLUSTER_ID, "round-create");
+        A03KafkaTopicAdmin timeoutAdmin = new A03KafkaTopicAdmin(
+                timeoutFake.admin(), timeoutOwnership);
+        A03KafkaTopicAdmin.AdminOperationException timeoutError =
+                assertThrows(A03KafkaTopicAdmin.AdminOperationException.class,
+                        timeoutAdmin::create);
+        assertTrue(timeoutError.getMessage().contains(TOPIC + ": timeout"),
+                timeoutError.getMessage());
+        assertEquals(1, timeoutFake.createCalls.size());
+        List<String> timeoutSequence = preDescribeSequence();
+        timeoutSequence.add("create:" + TOPIC);
+        assertEquals(timeoutSequence, timeoutFake.requestSequence);
+        assertTrue(timeoutError.getSanitizedDetails().contains(
+                "unconfirmedCreated=[" + TOPIC + "]"));
+        assertTrue(timeoutFake.topics.containsKey(TOPIC),
+                "unknown-result object must remain recorded for manual handling");
+        assertFalse(timeoutOwnership.hasCredential(TOPIC));
+        for (int i = 1; i < A03TestMessages.APPROVED_TOPICS.size(); i++) {
+            String topic = A03TestMessages.APPROVED_TOPICS.get(i);
+            assertFalse(timeoutFake.topics.containsKey(topic));
+            assertTrue(timeoutError.getSanitizedDetails().contains(
+                    "topic=" + topic + " status=NOT_ATTEMPTED"));
+        }
+        assertTrue(timeoutFake.deleteCalls.isEmpty());
+        assertTrue(timeoutFake.deleteByIdCalls.isEmpty());
+
+        // 创建 future 失败：错误即停，后续对象不创建
+        FakeAdmin failedFake = new FakeAdmin();
+        String failedFutureTopic = A03TestMessages.APPROVED_TOPICS.get(1);
+        failedFake.createFailedFutureTopic = failedFutureTopic;
+        failedFake.createFailedFutureCause = new IllegalStateException("broker create failed");
+        A03KafkaTopicOwnership failedOwnership = new A03KafkaTopicOwnership(
+                tempDir.resolve("ownership-create-failed-future"),
+                A03TestMessages.APPROVED_CLUSTER_ID, "round-create");
+        A03KafkaTopicAdmin failedAdmin = new A03KafkaTopicAdmin(
+                failedFake.admin(), failedOwnership);
+        A03KafkaTopicAdmin.AdminOperationException failedError =
+                assertThrows(A03KafkaTopicAdmin.AdminOperationException.class,
+                        failedAdmin::create);
+        assertTrue(failedError.getMessage().contains(failedFutureTopic
+                + ": IllegalStateException"), failedError.getMessage());
+        assertEquals(2, failedFake.createCalls.size());
+        List<String> failedSequence = createRequestSequence(1);
+        failedSequence.add("create:" + failedFutureTopic);
+        assertEquals(failedSequence, failedFake.requestSequence);
+        assertTrue(failedError.getSanitizedDetails().contains(
+                "unconfirmedCreated=[" + failedFutureTopic + "]"));
+        assertFalse(failedFake.topics.containsKey(failedFutureTopic));
+        assertTrue(failedOwnership.hasCredential(TOPIC));
+        assertFalse(failedOwnership.hasCredential(failedFutureTopic));
+        for (int i = 2; i < A03TestMessages.APPROVED_TOPICS.size(); i++) {
+            String topic = A03TestMessages.APPROVED_TOPICS.get(i);
+            assertFalse(failedFake.topics.containsKey(topic));
+            assertTrue(failedError.getSanitizedDetails().contains(
+                    "topic=" + topic + " status=NOT_ATTEMPTED"));
+        }
+        assertTrue(failedFake.deleteCalls.isEmpty());
+        assertTrue(failedFake.deleteByIdCalls.isEmpty());
+
+        // 创建 future 被中断：恢复中断标记、停止后续创建并清理测试线程中断状态
+        FakeAdmin interruptedFake = new FakeAdmin();
+        interruptedFake.createInterruptedTopic = TOPIC;
+        A03KafkaTopicOwnership interruptedOwnership = new A03KafkaTopicOwnership(
+                tempDir.resolve("ownership-create-interrupted"),
+                A03TestMessages.APPROVED_CLUSTER_ID, "round-create");
+        A03KafkaTopicAdmin interruptedAdmin = new A03KafkaTopicAdmin(
+                interruptedFake.admin(), interruptedOwnership);
+        try {
+            A03KafkaTopicAdmin.AdminOperationException interruptedError =
+                    assertThrows(A03KafkaTopicAdmin.AdminOperationException.class,
+                            interruptedAdmin::create);
+            assertTrue(interruptedError.getMessage().contains(TOPIC + ": interrupted"),
+                    interruptedError.getMessage());
+            assertTrue(Thread.currentThread().isInterrupted(),
+                    "interrupted create must restore interrupt flag");
+            assertEquals(1, interruptedFake.createCalls.size());
+            List<String> interruptedSequence = preDescribeSequence();
+            interruptedSequence.add("create:" + TOPIC);
+            assertEquals(interruptedSequence, interruptedFake.requestSequence);
+            assertTrue(interruptedError.getSanitizedDetails().contains(
+                    "unconfirmedCreated=[" + TOPIC + "]"));
+            assertFalse(interruptedOwnership.hasCredential(TOPIC));
+            for (int i = 1; i < A03TestMessages.APPROVED_TOPICS.size(); i++) {
+                String topic = A03TestMessages.APPROVED_TOPICS.get(i);
+                assertFalse(interruptedFake.topics.containsKey(topic));
+                assertTrue(interruptedError.getSanitizedDetails().contains(
+                        "topic=" + topic + " status=NOT_ATTEMPTED"));
+            }
+            assertTrue(interruptedFake.deleteCalls.isEmpty());
+            assertTrue(interruptedFake.deleteByIdCalls.isEmpty());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
+    void mockedAdminCreateStopsOnOwnershipCredentialFailureAndPreservesOldCredential()
+            throws Exception {
+        FakeAdmin fake = new FakeAdmin();
+        String failedTopic = A03TestMessages.APPROVED_TOPICS.get(2);
+        A03KafkaTopicOwnership ownership = new A03KafkaTopicOwnership(
+                tempDir.resolve("ownership-create-credential-fail"),
+                A03TestMessages.APPROVED_CLUSTER_ID, "round-create");
+        Uuid staleCredentialId = new Uuid(555L, 666L);
+        boolean[] injected = {false};
+        fake.describeHook = name -> {
+            if (!injected[0] && name.equals(failedTopic)
+                    && fake.topics.containsKey(failedTopic)) {
+                injected[0] = true;
+                ownership.recordCreated(failedTopic, staleCredentialId.toString());
+            }
+        };
+        A03KafkaTopicAdmin admin = new A03KafkaTopicAdmin(fake.admin(), ownership);
+
+        A03KafkaTopicAdmin.AdminOperationException error =
+                assertThrows(A03KafkaTopicAdmin.AdminOperationException.class, admin::create);
+        assertTrue(error.getMessage().contains("ownership credential failed"),
+                error.getMessage());
+        assertTrue(error.getMessage().contains("conflict"), error.getMessage());
+        assertTrue(error.getSanitizedDetails().contains(
+                "unconfirmedCreated=[" + failedTopic + "]"), error.getSanitizedDetails());
+        assertEquals(3, fake.createCalls.size(),
+                "credential failure must stop further create requests");
+        assertEquals(createRequestSequence(3), fake.requestSequence);
+
+        // 先前已确认对象的有效凭证保留；失败对象的旧凭证未被覆盖
+        for (int i = 0; i < 2; i++) {
+            String topic = A03TestMessages.APPROVED_TOPICS.get(i);
+            A03KafkaTopicOwnership.TopicCredential credential =
+                    ownership.requireOwned(topic, A03TestMessages.APPROVED_CLUSTER_ID,
+                            fake.topics.get(topic).id.toString());
+            assertEquals("round-create", credential.getRunId());
+        }
+        assertEquals(staleCredentialId.toString(),
+                ownership.readCredential(failedTopic).getTopicId(),
+                "existing credential must not be overwritten on conflict");
+        assertEquals("round-create", ownership.readCredential(failedTopic).getRunId());
+        String actualFailedId = fake.topics.get(failedTopic).id.toString();
+        assertNotEquals(staleCredentialId.toString(), actualFailedId);
+        assertThrows(RuntimeException.class,
+                () -> ownership.requireOwned(failedTopic,
+                        A03TestMessages.APPROVED_CLUSTER_ID, actualFailedId),
+                "unconfirmed object must not be usable with conflicting credential");
+
+        // 其余对象未尝试、未创建、无凭证、无删除
+        for (int i = 3; i < A03TestMessages.APPROVED_TOPICS.size(); i++) {
+            String topic = A03TestMessages.APPROVED_TOPICS.get(i);
+            assertFalse(fake.topics.containsKey(topic));
+            assertFalse(ownership.hasCredential(topic));
+            assertTrue(error.getSanitizedDetails().contains(
+                    "topic=" + topic + " status=NOT_ATTEMPTED"));
+        }
+        assertTrue(fake.deleteCalls.isEmpty());
+        assertTrue(fake.deleteByIdCalls.isEmpty());
     }
 
     @Test
@@ -743,6 +1027,57 @@ class A03KafkaTopicOwnershipTest {
                 () -> producer.verifyTopicReady("not-approved-topic"));
     }
 
+    private static List<String> preDescribeSequence() {
+        List<String> sequence = new ArrayList<>();
+        for (String topic : A03TestMessages.APPROVED_TOPICS) {
+            sequence.add("describe:" + topic);
+        }
+        return sequence;
+    }
+
+    private static List<String> createRequestSequence(int createdTopics) {
+        List<String> sequence = preDescribeSequence();
+        for (int i = 0; i < createdTopics; i++) {
+            String topic = A03TestMessages.APPROVED_TOPICS.get(i);
+            sequence.add("create:" + topic);
+            sequence.add("describe:" + topic);
+            sequence.add("describeConfigs:" + topic);
+        }
+        return sequence;
+    }
+
+    private static void assertResponseIdFailureStopped(
+            FakeAdmin fake, A03KafkaTopicAdmin.AdminOperationException error,
+            A03KafkaTopicOwnership ownership, String marker) {
+        assertTrue(error.getSanitizedDetails().contains("topicId=" + marker),
+                error.getSanitizedDetails());
+        assertTrue(error.getSanitizedDetails().contains(
+                "unconfirmedCreated=[" + TOPIC + "]"), error.getSanitizedDetails());
+        assertEquals(1, fake.createCalls.size(),
+                "response topicId failure must stop further create requests");
+        assertEquals(1, fake.createCalls.get(0).size());
+        assertEquals(TOPIC, fake.createCalls.get(0).iterator().next().name());
+        List<String> expectedSequence = preDescribeSequence();
+        expectedSequence.add("create:" + TOPIC);
+        assertEquals(expectedSequence, fake.requestSequence,
+                "response topicId failure must stop before describe or next create");
+        assertEquals(1, fake.topics.size());
+        assertTrue(fake.topics.containsKey(TOPIC),
+                "created object requiring manual handling must remain");
+        assertTrue(fake.deleteCalls.isEmpty());
+        assertTrue(fake.deleteByIdCalls.isEmpty());
+        for (String topic : A03TestMessages.APPROVED_TOPICS) {
+            assertFalse(ownership.hasCredential(topic),
+                    "unconfirmed topic must not get credential: " + topic);
+            if (!TOPIC.equals(topic)) {
+                assertFalse(fake.topics.containsKey(topic),
+                        "later topic must not be created: " + topic);
+                assertTrue(error.getSanitizedDetails().contains(
+                        "topic=" + topic + " status=NOT_ATTEMPTED"));
+            }
+        }
+    }
+
     private static FakeAdmin populatedFake() {
         FakeAdmin fake = new FakeAdmin();
         fake.putExisting(TOPIC, TOPIC_ID);
@@ -792,6 +1127,7 @@ class A03KafkaTopicOwnershipTest {
         private final List<Collection<NewTopic>> createCalls = new ArrayList<>();
         private final List<Collection<String>> deleteCalls = new ArrayList<>();
         private final List<List<Uuid>> deleteByIdCalls = new ArrayList<>();
+        private final List<String> requestSequence = new ArrayList<>();
         private final Admin mock = mock(Admin.class);
         private String clusterId = A03TestMessages.APPROVED_CLUSTER_ID;
         private int brokerCount = 1;
@@ -805,6 +1141,13 @@ class A03KafkaTopicOwnershipTest {
         private boolean unsupportedDeleteById;
         private boolean unsupportedDeleteByIdFuture;
         private Runnable beforeDeleteById;
+        private String createThrowsTopic;
+        private RuntimeException createThrowsException;
+        private String createFailedFutureTopic;
+        private Throwable createFailedFutureCause;
+        private String createTimeoutTopic;
+        private String createInterruptedTopic;
+        private Consumer<String> describeHook;
         private int uuidCounter;
 
         private FakeAdmin() {
@@ -813,6 +1156,10 @@ class A03KafkaTopicOwnershipTest {
                 Collection<String> names = invocation.getArgument(0);
                 Map<String, KafkaFuture<TopicDescription>> map = new LinkedHashMap<>();
                 for (String name : names) {
+                    requestSequence.add("describe:" + name);
+                    if (describeHook != null) {
+                        describeHook.accept(name);
+                    }
                     map.put(name, describeFuture(name));
                 }
                 DescribeTopicsResult result = mock(DescribeTopicsResult.class);
@@ -823,6 +1170,7 @@ class A03KafkaTopicOwnershipTest {
                 Collection<ConfigResource> resources = invocation.getArgument(0);
                 Map<ConfigResource, KafkaFuture<Config>> map = new LinkedHashMap<>();
                 for (ConfigResource resource : resources) {
+                    requestSequence.add("describeConfigs:" + resource.name());
                     Config config = mock(Config.class);
                     when(config.entries()).thenReturn(Collections.emptyList());
                     map.put(resource, KafkaFuture.completedFuture(config));
@@ -843,15 +1191,35 @@ class A03KafkaTopicOwnershipTest {
                 Map<String, KafkaFuture<Void>> values = new LinkedHashMap<>();
                 Map<String, Uuid> responseIds = new LinkedHashMap<>();
                 for (NewTopic newTopic : requested) {
+                    String name = newTopic.name();
+                    requestSequence.add("create:" + name);
+                    if (name.equals(createThrowsTopic)) {
+                        throw createThrowsException != null ? createThrowsException
+                                : new IllegalStateException("createTopics failed");
+                    }
                     Uuid id = zeroUuidOnCreate
                             ? Uuid.ZERO_UUID : new Uuid(1L, ++uuidCounter);
-                    Uuid describedId = newTopic.name().equals(postCreateReplaceTopic)
+                    Uuid describedId = name.equals(postCreateReplaceTopic)
                             && postCreateReplacementId != null
                             ? postCreateReplacementId : id;
-                    topics.put(newTopic.name(), new TopicState(newTopic.name(), describedId));
-                    values.put(newTopic.name(), KafkaFuture.completedFuture(null));
-                    responseIds.put(newTopic.name(),
-                            nullTopicIdOnCreate ? null : id);
+                    if (!name.equals(createFailedFutureTopic)
+                            && !name.equals(createInterruptedTopic)) {
+                        topics.put(name, new TopicState(name, describedId));
+                    }
+                    KafkaFuture<Void> voidFuture;
+                    if (name.equals(createFailedFutureTopic)) {
+                        voidFuture = failedFuture(createFailedFutureCause != null
+                                ? createFailedFutureCause
+                                : new IllegalStateException("create failed"));
+                    } else if (name.equals(createTimeoutTopic)) {
+                        voidFuture = timeoutFuture();
+                    } else if (name.equals(createInterruptedTopic)) {
+                        voidFuture = interruptedFuture();
+                    } else {
+                        voidFuture = KafkaFuture.completedFuture(null);
+                    }
+                    values.put(name, voidFuture);
+                    responseIds.put(name, nullTopicIdOnCreate ? null : id);
                 }
                 CreateTopicsResult result = mock(CreateTopicsResult.class);
                 when(result.values()).thenReturn(values);
@@ -961,6 +1329,29 @@ class A03KafkaTopicOwnershipTest {
                 throw new IllegalStateException(e);
             }
             return failed;
+        }
+
+        private static <T> KafkaFuture<T> timeoutFuture() {
+            KafkaFuture<T> future = mock(KafkaFuture.class);
+            try {
+                when(future.get(anyLong(), any(TimeUnit.class)))
+                        .thenThrow(new java.util.concurrent.TimeoutException(
+                                "offline create timeout"));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            return future;
+        }
+
+        private static <T> KafkaFuture<T> interruptedFuture() {
+            KafkaFuture<T> future = mock(KafkaFuture.class);
+            try {
+                when(future.get(anyLong(), any(TimeUnit.class)))
+                        .thenThrow(new InterruptedException("offline create interrupted"));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            return future;
         }
     }
 }

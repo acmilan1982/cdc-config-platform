@@ -274,9 +274,19 @@ public class A03TransactionRecoveryIT {
             assertRowCounts("T01-after-expiry-empty", afterEmptyExpiry, 13, 1, 1, 3, 4, 4);
             assertCumulativeCounts("T01-after-expiry-empty", afterEmptyExpiry, 2, 2, 4);
 
+            // remaining invalid message may require multiple consecutive empty expiry polls
+            // before it is returned; reuse the bounded commitToTarget plan with original P+5
+            assertEquals(p + 4, bundle.engine.getCommittedOffset(),
+                    "T01 remaining stage must start at committed P+4");
+            assertEquals(p + 4, bundle.engine.getCurrentOffset(),
+                    "T01 remaining stage must start at in-memory P+4");
             advanceFlushInterval(bundle);
-            A03ExpectedLedger.BatchPlan remainingPlan =
-                    driver.commitDueRound("T01-remaining-batch", false, false);
+            List<A03ExpectedLedger.BatchPlan> remainingPlans = driver.commitToTarget(
+                    "T01-remaining-batch", q, MAX_BATCH_ROUNDS, DRIVER_MAX_ELAPSED_MILLIS,
+                    false);
+            assertEquals(1, remainingPlans.size(),
+                    "T01 remaining stage must commit exactly one remaining plan");
+            A03ExpectedLedger.BatchPlan remainingPlan = remainingPlans.get(0);
             assertNotNull(remainingPlan, "T01 remaining message must commit");
             assertEquals(p + 4, remainingPlan.getOldOffset());
             assertEquals(q, remainingPlan.getNewOffset());

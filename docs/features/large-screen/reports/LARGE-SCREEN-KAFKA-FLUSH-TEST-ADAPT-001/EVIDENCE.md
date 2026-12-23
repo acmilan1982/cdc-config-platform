@@ -450,3 +450,70 @@ mvn -o -Dtest=A03FlushDriverTest,A03KafkaTopicOwnershipTest test
 - 本轮仅离线验证：真实 Oracle / Kafka / ZooKeeper 未连接，未执行真实 IT、SQL、迁移、消息发送、资源创建或删除、服务启停；T01 的受控末条到期与真实到期空轮分支仅通过离线替身与 IT 静态代码适配验证，真实 Kafka poll 时序、真实 Oracle 独立连接快照与五表事务仍需按正式 A03 审批流程在隔离环境执行。
 - A03 历史子项仍为 `BLOCKED`；A48～A70 正式验收执行状态仍为 `NOT_RUN`，不改写 `ACCEPTANCE.md` 状态列。
 - 本轮未引入数据库口令、Kafka JAAS、令牌、原始堆栈或截图；`.claude/settings.local.json` 保持任务开始前既有个人修改，未读取、修改或暂存；无暂存、提交或推送。
+
+## 八、R3 离线修正补充记录（LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R3）
+
+### 1. R3 两项修正前后对照
+
+#### （1）T01 末条连续空轮
+
+- 修正前问题：IT 与离线 T01 在到期空轮先提交前四条 `[P,P+4)` 后，剩余坏消息仍调用 `commitDueRound`；该驱动要求每轮必须产生提交，若真实 Kafka 连续返回空 poll，会在第一次空 poll 立即失败（`due round committed no pending range; P=14, Q=14, poll=EMPTY`），无法表达“前缀提交后允许多次空轮再返回末条”的合法时序。
+- 修正前失败复现：在离线 `t01ExpiryEmptyPollCommitsPrefixThenRemainingOffsetOnlyOnce` 的前缀提交后设置 `rig.broker.setInitialEmptyPolls(2)`（连续两次空 poll 后才返回末条无效消息），沿用旧 `commitDueRound("T01EMPTY-remaining-expiry", false, false)` 单独执行，结果：
+  `T01EMPTY-remaining-expiry: due round committed no pending range; P=14, Q=14, poll=EMPTY`（Tests run: 1, Failures: 1）。
+- 修正后实现：
+  - `A03TransactionRecoveryIT` T01 保留 0/59/60 秒断言与一次提交完整区间路径；到期空轮前缀提交后，显式核对阶段起点已提交位点与内存位点同为 `P+4`，沿用原计时规则推进一个间隔，在 `T01-remaining-batch` 复用 T05 的 `driver.commitToTarget("T01-remaining-batch", q, MAX_BATCH_ROUNDS, DRIVER_MAX_ELAPSED_MILLIS, false)`，目标为原始 `P+5`，沿用既有轮次上限 20 与时间上限；断言恰好产生 1 个剩余提交计划，并保留旧位点/新位点、有效 0 无效 1、仅 CAS、五表不增长、5 个连续位点、解析 5/4/1、提交链、独立快照与空闲尾轮不重复提交断言。
+  - 离线 `t01ExpiryEmptyPollCommitsPrefixThenRemainingOffsetOnlyOnce` 在到期空轮前缀提交（未提交位点与内存位点均 14）后，模拟连续两次空 poll 才返回末条无效消息（`setInitialEmptyPolls(2)`），推进一个间隔后使用 `commitToTarget(..., 15L, A03FlushDriver.DEFAULT_MAX_ROUNDS, A03FlushDriver.DEFAULT_MAX_ELAPSED_MILLIS, false)`；断言仅 1 个剩余计划、`[14,15)` 仅 1 条 CAS、无增量、总写入 15（前缀 14 + 剩余 1，空轮不重复写入）、13 行与累计 2/2/4 不变、解析 5/4/1、poll 次数 8（4 次累计 + 前缀空到期 1 + 连续空轮 2 + 末条 1）、无睡眠、空闲尾轮不重提不 poll。`commitToTarget` 在空轮中冻结时钟且不重置计时（空轮起始且 P=Q 时引擎提交检查直接返回，不写库、不重置计时），只有末条返回后才完成唯一剩余提交计划。
+  - 新增离线 `t01ExpiryRemainingPersistentEmptyPollsFailAtBound`：前缀提交后持续空 poll，调用 `commitToTarget` 设置轮次上限 3，明确抛出 `AssertionError`（`exceeded maxRounds=3 ... P=14, Q=14 ... target=15 ... actualRounds=3`）；仅执行 3 次有界空轮 poll，无额外提交/写入，P=Q=14、状态 READY、快照不变，禁止无限重试。
+
+#### （2）Topic 逐个创建，核验失败即停
+
+- 修正前问题：`A03KafkaTopicAdmin.create()` 先循环发出全部 8 个白名单 Topic 的创建请求，再统一查询与核验；若首个或中途核验失败，后续 Topic 已被创建，旧测试也据此断言“失败时 8 个对象均已创建”。
+- 修正前失败复现：用更新后的离线管理端用例对旧实现单独执行：
+  - `mockedAdminCreateStopsAtMidSequenceFailureAndPreservesConfirmedObjects`（第 3 个 Topic 创建后同名替换失败）：失败信息 `mid-sequence verification failure must stop further create requests ==> expected: <3> but was: <8>`；
+  - `mockedAdminCreateWritesOwnershipAndRejectsZeroTopicId`（成功路径请求序列）：实际序列为预检 8 次 describe 后连续 8 次 create，再统一 describe/describeConfigs，而非逐 Topic 的 create → describe → describeConfigs；
+  - 该次运行 `Tests run: 2, Failures: 2`。
+- 修正后实现：
+  - 保留全量创建前检查：`validateCluster` + 逐白名单 describe + 既有 Topic/既有凭证冲突检查；任一冲突仍不调用任何创建请求并保留旧凭证。
+  - 逐 Topic 顺序处理：仅当当前 Topic 的创建结果、创建响应 ID、按名查询所得 Topic ID 与预期结构、响应 ID 与查询 ID 一致性（防止同名替换）、批准集群、本轮凭证登记与 `requireOwned` 回读全部成功后，才发出下一个 Topic 的创建请求。
+  - 失败即停：创建调用同步异常、future 返回缺失/超时/中断/执行异常、响应 ID 缺失或无效/不受支持/不可读、查询结构或 ID 异常、同名替换、集群不匹配、凭证登记或回读失败均立即停止后续创建；保留首错（`errors` 第一条及抛出消息）、已确认对象记录（`statuses=CREATED`、`postDescribe`、本轮凭证）、未确权或结果未知对象记录（`unconfirmedCreated`，含创建结果异常/超时的对象），其余未请求的名称标记 `NOT_ATTEMPTED`；不写消息、不自动删除、不回退按名删除、不覆盖旧凭证，未确权对象不得视为可用。
+  - 保留成功路径与既有按 ID 删除保护（`delete()` 逻辑未改）。
+- 离线 `A03KafkaTopicOwnershipTest` 更新与新增断言（`FakeAdmin` 新增实际请求序列 `requestSequence`，记录 `describe`、`describeConfigs`、`create`，并支持构造结果失败与描述期凭证注入）：
+  - 更新成功路径：创建请求严格按白名单顺序且每次仅 1 个；实际请求序列为“全量预检 describe 8 次”后逐 Topic `create → describe → describeConfigs`，白名单 8 个全部 CREATED、响应 ID 与查询 ID 一致且本轮凭证齐全；
+  - 更新既有失败路径（零/缺失/空值/不可读/不支持/同名替换）：改为断言首个失败只发出 1 次创建请求、仅该 Topic 留存为未确权对象、`unconfirmedCreated=[首失败 Topic]`、实际请求序列在失败点停止、其余 7 个 `NOT_ATTEMPTED` 且未创建未登记凭证、按名与按 ID 删除调用均为空；替换场景追加 `A03FixtureProducer.verifyTopicReady` 拒绝，证明未确权对象不可使用；
+  - 新增 `mockedAdminCreateStopsAtMidSequenceFailureAndPreservesConfirmedObjects`：第 3 个 Topic 同名替换失败，断言实际创建调用恰为前 3 个且按序、请求序列逐 Topic 核对、前 2 个已确认对象及其有效凭证保留、第 3 个替换对象保留但 `requireOwned`/生产发送前核验拒绝、后 5 个 `NOT_ATTEMPTED` 且未创建、无删除调用；
+  - 新增 `mockedAdminCreateStopsOnCreateResultFailures`：覆盖创建调用同步 `UnsupportedVersionException` 异常（第 3 个，前 2 个确认且凭证保留）、创建 future 超时（首个，结果未知对象保留、无凭证）、创建 future 执行异常（第 2 个，后续不创建）、创建 future 中断（首个，恢复线程中断标记后清理、仅 1 次创建），均断言请求序列、首错、`unconfirmedCreated`、`NOT_ATTEMPTED` 与无删除；
+  - 新增 `mockedAdminCreateStopsOnOwnershipCredentialFailureAndPreservesOldCredential`：在预检后通过 describe 钩子为第 3 个 Topic 注入旧凭证使登记冲突失败，断言 3 次创建按序停止、前 2 个有效凭证保留、旧凭证未被覆盖、该对象以实际 Topic ID 校验被拒绝、其余 `NOT_ATTEMPTED`、无删除。
+
+### 2. R3 离线编译与定向单测结果
+
+- 离线编译（JDK 8 / 预装 Maven，未执行 `clean` 或 `package`）：
+
+```bash
+cd /agent/cdc-config-platform/backend
+mvn -o -DskipTests test-compile
+```
+
+结果：`BUILD SUCCESS`（99 个测试源文件编译通过）。
+
+- 定向离线单测命令：
+
+```bash
+cd /agent/cdc-config-platform/backend
+mvn -o -Dtest=A03FlushDriverTest,A03KafkaTopicOwnershipTest test
+```
+
+结果：`Tests run: 30, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+
+| 测试类 | 通过数量 | 说明 |
+|---|---|---|
+| `A03FlushDriverTest` | 18 | R2 原 17 项 + R3 新增 1 项（持续空轮到上限明确失败）；更新 T01 到期空轮用例为前缀提交后连续 ≥2 次空 poll + 有界 `commitToTarget` |
+| `A03KafkaTopicOwnershipTest` | 12 | R2 原 9 项 + R3 新增 3 项（中段同名替换失败即停、创建结果失败变体、凭证失败不覆盖旧凭证）；更新既有失败断言与请求序列断言 |
+
+- 真实 IT 静态核对：`A03TransactionRecoveryIT` 的 8 个 `@Test`（T01～T08）均带 `@EnabledIfSystemProperty(named = "a03it.enabled", matches = "true")`，默认关闭；本轮未启用、未执行真实 IT，未开启任何真实管理开关。
+- `git diff --check` 无输出；变更范围仅限授权测试文件（`A03TransactionRecoveryIT.java`、`A03FlushDriverTest.java`、`A03KafkaTopicAdmin.java`、`A03KafkaTopicOwnershipTest.java`）与本节证据；敏感信息扫描无命中。
+
+### 3. 限制与未验证项
+
+- 本轮仅离线验证：未连接真实 Oracle / Kafka / ZooKeeper，未执行真实 IT、SQL、迁移、消息发送、资源创建或删除、服务启停；IT 的 T01 剩余提交与 Topic 管理端顺序核验仅做静态代码适配检查，真实 Kafka 空 poll 时序、真实 Admin 创建/响应 ID 行为与真实 Oracle 快照仍需按正式 A03 流程在隔离环境审批后执行。
+- A03 历史子项仍为 `BLOCKED`；A48～A70 正式验收执行状态仍为 `NOT_RUN`，不改写 `ACCEPTANCE.md` 状态列。
+- `.claude/settings.local.json` 保持任务开始前既有个人修改，未读取、修改或暂存；无暂存、提交或推送，工作区等待复审及单独发布授权。
