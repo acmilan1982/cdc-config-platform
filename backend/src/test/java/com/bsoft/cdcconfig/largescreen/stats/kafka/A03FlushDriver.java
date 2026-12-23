@@ -13,7 +13,6 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -775,10 +774,9 @@ public final class A03FlushDriver {
         assertEquals(p, port.engineQ(), label + ": engine Q must return to committed P");
         String postSid = port.verifyPersisted(label + "-fault-rollback",
                 ledger.expectedSnapshot());
-        assertNotEquals(pre.preSid, txSid,
-                label + ": transaction SID must differ from pre-round persisted SID");
-        assertNotEquals(txSid, postSid,
-                label + ": transaction SID must differ from post-rollback SID");
+        assertNonBlankSid(label + "-fault-pre", pre.preSid);
+        assertNonBlankSid(label + "-fault-tx", txSid);
+        assertNonBlankSid(label + "-fault-rollback", postSid);
         pendingNextOffset = p;
         epochBatches.clear();
         appendEvidence(label + " faultCommit range=[" + p + "," + plan.getNewOffset()
@@ -973,6 +971,11 @@ public final class A03FlushDriver {
         }
     }
 
+    private static void assertNonBlankSid(String label, String sid) {
+        assertNotNull(sid, label + ": null SID");
+        assertFalse(sid.trim().isEmpty(), label + ": blank SID");
+    }
+
     private A03ExpectedLedger.BatchPlan finishSuccessfulCommit(
             String label, RoundPre pre, PollKind kind, long newQ,
             boolean allowPostCommitHookException, boolean allowReplayBackoff) {
@@ -1092,10 +1095,9 @@ public final class A03FlushDriver {
 
         ledger.commitPreview(plan);
         String postSid = port.verifyPersisted(label + "-post", ledger.expectedSnapshot());
-        assertNotEquals(pre.preSid, txSid,
-                label + ": transaction SID must differ from pre-round snapshot SID");
-        assertNotEquals(txSid, postSid,
-                label + ": transaction SID must differ from post-commit snapshot SID");
+        assertNonBlankSid(label + "-pre", pre.preSid);
+        assertNonBlankSid(label + "-tx", txSid);
+        assertNonBlankSid(label + "-post", postSid);
         pendingNextOffset = newQ;
         appendEvidence(label + " commit range=[" + pre.p + "," + newQ + ") poll=" + kind
                 + " offsets=" + plan.getOffsets()

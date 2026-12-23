@@ -38,7 +38,6 @@ import java.util.TreeSet;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -53,6 +52,7 @@ public class A03FlushDriverTest {
     private static final long RETRY_BACKOFF_MS = 50L;
     private static final int FLUSH_INTERVAL_SECONDS = 60;
     private static final String BATCH_TIME = "2026-12-17 12:00:00";
+    private static final String REUSED_SID = "FAKE-REUSED-27";
     private static final DateTimeFormatter HOUR_KEY_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH");
     private static final DateTimeFormatter STAT_HOUR_FORMAT =
@@ -493,8 +493,8 @@ public class A03FlushDriverTest {
             assertSnapshotEquals("P9-hook-independent", expected,
                     rig.store.currentSnapshot());
             String snapshotSid = rig.port.verifyPersisted("P9-hook-independent", expected);
-            assertNotEquals(txSid, snapshotSid,
-                    "P9 hook independent snapshot SID must differ from transaction SID");
+            assertNotNull(snapshotSid, "P9 hook snapshot SID must be recorded");
+            assertFalse(snapshotSid.trim().isEmpty(), "P9 hook snapshot SID must be non-blank");
             capturedPlan.add(plan);
             capturedTxSid.add(txSid);
             capturedSnapshotSid.add(snapshotSid);
@@ -563,8 +563,157 @@ public class A03FlushDriverTest {
         assertEquals(1L, finalSnapshot.getCumulativeError());
         assertEquals(3L, finalSnapshot.getCumulativeTotal());
         String fuTxSid = rig.store.getWrites().get(8).getConnectionSid();
-        assertNotEquals(capturedTxSid.get(0), fuTxSid,
-                "P9 follow-up must use a new transaction SID");
+        assertNotNull(fuTxSid, "P9 follow-up transaction SID must be recorded");
+        assertFalse(fuTxSid.trim().isEmpty(), "P9 follow-up transaction SID must be non-blank");
+    }
+
+    @Test
+    @Timeout(30)
+    void reusedSidAcrossSequentialSnapshotsAndTransactionsIsAccepted() {
+        OfflineRig commit = new OfflineRig("sid-reuse-commit", "TASK_OFF_26A", 1, 10L, 0, 0L);
+        commit.port.forcedSnapshotSid = REUSED_SID;
+        commit.store.forcedTransactionSid = REUSED_SID;
+        commit.open();
+        A03FlushDriver driver = commit.driver;
+
+        driver.accumulateTo("P26A-acc", 13L);
+        driver.previewPendingPlan("P26A-preview");
+        commit.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+        A03ExpectedLedger.BatchPlan first =
+                driver.commitDueRound("P26A-commit", false, false);
+        assertEquals(10L, first.getOldOffset());
+        assertEquals(13L, first.getNewOffset());
+        assertEquals(8, first.getWrites().size());
+        assertEquals(1, commit.committer.getCommitCallCount());
+        assertEquals(13L, commit.store.currentSnapshot().getNextOffset());
+        assertEquals(7, commit.store.currentSnapshot().totalStatRows());
+        List<A03FlushDriver.WriteView> firstWrites = commit.store.getWrites();
+        assertEquals(8, firstWrites.size());
+        for (A03FlushDriver.WriteView write : firstWrites) {
+            assertEquals(REUSED_SID, write.getConnectionSid());
+        }
+        String commitEvidence = commit.evidence.toString();
+        int firstCommitSidAt = commitEvidence.indexOf("sid=" + REUSED_SID);
+        assertTrue(firstCommitSidAt >= 0, commitEvidence);
+        assertTrue(commitEvidence.indexOf("sid=" + REUSED_SID, firstCommitSidAt + 1) >= 0,
+                "reused SID must appear in multiple snapshot diagnostics");
+
+        commit.addMessage(13L, A03TestMessages.fuMessage(commit.topic, 900201L));
+        commit.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+        A03ExpectedLedger.BatchPlan followUp =
+                driver.commitDueRound("P26A-follow-up", false, false);
+        assertEquals(13L, followUp.getOldOffset());
+        assertEquals(14L, followUp.getNewOffset());
+        assertEquals(8, followUp.getWrites().size());
+        assertEquals(2, commit.committer.getCommitCallCount());
+        assertEquals(14L, commit.store.currentSnapshot().getNextOffset());
+        assertEquals(12, commit.store.currentSnapshot().totalStatRows());
+        List<A03FlushDriver.WriteView> allWrites = commit.store.getWrites();
+        assertEquals(16, allWrites.size());
+        for (int i = 8; i < 16; i++) {
+            assertEquals(REUSED_SID, allWrites.get(i).getConnectionSid());
+        }
+        assertEquals(firstWrites.get(0).getConnectionSid(),
+                allWrites.get(8).getConnectionSid(),
+                "different transactions may reuse the same session SID");
+        int pollsBeforeIdle = commit.broker.pollCount();
+        driver.idleTailExpiryRound("P26A-tail-idle");
+        assertEquals(2, commit.committer.getCommitCallCount());
+        assertEquals(16, commit.store.writeCount());
+        assertEquals(pollsBeforeIdle, commit.broker.pollCount());
+
+        OfflineRig rollback = new OfflineRig("sid-reuse-rollback",
+                "TASK_OFF_26B", 1, 10L, 0, 0L);
+        rollback.port.forcedSnapshotSid = REUSED_SID;
+        rollback.store.forcedTransactionSid = REUSED_SID;
+        rollback.open();
+        A03FlushDriver rollbackDriver = rollback.driver;
+        rollbackDriver.accumulateTo("P26B-acc", 13L);
+        A03ExpectedLedger.BatchPlan plan =
+                rollbackDriver.previewPendingPlan("P26B-preview");
+        rollback.store.failAfterWrites = 2;
+        rollback.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+        A03ExpectedLedger.BatchPlan failed =
+                rollbackDriver.triggerFaultCommit("P26B-fault", plan, 2, false);
+        assertEquals(plan.getOffsets(), failed.getOffsets());
+        assertEquals(1, rollback.committer.getCommitCallCount());
+        assertEquals(2, rollback.store.writeCount());
+        assertEquals(10L, rollback.store.currentSnapshot().getNextOffset());
+        assertEquals(0, rollback.store.currentSnapshot().totalStatRows());
+        assertEquals(KafkaStatsConsumerEngine.State.READY, rollback.engine.getState());
+        for (A03FlushDriver.WriteView write : rollback.store.getWrites()) {
+            assertEquals(REUSED_SID, write.getConnectionSid());
+        }
+
+        rollback.store.failAfterWrites = -1;
+        rollbackDriver.syncAfterRecovery("P26B-sync");
+        List<A03ExpectedLedger.BatchPlan> replayPlans = rollbackDriver.commitToTarget(
+                "P26B-replay", 13L, 20, 10_000L, true);
+        assertEquals(3, replayPlans.size());
+        assertEquals(13L, rollback.ledger.expectedNextOffset());
+        assertEquals(13L, rollback.engine.getCurrentOffset());
+        assertEquals(13L, rollback.engine.getCommittedOffset());
+        assertEquals(KafkaStatsConsumerEngine.State.READY, rollback.engine.getState());
+        assertEquals(13L, rollback.store.currentSnapshot().getNextOffset());
+        assertEquals(7, rollback.store.currentSnapshot().totalStatRows());
+        assertEquals(4, rollback.committer.getCommitCallCount());
+        assertEquals(1, countCommitFailures(rollback.committer));
+        for (A03FlushDriver.WriteView write : rollback.store.getWrites()) {
+            assertEquals(REUSED_SID, write.getConnectionSid());
+        }
+    }
+
+    @Test
+    @Timeout(30)
+    void reusedSidDoesNotMaskWrongDataOffsetOrRollbackResidue() {
+        OfflineRig wrongData = new OfflineRig("sid-reuse-wrong-data",
+                "TASK_OFF_27A", 1, 10L, 0, 0L);
+        wrongData.port.forcedSnapshotSid = REUSED_SID;
+        wrongData.store.forcedTransactionSid = REUSED_SID;
+        wrongData.open();
+        wrongData.driver.accumulateTo("P27A-acc", 13L);
+        wrongData.driver.previewPendingPlan("P27A-preview");
+        wrongData.store.doubleApplyIncrements = true;
+        wrongData.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+        AssertionError dataError = assertThrows(AssertionError.class,
+                () -> wrongData.driver.commitDueRound("P27A-commit", false, false));
+        assertTrue(dataError.getMessage().contains("cumulative success mismatch"),
+                dataError.getMessage());
+        assertEquals(13L, wrongData.store.currentSnapshot().getNextOffset());
+        assertEquals(7, wrongData.store.currentSnapshot().totalStatRows());
+
+        OfflineRig wrongOffset = new OfflineRig("sid-reuse-wrong-offset",
+                "TASK_OFF_27B", 1, 10L, 0, 0L);
+        wrongOffset.port.forcedSnapshotSid = REUSED_SID;
+        wrongOffset.store.forcedTransactionSid = REUSED_SID;
+        wrongOffset.open();
+        wrongOffset.driver.accumulateTo("P27B-acc", 13L);
+        wrongOffset.driver.previewPendingPlan("P27B-preview");
+        wrongOffset.store.committedOffsetDelta = 1L;
+        wrongOffset.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+        AssertionError offsetError = assertThrows(AssertionError.class,
+                () -> wrongOffset.driver.commitDueRound("P27B-commit", false, false));
+        assertTrue(offsetError.getMessage().contains("nextOffset mismatch"),
+                offsetError.getMessage());
+        assertEquals(14L, wrongOffset.store.currentSnapshot().getNextOffset());
+
+        OfflineRig residue = new OfflineRig("sid-reuse-rollback-residue",
+                "TASK_OFF_27C", 1, 10L, 0, 0L);
+        residue.port.forcedSnapshotSid = REUSED_SID;
+        residue.store.forcedTransactionSid = REUSED_SID;
+        residue.open();
+        residue.driver.accumulateTo("P27C-acc", 13L);
+        A03ExpectedLedger.BatchPlan residuePlan =
+                residue.driver.previewPendingPlan("P27C-preview");
+        residue.store.failAfterWrites = 2;
+        residue.store.leaveResidueOnInjectedFailure = true;
+        residue.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+        AssertionError rollbackError = assertThrows(AssertionError.class,
+                () -> residue.driver.triggerFaultCommit("P27C-fault", residuePlan, 2, false));
+        assertTrue(rollbackError.getMessage().contains("cumulative presence mismatch"),
+                rollbackError.getMessage());
+        assertEquals(10L, residue.store.currentSnapshot().getNextOffset());
+        assertTrue(residue.store.currentSnapshot().totalStatRows() > 0);
     }
 
     @Test
@@ -712,6 +861,11 @@ public class A03FlushDriverTest {
                         withBatchTime(expectedParams), 1, true, "FAKE-TX-1",
                         userId, userId, "OTHER"),
                 expected, "CURRENT_SCHEMA mismatch");
+        assertWriteAssertionFails("null-sid",
+                new A03FlushDriver.WriteView(A03ExpectedLedger.STMT_CAS,
+                        withBatchTime(expectedParams), 1, true, null,
+                        userId, userId, userId),
+                expected, "null write connection SID");
         assertWriteAssertionFails("blank-sid",
                 new A03FlushDriver.WriteView(A03ExpectedLedger.STMT_CAS,
                         withBatchTime(expectedParams), 1, true, "   ",
@@ -977,6 +1131,63 @@ public class A03FlushDriverTest {
         assertEquals(KafkaStatsConsumerEngine.State.READY, rig.engine.getState());
         assertTrue(rig.sleeper.getSleeps().isEmpty());
         assertSnapshotEquals("T01BOUND-snapshot", afterPrefix,
+                rig.store.currentSnapshot());
+    }
+
+    @Test
+    @Timeout(30)
+    void t01SameSidSnapshotsContinueToIdleTailWithoutDuplicateCommit() {
+        String scenario = "t01-sid-reuse";
+        String topic = "offline.a03." + scenario;
+        OfflineRig rig = new OfflineRig(scenario, "TASK_OFF_28", 1, 10L, 1, 0L,
+                A03TestMessages.t01Messages(topic));
+        rig.port.forcedSnapshotSid = REUSED_SID;
+        rig.store.forcedTransactionSid = REUSED_SID;
+        rig.open();
+        A03FlushDriver driver = rig.driver;
+
+        driver.accumulateTo("T01SID-acc-0", 12L);
+        rig.advanceSeconds(59L);
+        driver.accumulateTo("T01SID-acc-59", 14L);
+        rig.advanceSeconds(1L);
+        A03ExpectedLedger.BatchPlan expiry =
+                driver.commitDueRound("T01SID-expiry", false, false);
+        assertEquals(10L, expiry.getOldOffset());
+        assertEquals(15L, expiry.getNewOffset());
+        assertEquals(Arrays.asList(10L, 11L, 12L, 13L, 14L), expiry.getOffsets());
+        assertEquals(4, expiry.getValidCount());
+        assertEquals(1, expiry.getInvalidCount());
+        assertEquals(14, expiry.getWrites().size());
+        assertEquals(1, rig.committer.getCommitCallCount());
+        assertEquals(KafkaStatsConsumerEngine.State.READY, rig.engine.getState());
+        assertEquals(15L, rig.engine.getCurrentOffset());
+        assertEquals(15L, rig.engine.getCommittedOffset());
+        A03ExpectedLedger.ExpectedSnapshot committed = rig.store.currentSnapshot();
+        assertEquals(15L, committed.getNextOffset());
+        assertEquals(13, committed.totalStatRows());
+        assertEquals(2L, committed.getCumulativeSuccess());
+        assertEquals(2L, committed.getCumulativeError());
+        assertEquals(4L, committed.getCumulativeTotal());
+        List<A03FlushDriver.WriteView> writes = rig.store.getWrites();
+        assertEquals(14, writes.size());
+        for (A03FlushDriver.WriteView write : writes) {
+            assertEquals(REUSED_SID, write.getConnectionSid());
+        }
+        String evidence = rig.evidence.toString();
+        int firstSidAt = evidence.indexOf("sid=" + REUSED_SID);
+        assertTrue(firstSidAt >= 0, evidence);
+        assertTrue(evidence.indexOf("sid=" + REUSED_SID, firstSidAt + 1) >= 0,
+                "reused SID must appear in multiple snapshot diagnostics");
+
+        int pollsBeforeIdle = rig.broker.pollCount();
+        driver.idleTailExpiryRound("T01SID-tail-idle");
+        assertEquals(1, rig.committer.getCommitCallCount(),
+                "same-SID snapshots must not cause duplicate commit");
+        assertEquals(14, rig.store.writeCount(), "idle tail must not write");
+        assertEquals(pollsBeforeIdle, rig.broker.pollCount(), "idle tail must not poll");
+        assertEquals(KafkaStatsConsumerEngine.State.WAITING_END, rig.engine.getState());
+        assertEquals(Collections.singletonList(POLL_TIMEOUT_MS), rig.sleeper.getSleeps());
+        assertSnapshotEquals("T01SID-tail-snapshot", committed,
                 rig.store.currentSnapshot());
     }
 
@@ -1321,6 +1532,7 @@ public class A03FlushDriverTest {
     private static final class OfflinePort implements A03FlushDriver.Port {
         private final OfflineRig rig;
         private int snapshotSequence;
+        String forcedSnapshotSid;
 
         private OfflinePort(OfflineRig rig) {
             this.rig = rig;
@@ -1426,7 +1638,9 @@ public class A03FlushDriverTest {
                                       A03ExpectedLedger.ExpectedSnapshot expected) {
             A03ExpectedLedger.ExpectedSnapshot actual = rig.store.currentSnapshot();
             assertSnapshotEquals(label, expected, actual);
-            String sid = "FAKE-SNAP-" + (++snapshotSequence);
+            String sid = forcedSnapshotSid != null
+                    ? forcedSnapshotSid
+                    : "FAKE-SNAP-" + (++snapshotSequence);
             rig.evidence.append(label).append(" nextOffset=").append(actual.getNextOffset())
                     .append(" rows=").append(actual.totalStatRows())
                     .append(" sid=").append(sid).append('\n');
@@ -1478,6 +1692,9 @@ public class A03FlushDriverTest {
         int duplicateEmitOrdinal = -1;
         boolean doubleApplyIncrements;
         boolean noPersistCommit;
+        String forcedTransactionSid;
+        long committedOffsetDelta;
+        boolean leaveResidueOnInjectedFailure;
 
         private FakeStore(String taskCode, long baselineOffset) {
             this.taskCode = taskCode;
@@ -1512,7 +1729,9 @@ public class A03FlushDriverTest {
                 throw new IllegalStateException("offline CAS conflict: expected="
                         + expectedOldOffset + ", actual=" + committedOffset);
             }
-            String txSid = "FAKE-TX-" + (++txSequence);
+            String txSid = forcedTransactionSid != null
+                    ? forcedTransactionSid
+                    : "FAKE-TX-" + (++txSequence);
             txOrdinal = 0;
             emittedThisTx = 0;
             Map<String, Object> casParams = new LinkedHashMap<>();
@@ -1522,12 +1741,19 @@ public class A03FlushDriverTest {
             casParams.put("oldOffset", expectedOldOffset);
             casParams.put("newOffset", newOffset);
             casParams.put("batchTime", BATCH_TIME);
-            emit(txSid, A03ExpectedLedger.STMT_CAS, casParams);
-            if (result != null && result.hasIncrements()) {
-                emitMerges(taskCode, result, txSid);
-                applyIncrements(result);
+            try {
+                emit(txSid, A03ExpectedLedger.STMT_CAS, casParams);
+                if (result != null && result.hasIncrements()) {
+                    emitMerges(taskCode, result, txSid);
+                    applyIncrements(result);
+                }
+            } catch (RuntimeException ex) {
+                if (leaveResidueOnInjectedFailure && result != null && result.hasIncrements()) {
+                    applyIncrements(result);
+                }
+                throw ex;
             }
-            committedOffset = newOffset;
+            committedOffset = newOffset + committedOffsetDelta;
         }
 
         private void emitMerges(String taskCode, KafkaBatchAggregationResult result,

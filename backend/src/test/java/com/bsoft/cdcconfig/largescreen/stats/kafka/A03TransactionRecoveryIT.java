@@ -210,7 +210,7 @@ public class A03TransactionRecoveryIT {
         resetAndPreseed(A03TestMessages.TASK_T01, A03TestMessages.TOPIC_T01, p);
         A03ExpectedLedger ledger = buildLedger(A03TestMessages.TASK_T01,
                 A03TestMessages.TOPIC_T01, p, receipts);
-        A03IndependentSnapshotVerifier.DbSnapshot baseline = readBaseline("T01-baseline", ledger, p);
+        readBaseline("T01-baseline", ledger, p);
 
         EngineBundle bundle = createEngine("T01", A03TestMessages.TASK_T01,
                 A03TestMessages.TOPIC_T01, 1);
@@ -325,8 +325,6 @@ public class A03TransactionRecoveryIT {
         assertEquals(q, finalSnapshot.getNextOffset());
         assertRowCounts("T01-final", finalSnapshot, 13, 1, 1, 3, 4, 4);
         assertCumulativeCounts("T01-final", finalSnapshot, 2, 2, 4);
-        assertNotEquals(baseline.getSid(), finalSnapshot.getSid(),
-                "Independent snapshots must use fresh connections");
 
         driver.idleTailExpiryRound("T01-tail-idle");
         assertEquals(KafkaStatsConsumerEngine.State.WAITING_END, bundle.engine.getState());
@@ -396,8 +394,6 @@ public class A03TransactionRecoveryIT {
         A03IndependentSnapshotVerifier.DbSnapshot rollbackSnapshot =
                 readSnapshotAgainstLedger("T02-after-rollback", ledger);
         verifier.assertBaseline("T02-rollback-baseline", rollbackSnapshot, p);
-        assertNotEquals(txSid, rollbackSnapshot.getSid(),
-                "Rollback snapshot must be a new physical connection");
         evidence.append("T02_result p=").append(p)
                 .append(" sliceOffsets=").append(plan.getOffsets())
                 .append(" txSid=").append(txSid).append('\n');
@@ -460,7 +456,6 @@ public class A03TransactionRecoveryIT {
         A03IndependentSnapshotVerifier.DbSnapshot rollbackSnapshot =
                 readSnapshotAgainstLedger("T03-after-rollback", ledger);
         verifier.assertBaseline("T03-rollback-baseline", rollbackSnapshot, p);
-        assertNotEquals(txSid, rollbackSnapshot.getSid());
         evidence.append("T03_result p=").append(p)
                 .append(" sliceOffsets=").append(plan.getOffsets())
                 .append(" txSid=").append(txSid).append('\n');
@@ -543,7 +538,6 @@ public class A03TransactionRecoveryIT {
         A03IndependentSnapshotVerifier.DbSnapshot rollbackSnapshot =
                 readSnapshotAgainstLedger("T04-after-rollback", ledger);
         verifier.assertBaseline("T04-rollback-baseline", rollbackSnapshot, p);
-        assertNotEquals(txSid, rollbackSnapshot.getSid());
         evidence.append("T04_result p=").append(p)
                 .append(" sliceOffsets=").append(plan.getOffsets())
                 .append(" txSid=").append(txSid)
@@ -625,8 +619,6 @@ public class A03TransactionRecoveryIT {
             assertRowCounts("T05-hook-independent", snapshot, 7, 1, 1, 1, 2, 2);
             assertEquals(plan.getNewOffset(), snapshot.getNextOffset(),
                     "T05 hook must observe committed Q");
-            assertNotEquals(txSid, snapshot.getSid(),
-                    "T05 independent check must not reuse transaction SID");
             planRef.set(plan);
             txSidRef.set(txSid);
             evidence.append("T05_post_commit_independent planNew=")
@@ -705,8 +697,6 @@ public class A03TransactionRecoveryIT {
                 readSnapshotAgainstLedger("T05-after-initial-commit", ledger);
         assertEquals(initialPlan.getNewOffset(), afterInitial.getNextOffset());
         assertRowCounts("T05-after-initial-commit", afterInitial, 7, 1, 1, 1, 2, 2);
-        assertNotEquals(txSidRef.get(), afterInitial.getSid(),
-                "T05 independent snapshot must use a different SID");
 
         A03TestMessages.Message followUp = A03TestMessages.fuMessage(
                 A03TestMessages.TOPIC_T05, 915101L);
@@ -746,7 +736,6 @@ public class A03TransactionRecoveryIT {
         assertEquals(qFinal, finalSnapshot.getNextOffset());
         assertRowCounts("T05-final", finalSnapshot, 12, 1, 1, 2, 4, 4);
         assertCumulativeCounts("T05-final", finalSnapshot, 2, 1, 3);
-        assertNotEquals(txSidRef.get(), finalSnapshot.getSid());
         evidence.append("T05_result p=").append(p)
                 .append(" initialNew=").append(initialPlan.getNewOffset())
                 .append(" qFinal=").append(qFinal)
@@ -948,7 +937,6 @@ public class A03TransactionRecoveryIT {
         A03IndependentSnapshotVerifier.DbSnapshot rollbackSnapshot =
                 readSnapshotAgainstLedger("T07-after-rollback", ledger);
         verifier.assertBaseline("T07-rollback-baseline", rollbackSnapshot, p);
-        assertNotEquals(txSid, rollbackSnapshot.getSid());
 
         int pollsBefore2 = session(bundle).pollCount();
         int writesBefore2 = faultInterceptor.writeCount();
@@ -1024,9 +1012,9 @@ public class A03TransactionRecoveryIT {
         assertEquals(q, finalSnapshot.getNextOffset());
         assertRowCounts("T07-final", finalSnapshot, 7, 1, 1, 1, 2, 2);
         assertCumulativeCounts("T07-final", finalSnapshot, 1, 1, 2);
-        assertNotEquals(txSid, finalSnapshot.getSid());
         evidence.append("T07_result p=").append(p).append(" q=").append(q)
                 .append(" sliceOffsets=").append(failedPlan.getOffsets())
+                .append(" txSid=").append(txSid)
                 .append(" injectedReadFailures=")
                 .append(bundle.committer.getInjectedReadFailureCount())
                 .append(" sleeps=").append(bundle.sleeper.getSleeps()).append('\n');
@@ -1083,7 +1071,6 @@ public class A03TransactionRecoveryIT {
         A03IndependentSnapshotVerifier.DbSnapshot rollbackA =
                 readSnapshotAgainstLedger("T08A-after-rollback", ledgerA);
         verifier.assertBaseline("T08A-rollback-baseline", rollbackA, pA);
-        assertNotEquals(txSidA, rollbackA.getSid());
 
         faultInterceptor.setCallback(null);
         driverA.syncAfterRecovery("T08A-recovery-sync");
@@ -1140,6 +1127,8 @@ public class A03TransactionRecoveryIT {
         assertSnapshotUnchanged("T08A-after-restart", ledgerA, 7, 1, 1, 1, 2, 2);
         closeAndVerifyClosed("T08A-e2", engineA2);
         assertSnapshotUnchanged("T08A-after-restart-close", ledgerA, 7, 1, 1, 1, 2, 2);
+        evidence.append("T08A_result p=").append(pA).append(" q=").append(qA)
+                .append(" txSid=").append(txSidA).append('\n');
 
         // Only after T08A consumer closure is confirmed do we produce T08B messages.
         List<A03TestMessages.Message> messagesB = A03TestMessages.compactMessages(
@@ -1213,8 +1202,6 @@ public class A03TransactionRecoveryIT {
         A03IndependentSnapshotVerifier.DbSnapshot rollbackB =
                 readSnapshotAgainstLedger("T08B-after-rollback", ledgerB);
         verifier.assertBaseline("T08B-rollback-baseline", rollbackB, pB);
-        assertNotEquals(txSidB, rollbackB.getSid());
-        assertNotEquals(inTxB.getSid(), rollbackB.getSid());
         assertSnapshotUnchanged("T08A-during-T08B-failure", ledgerA, 7, 1, 1, 1, 2, 2);
 
         closeAndVerifyClosed("T08B-e1", engineB);

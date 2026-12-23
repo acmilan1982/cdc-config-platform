@@ -585,3 +585,69 @@ mvn -o -Dtest=A03FlushDriverTest test
 - 本轮仅离线验证：未连接 Oracle / Kafka / ZooKeeper 或业务服务，未执行真实 IT、`a03it.enabled`、SQL、夹具重置、消息收发、资源创建或清理、服务启停、`clean`、`package` 或全量测试；首轮真实 IT 已发 5 条消息、Oracle 位点行、空汇总表与 T02～T08 跳过现场及原始证据均未改动。真实 IT 的 T01～T08 恢复执行仍需负责人单独审批与授权。
 - A03 历史子项仍为 `BLOCKED`；A48～A70 正式验收执行状态仍为 `NOT_RUN`，不改写 `ACCEPTANCE.md` 状态列。
 - 仅修改授权的三个文件；未修改生产代码；`.claude/settings.local.json` 保持任务开始前既有个人修改，未读取、修改或暂存；未暂存、Commit 或 Push，工作区保留等待 GPT 复审及单独发布授权。
+
+---
+
+## 十、R3 离线修正记录（LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R3）
+
+### 1. 接手、范围与现场保留
+
+- 分支 `develop`；同步前 HEAD `75c00d780090b8ba78e71662b2a895578525338e`，登记提交 `8e782a725f0c676a2f8d3cc502abae3af639d09a` 为实时 `origin/develop`，唯一父提交为 `75c00d7...`，差异仅本任务提示词与大屏 README；已按授权安全快进至登记提交，工作区保留既有 `.claude/settings.local.json` 个人修改（未读取、未修改、未暂存）。
+- 仅修改 `backend/src/test/java/com/bsoft/cdcconfig/largescreen/stats/kafka/` 下的 `A03TransactionRecoveryIT.java`、`A03FlushDriver.java`、`A03FlushDriverTest.java`，以及本证据文件追加 R3 记录。未改生产代码、未增加数据库权限或字典查询、未扩充通用测试框架。
+- 第二轮真实 IT 现场与证据全部保留：R2 回传状态为 `FAILED_STOPPED_PRESERVED_SCENE`，仅 T01 新发 5 条消息（`cdc.a03tr01.t01` partition 0 offsets 5～9，两轮累计 10 条），Oracle 位点行 `LSA03TR01_T01` `NEXT_OFFSET=10`，五张汇总表共 13 行；T01 已通过提交链、独立账本、位点与行数断言，在 `A03TransactionRecoveryIT.java:328` 因基线与最终独立快照 SID 均为 27 失败；T01 尾批空闲检查未执行，T02～T08 全部 `SKIPPED_NOT_EXECUTED`；R2 未重置夹具、未清理、未复跑。本轮未连接数据库、Kafka、ZooKeeper 或业务服务，未启用 `a03it.enabled`，未执行真实 IT、SQL、消息收发、夹具重置或服务启停。
+
+### 2. SID 断言分类与处理依据
+
+Oracle 允许已结束会话的 SID 被复用，连接池也可让不同事务先后复用同一会话；仅凭先后读取的 SID 相等不能证明复用了同一连接（参考 Oracle 19c `V$SESSION` 关于 `SERIAL#` 的说明）。按实际连接生命周期分类如下：
+
+- **删除的跨时段硬不相等断言**（无法证明会话同时存活）：
+  - `A03FlushDriver.java`：`triggerFaultCommit` 中 `pre.preSid != txSid`、`txSid != postSid`；`finishSuccessfulCommit` 中 `pre.preSid != txSid`、`txSid != postSid`。改为 `assertNonBlankSid` 断言非空且保留 `txSid` / `postSnapSid` 诊断记录。
+  - `A03TransactionRecoveryIT.java`：T01 基线与最终快照 SID 不等（原第 328 行）；T02、T03、T04、T07、T08A 回滚后快照与事务 SID 不等；T07 最终快照与事务 SID 不等；T05 提交后钩子独立快照、初始提交后快照、最终快照与事务 SID 不等；T08B 回滚后快照与事务 SID 不等及与事务内快照 SID 不等。均保留全部快照读取调用与 `sid=` 证据记录，不跳过任何快照或账本校验；T01 仍执行基线 `readBaseline("T01-baseline", ...)`，T07 / T08A 结果证据补充记录 `txSid`。
+  - `A03FlushDriverTest.java`：P9 提交后钩子独立快照不再要求与事务 SID 不同，改为断言快照 SID 非空非空白并记录；P9 后续事务 SID 不再假设必须更换，改为断言事务 SID 非空非空白并记录。
+- **保留的同连接 / 同事务一致性校验**：`assertWritePrefixConsistency` 要求同一事务内所有写入 SID 与 `batchTime` 一致；IT T04、T08B 校验同一事务 8 次写入 SID 一致；T04、T08B 事务内快照（`isNewPhysicalConnection=false`、`isReadOnlyTransaction=false`）SID 必须等于事务写入 SID；`assertWriteMatchesExpected` 继续校验语句 ID、影响行数 1、事务活动、USER / SESSION_USER / CURRENT_SCHEMA、参数集合、参数值、`batchTime` 及写入连接 SID 非空非空白。
+- **保留的独立快照隔离证据**：只读核查 `A03IndependentSnapshotVerifier`（未修改）：`readSnapshot` 每次新建 `DriverManager` 连接、关闭自动提交、`SET TRANSACTION READ ONLY`、执行用户 / `SESSION_USER` / Schema / `CURRENT_USER` 身份校验与非空白 SID 校验，读取位点与五张汇总表后在 `finally` 中回滚并关闭连接；`readInTransaction` 复用调用方事务连接且不关闭。`verifyPersisted`、独立账本、回滚无残留、提交可见性、位点、五表逐键断言全部保留，未用对象引用不等、固定布尔值或伪造 SID 替代隔离证据。
+- **保留并执行的负例**：同一事务内 SID 被改变（`P13-prefix-sid`）；写入连接 SID 缺失（`null-sid`，新增）或空白（`blank-sid`）；事务未激活（`tx-inactive`）；`A03MyBatisFaultInterceptorTest` 中事务外写入与空白 SID 负例。
+
+### 3. 修正前离线误拒绝复现（已核实，仅离线替身）
+
+先为离线替身补充可复用 SID 能力并在未修改 `A03FlushDriver.java` 时执行新增的三个用例：
+
+```bash
+cd /agent/cdc-config-platform/backend
+mvn -o -Dtest='A03FlushDriverTest#reusedSidAcrossSequentialSnapshotsAndTransactionsIsAccepted+t01SameSidSnapshotsContinueToIdleTailWithoutDuplicateCommit+reusedSidDoesNotMaskWrongDataOffsetOrRollbackResidue' test
+```
+
+结果：退出码 `1`，`BUILD FAILURE`，`Tests run: 3, Failures: 2, Errors: 0, Skipped: 0`。具体失败路径：
+
+- `reusedSidAcrossSequentialSnapshotsAndTransactionsIsAccepted`：`P26A-commit: transaction SID must differ from pre-round snapshot SID ==> expected: not equal but was: <FAKE-REUSED-27>`
+- `t01SameSidSnapshotsContinueToIdleTailWithoutDuplicateCommit`：`T01SID-expiry: transaction SID must differ from pre-round snapshot SID ==> expected: not equal but was: <FAKE-REUSED-27>`
+- `reusedSidDoesNotMaskWrongDataOffsetOrRollbackResidue` 在修正前即通过，因为错误数据 / 位点 / 回滚残留断言分别先于或独立于 SID 不等比较触发。
+
+该复现对应 R2 中「先后独立快照 SID 相等被误拒绝」的同类缺陷；仅离线替身执行，不代表真实 IT 已复跑。
+
+### 4. 离线 SID 复用回归用例与替身支持
+
+- `OfflinePort.verifyPersisted` 新增可选 `forcedSnapshotSid`，`FakeStore` 新增可选 `forcedTransactionSid`、`committedOffsetDelta` 与 `leaveResidueOnInjectedFailure`（仅测试替身，不涉及生产代码与通用框架）。
+- `reusedSidAcrossSequentialSnapshotsAndTransactionsIsAccepted`：所有快照与两个先后事务均返回同一 SID `FAKE-REUSED-27`；正常提交 10→13（8 写入、7 行）、后续提交 13→14（8 写入、12 行）全部写入 SID 一致且均为复用 SID，空闲尾轮无重复提交；另一场景在相同 SID 下注入故障回滚（提交前缀 2 次写入、位点保持 10、统计行 0），恢复后重放提交到 13（3 个计划、7 行、累计 4 次提交含 1 次失败）且全部写入仍为复用 SID。
+- `reusedSidDoesNotMaskWrongDataOffsetOrRollbackResidue`：在复用 SID 下分别注入重复累加（断言触发 `cumulative success mismatch`，位点 13、行数 7）、位点偏移（触发 `nextOffset mismatch`，库内位点 14）与回滚残留（触发 `cumulative presence mismatch`，位点 10、存在残留行），证明相同 SID 不会掩盖错误数据、位点或回滚残留。
+- `t01SameSidSnapshotsContinueToIdleTailWithoutDuplicateCommit`：离线模拟 T01 尾批路径，基线 10、5 条消息（offsets 10～14，4 有效 1 无效），快照与事务均返回 `FAKE-REUSED-27`；两个累计阶段后在到期提交 10→15（14 次写入、13 行、累计成功 2 / 错误 2），证据中多次出现 `sid=FAKE-REUSED-27`；随后 `idleTailExpiryRound` 保持 `WAITING_END`、无 poll、无写入、提交次数仍为 1、仅休眠 `pollTimeoutMs`，确认同号快照不会导致重复提交。
+- 负例保留并执行：`P13-prefix-sid`（同一事务内 SID 改变）、`tx-inactive`、`null-sid`、`blank-sid` 均按预期失败；`A03MyBatisFaultInterceptorTest` 对应负例继续通过。
+
+### 5. 最终离线编译与定向单测结果（已核实）
+
+```bash
+cd /agent/cdc-config-platform/backend
+mvn -o -DskipTests test-compile
+mvn -o -Dtest=A03FlushDriverTest,A03MyBatisFaultInterceptorTest test
+```
+
+- 离线编译：退出码 `0`，`BUILD SUCCESS`（JDK 8 / 预装 Maven，未执行 `clean`、`package` 或全量测试）。
+- 定向单测：退出码 `0`，`BUILD SUCCESS`，`Tests run: 36, Failures: 0, Errors: 0, Skipped: 0`（`A03FlushDriverTest` 23 项、`A03MyBatisFaultInterceptorTest` 13 项）。
+- `git diff --check` 退出码 `0`；变更范围核对为提示词允许的三个测试文件与本证据文件追加，另存在任务开始前既有的 `.claude/settings.local.json` 修改（未读取、未修改、未暂存）。
+
+### 6. 限制、仅静态核查项与未验证项
+
+- 本轮全部结果为离线编译与离线单测结果，未连接 Oracle / Kafka / ZooKeeper 或业务服务，未执行真实 IT；T02～T08 真实路径仍为 `SKIPPED_NOT_EXECUTED`，T01 真实尾批空闲检查仍未执行，真实库中「基线/最终快照 SID 相同后继续至空闲尾轮且无重复提交」尚未在真实 IT 中验证；仅由离线用例 `t01SameSidSnapshotsContinueToIdleTailWithoutDuplicateCommit` 覆盖离线替身路径。
+- `A03IndependentSnapshotVerifier` 的独立连接创建、只读事务、身份校验、非空白 SID 与关闭路径仅做只读静态核查，未修改、未新增数据库权限或字典查询；未为证明不同时刻 SID 相同而接入实库。
+- R2 已提交的 T01 事务不被误记为已回滚或验收通过；A03 历史子项仍为 `BLOCKED`，A48～A70 正式验收执行状态仍为 `NOT_RUN`，未修改 `ACCEPTANCE.md`。
+- 工作区保留，未暂存、Commit 或 Push，等待 GPT 复审及单独发布授权。
