@@ -8,7 +8,7 @@
 
 - [R47～R51](REQUIREMENTS.md#display-optimization) 涵盖中央动态单位及居中、左侧两张机构卡、双图峰值和精确悬停、七日曲线及目标库整数错误量。详见[实现入口](DESIGN.md#display-design)与[现行界面](UI.md#display-ui)。沿用 `/large-screen`、`GET /api/large-screen/dashboard`、原刷新机制及数据源，未改变接口、表结构或统计事务。
 - [A65～A70 证据与状态](ACCEPTANCE.md#display-checks) 已回写。R1 定向测试 130 项、浏览器检查 76 项及 R2 定向测试 40 项均通过。正式执行状态仍为 `NOT_RUN`，不重复累计各轮用例。既有最小布局高度 900px 限制保留。
-- Kafka 专项步骤 5 测试适配 R3 已通过源码复审，环境预检及 K1 回传复审通过。首轮真实 IT 因测试驱动误报超时停止，超时修正 R1 已通过复审。第二轮在 T01 提交后的 SID 断言处失败，R3 已修正并通过源码复审。当前任务 [步骤 6 第三轮真实 IT R4](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R4.md)。A03 仍为 `BLOCKED`，A48～A64 仍为 `NOT_RUN`，不沿用历史写入授权。
+- Kafka 专项步骤 5 测试适配 R3 已通过源码复审，环境预检及 K1 回传复审通过。首轮真实 IT 因测试驱动误报超时停止，超时修正 R1 已通过复审。第二轮在 T01 提交后的 SID 断言处失败，R3 已修正并通过源码复审。第三轮 T01 通过，T02 在异常类型断言处停止。当前任务 [步骤 6 异常链断言修正 R5](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R5.md)（仅离线）。A03 仍为 `BLOCKED`，A48～A64 仍为 `NOT_RUN`，不沿用历史写入授权。
 
 ## Kafka 跨批聚合与按时间写入（2026-12-21 修订）
 
@@ -54,7 +54,8 @@
 | 6 · IT 修正 R1 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R1.md) | 统一测试驱动两处超时比较的时间单位，补充边界与诊断回归。 | 已发布 `306f37d`，20 项离线单测通过，源码复审通过。见[修正证据](reports/LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001/EVIDENCE.md)。 |
 | 6 · 真实 IT R2 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R2](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R2.md) | 保留首轮 5 条消息，复用 K1 资源，核准现场后仅复跑一次 T01～T08。 | 2026-12-23 `75c00d7` 回传 FAILED。T01 新发 5 条，已提交到位点 10，汇总 13 行。基线与最终快照 SID 相同触发断言，尾批空闲检查未执行，T02～T08 跳过。现场保留，第二轮授权结束。 |
 | 6 · 真实 IT 修正 R3 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R3](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R3.md) | 修正跨时段 SID 断言，保留同事务连接和独立只读快照校验，补充离线回归。 | 2026-12-23 已发布 `bcf29d9`，36 项离线测试通过，源码复审通过。 |
-| 6 · 真实 IT R4 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R4](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R4.md) | 从第二轮 T01 位点 10、汇总 13 行的现场出发，保留既有消息，在隔离环境执行一次 T01～T08。 | 2026-12-23 负责人重新批准 O2-B 夹具重置与事务写入、K2 最多新增 31 条，待执行。禁止自动复跑或清理。 |
+| 6 · 真实 IT R4 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R4](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R4.md) | 从第二轮 T01 位点 10、汇总 13 行的现场出发，保留既有消息，在隔离环境执行一次 T01～T08。 | 2026-12-23 `2ecf750` 回传 FAILED。T01 通过，T02 顶层异常类型断言失败，内部原因链待核，T03～T08 跳过。新增 8 条，累计 18 条。T01 位点 15、汇总 13 行，T02 位点 0、汇总 0 行。现场保留，第三轮授权结束。 |
+| 6 · 真实 IT 修正 R5 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R5](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R5.md) | 核查 R4 脱敏证据，修正三处异常包装断言，补充离线回归。 | 2026-12-23 已批准离线修正，待回传。成果发布、真实复跑和清理另批。 |
 
 ### 现行迁移入口（2026-12-21 负责人确认）
 
