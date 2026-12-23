@@ -1207,6 +1207,7 @@ public class A03TransactionRecoveryIT {
         closeAndVerifyClosed("T08B-e1", engineB);
         assertSnapshotUnchanged("T08B-after-close-rollback", ledgerB, 0, 0, 0, 0, 0, 0);
         assertSnapshotUnchanged("T08A-after-T08B-close", ledgerA, 7, 1, 1, 1, 2, 2);
+        faultInterceptor.setCallback(null);
 
         EngineBundle engineB2 = createEngine("T08B-e2", A03TestMessages.TASK_T08B,
                 A03TestMessages.TOPIC_T08, 3);

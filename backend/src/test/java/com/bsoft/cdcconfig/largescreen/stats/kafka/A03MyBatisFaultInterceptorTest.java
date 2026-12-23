@@ -333,6 +333,46 @@ class A03MyBatisFaultInterceptorTest {
         assertEquals("333", interceptor.getWrites().get(1).getConnectionSid());
     }
 
+    @Test
+    void staleCallbackTriggersAgainOnNextWriteUntilExplicitlyCleared() throws Throwable {
+        Connection firstConnection = connection("LSA03TR01", "LSA03TR01", "LSA03TR01", "111", false);
+        AtomicInteger callbackCalls = new AtomicInteger();
+        interceptor.setCallback((event, all) -> {
+            int call = callbackCalls.incrementAndGet();
+            if (call == 1) {
+                throw new A03MyBatisFaultInterceptor.InjectedFaultException("fault");
+            }
+            throw new AssertionError("stale callback invoked again at call " + call);
+        });
+        Executor first = executorReturning(1, SQL_CAS, firstConnection, "111");
+        assertThrows(A03MyBatisFaultInterceptor.InjectedFaultException.class,
+                () -> interceptUnwrapped(interceptor, updateInvocation(first,
+                        A03ExpectedLedger.STMT_CAS, casParams())));
+        assertEquals(1, callbackCalls.get());
+        assertEquals(1, interceptor.writeCount());
+
+        Connection staleConnection = connection("LSA03TR01", "LSA03TR01", "LSA03TR01", "222", false);
+        Executor stale = executorReturning(1, SQL_CAS, staleConnection, "222");
+        AssertionError staleError = assertThrows(AssertionError.class,
+                () -> interceptUnwrapped(interceptor, updateInvocation(stale,
+                        A03ExpectedLedger.STMT_CAS, casParams())));
+        assertTrue(staleError.getMessage().contains("stale callback invoked again"));
+        assertEquals(2, callbackCalls.get());
+        assertEquals(2, interceptor.writeCount(),
+                "write is recorded before the stale callback runs again");
+
+        interceptor.setCallback(null);
+        Connection clearedConnection = connection("LSA03TR01", "LSA03TR01", "LSA03TR01", "333", false);
+        Executor cleared = executorReturning(1, SQL_CAS, clearedConnection, "333");
+        assertEquals(1, interceptUnwrapped(interceptor, updateInvocation(cleared,
+                A03ExpectedLedger.STMT_CAS, casParams())));
+        assertEquals(2, callbackCalls.get(), "cleared callback must not run again");
+        assertEquals(3, interceptor.writeCount());
+        assertEquals("111", interceptor.getWrites().get(0).getConnectionSid());
+        assertEquals("222", interceptor.getWrites().get(1).getConnectionSid());
+        assertEquals("333", interceptor.getWrites().get(2).getConnectionSid());
+    }
+
     private static Object interceptUnwrapped(A03MyBatisFaultInterceptor target,
                                               Invocation invocation) throws Throwable {
         try {

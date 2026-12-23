@@ -727,3 +727,60 @@ mvn -o -Dtest=A03FlushDriverTest,A03ExceptionChainTest,A03MyBatisFaultIntercepto
 - R4 真实内部异常原因链仍为未证实；本轮离线包装复现不代表 R4 原始链已获证实，真实链需后续单独授权的真实 IT 复跑确认。
 - A03 历史子项仍为 `BLOCKED`；A48～A70 正式验收执行状态仍为 `NOT_RUN`，未修改 `ACCEPTANCE.md` 状态列。
 - 工作区保留，未暂存、Commit 或 Push，等待 GPT 复审及单独发布授权。
+
+---
+
+## 十二、R7 离线修正记录（LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R7）
+
+### 1. 接手、同步与范围
+
+- 分支 `develop`；同步前 HEAD `7b5e4bf9f851239a768ed63d241298b4cce3469e`。登记提交 `db8f191462f58bc8513193e46239c8f6eb653b08` 为实时 `origin/develop`，唯一父提交为 `7b5e4bf9f851239a768ed63d241298b4cce3469e`，差异仅 R7 提示词与大屏 README；已按授权安全快进至登记提交。工作区保留任务开始前既有 `.claude/settings.local.json` 个人修改（未读取、未修改、未暂存）。
+- 仅修改 `backend/src/test/java/com/bsoft/cdcconfig/largescreen/stats/kafka/` 下的 `A03TransactionRecoveryIT.java`、`A03MyBatisFaultInterceptorTest.java`，并追加本证据记录。未修改生产代码、依赖、配置、基线、既有证据或测试现场。
+- 本轮严格离线：未连接 Oracle / Kafka / ZooKeeper 或业务服务，未启用 `a03it.enabled` 或管理开关，未执行真实 IT、SQL、夹具重置、消息发送、资源操作、清理或服务启停。
+
+### 2. R6 已有脱敏证据只读核查
+
+- 只读核查 R6 受限工作区已脱敏的 `EV/07-run-summary.txt`、T07 与 T08 逐例证据文件，以及相关后置 Kafka/Oracle 状态摘要；未读取凭据、未导出原始日志、未执行补跑或额外探测。
+- R6 已有摘要是 8 例、7 通过、1 失败、0 错误、0 跳过；T01～T07 通过，T08 失败于 T08B-e2。失败为 `java.lang.AssertionError`，消息 `T08B: fault callback invoked after trigger`；R6 摘要记录 surefire 顶层位置为 `A03TransactionRecoveryIT.java:1226`、抛出位置为 `FaultCallback.onWrite` 的 `A03TransactionRecoveryIT.java:2249`。该摘要是 R6 已有证据，本轮未在真实环境复现该失败，仅作为核对依据。
+- R6 现场与回传一致：历史消息 18 条，R6 新增消息 31 条，累计消息 49 条；T08 topic 末端 6；Oracle 共 9 行位点、51 行汇总（完整成功预期 58 行）；T08A 位点 3、汇总 7 行，T08B 位点 3、汇总 0 行；故障提交共享断言 T02/T03/T04/T07/T08A/T08B 均已通过。上述数字均来自已有脱敏摘要，本轮未修改现场。
+- T08 逐例脱敏证据显示 T08A 完整通过；T08B-e1 记录事务内快照 `sid=147 tentativeNextOffset=6 rows=7 txActive=true`、回滚位点 3/0 行、失败轮询 `[3, 4, 5]`、关闭后 T08A 仍保留 7 行；T08B-e2 记录到 `T08B-e2-expiry-pre nextOffset=3 rows=0 sid=19` 为止，没有到期提交完成记录。e2 到期提交内的实际写尝试次数未在已有脱敏证据中输出，**不推断，标为未证实**；该失败与事务未持久化由后续 Oracle/Kafka 现场（T08B 位点 3、汇总 0 行，Kafka 末端 6）相互印证。
+- T07 退回核对存在口径差异：R6 摘要与逐例证据的最终行为 `T07_result ... injectedReadFailures=2 sleeps=[50, 50, 50]`；逐条证据为 `faultCommit ... sleeps=[50]`、`replay-r1 ... sleeps=[50]`、`replay-r2/r3 ... sleeps=[]`。源码当前断言为 `[RETRY_BACKOFF_MS, RETRY_BACKOFF_MS, RETRY_BACKOFF_MS]`，并注明恢复读失败退避两次、重放再退避一次。先前回传中的“单次退避”仅对应故障提交后的中间阶段，不能代表 T07 最终 sleeps 序列；最终序列为 3 次 50ms 退避。
+- 分类结论：8 例统计、异常消息、T08B 现场状态与 T07 sleeps 序列属于已有脱敏证据；R6 摘要把根因归为“T08B 故障回调在 e1 后未清除并被 e2 首次写入再次触发”与当前源码机制相符，属于源码核查结论；e2 实际写尝试次数属于未证实项，本轮未据此补跑或改写 R6 现场。
+
+### 3. 故障回调生命周期核查
+
+- 拦截器 `A03MyBatisFaultInterceptor`：`callback` 为 volatile 字段（191 行），`setCallback`（473 行）只替换引用，`reset`（477～481 行）才会清空事件、序列与回调。`intercept` 在记录 `WriteEvent` 与 `events` 后清理本次调用上下文，再读取当前 `callback` 并调用 `onWrite`（300～325 行）；回调抛异常不会清除 `callback`，也不会回滚已记录的写入事件，因此未解除的回调会在下一次写入再次触发。
+- `A03TransactionRecoveryIT.FaultCallback`（2201 行起）：`install()` 调用 `faultInterceptor.setCallback(this)`（2234～2235 行）；`onWrite` 首先检查 `triggered`，已触发时直接抛出 `AssertionError(label + ": fault callback invoked after trigger")`（2250 行）；命中目标写入后设置 `triggered=true`、`triggerCount++`，并在需要时捕获事务内快照，随后抛出 `InjectedFaultException`（2270～2301 行）。每个测试方法在 `initialize()`（117 行）新建拦截器；`@AfterEach tearDown`（144～149 行）兜底执行 `faultInterceptor.setCallback(null)`，但它只在整个测试方法结束后运行，无法覆盖同一测试方法内后续实例的写入。
+- 各用例安装、触发与解除点：
+  - T02（366～367 行安装，目标写索引 1）、T03（427～428 行安装，目标写索引 2）、T04（489～490 行安装，目标写索引 0 且捕获事务内快照）：故障回滚后该方法内无后续业务写入，回调由 `@AfterEach` 结束时兜底解除。
+  - T07（903～904 行安装，目标写索引 2）：已在恢复读取并回到 `READY` 后、`syncAfterRecovery` 与重放写入前显式执行 `faultInterceptor.setCallback(null)`（986 行），并保留此前写入历史。
+  - T08A（1050～1051 行安装，目标写索引 2）：已在回滚与独立基线核对后、T08A 重放写入前显式执行 `faultInterceptor.setCallback(null)`（1075 行），并保留此前写入历史。
+  - T08B（1161～1162 行安装，目标写索引 0 且捕获事务内快照）：修正前在 T08B-e1 关闭后创建 T08B-e2 前缺少解除回调，导致 e2 到期提交首次写入命中旧回调的 `triggered` 断言；`@AfterEach` 无法在此前生效。本轮按最小修正补上显式解除。
+- T01、T05、T06 未安装 `FaultCallback`；本轮未发现其他范围外问题，不修改其他用例行为。
+
+### 4. 最小修正与离线回归
+
+- `A03TransactionRecoveryIT.java`（当前 1210 行）：在 T08B-e1 已完成故障命中、事务内快照、回滚、关闭及关闭后的 T08B/T08A 两项快照核对之后，创建 T08B-e2（1212 行）之前，仅执行 `faultInterceptor.setCallback(null);`。未清空拦截器、未替换实例、未放宽重复触发断言，保留写入历史与既有 T08B 断言；T08B-e2 到期单次提交、独立账本与 7 行汇总、空闲尾轮、T08B-e3 重启无重复及 T08A 不受影响检查均保留。
+- `A03MyBatisFaultInterceptorTest.java`：复用既有连接、执行器、SQL/参数与 `interceptUnwrapped` 等替身，在现有 `callbackFailureStillRecordsWriteButCleansContextForNextCall` 之后新增 `staleCallbackTriggersAgainOnNextWriteUntilExplicitlyCleared`：
+  - 反例：首次写入触发注入故障回调并抛出 `InjectedFaultException`，写入事件计数为 1；未解除回调时，新连接的下一次写入再次触发旧回调并抛出 `AssertionError`（包含 `stale callback invoked again`），写入事件计数增至 2，证明写入先记录、旧回调会重复触发。
+  - 正例：显式 `setCallback(null)` 后，第三个新连接正常写入并返回 1；回调调用次数保持 2，写入事件计数为 3，三条历史写入的连接 SID `111`、`222`、`333` 均保留，证明解除回调不丢失历史记录。
+  - 该测试仅验证拦截器离线生命周期行为；IT 中 T08B 调用位置属于静态核查，未新增测试框架或重复既有清理上下文测试。
+
+### 5. 离线验证结果
+
+```bash
+cd /agent/cdc-config-platform/backend
+mvn -o -DskipTests test-compile
+mvn -o -Dtest=A03MyBatisFaultInterceptorTest,A03FlushDriverTest test
+```
+
+- 离线编译：退出码 `0`，`BUILD SUCCESS`（testCompile 编译 99 个测试源文件；JDK 8 / 预装 Maven，未执行 `clean`、`package` 或全量测试）。
+- 定向单测：退出码 `0`，`BUILD SUCCESS`，`Tests run: 40, Failures: 0, Errors: 0, Skipped: 0`（`A03MyBatisFaultInterceptorTest` 14 项、`A03FlushDriverTest` 26 项）；surefire 报告已列出新增用例 `staleCallbackTriggersAgainOnNextWriteUntilExplicitlyCleared`。
+- 未执行真实 IT，未启用 `a03it.enabled` 或管理开关；未连接数据库、Kafka、ZooKeeper 或业务服务，未执行 SQL、消息收发、夹具重置、资源清理或服务启停。
+
+### 6. 静态核查、未验证项与停止点
+
+- 新增用例仅证明拦截器在离线替身下的回调重复触发与显式解除行为；T08B 调用位置、T07/T08A 已有解除位置及其他用例生命周期完成静态核查，未做真实 IT 执行。
+- R6 中 T08B-e2 的实际写尝试次数仍为未证实；本轮最小修正后的真实 T08 串行行为（T08A、T08B）尚未在真实环境补测，需另批授权后执行，且不得据此重跑 T01～T07。
+- R6 全部历史现场与证据保留，未做资源清理。A03 历史子项仍为 `BLOCKED`；A48～A70 正式验收执行状态仍为 `NOT_RUN`，未修改 `ACCEPTANCE.md`。
+- `git diff --check` 退出码 `0`；变更范围仅提示词允许的两个测试文件与本证据文件追加，另存在任务开始前既有 `.claude/settings.local.json` 修改（未读取、未修改、未暂存）。工作区保留，未暂存、Commit 或 Push，等待 GPT 复审及单独发布授权。
