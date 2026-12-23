@@ -8,7 +8,7 @@
 
 - [R47～R51](REQUIREMENTS.md#display-optimization) 涵盖中央动态单位及居中、左侧两张机构卡、双图峰值和精确悬停、七日曲线及目标库整数错误量。详见[实现入口](DESIGN.md#display-design)与[现行界面](UI.md#display-ui)。沿用 `/large-screen`、`GET /api/large-screen/dashboard`、原刷新机制及数据源，未改变接口、表结构或统计事务。
 - [A65～A70 证据与状态](ACCEPTANCE.md#display-checks) 已回写。R1 定向测试 130 项、浏览器检查 76 项及 R2 定向测试 40 项均通过。正式执行状态仍为 `NOT_RUN`，不重复累计各轮用例。既有最小布局高度 900px 限制保留。
-- Kafka 专项步骤 5 测试适配 R3 已通过源码复审，环境预检及 K1 回传复审通过。首轮真实 IT 因测试驱动误报超时停止，当前任务 [步骤 6 超时修正 R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R1.md)（仅离线）。A03 仍为 `BLOCKED`，A48～A64 仍为 `NOT_RUN`，不沿用历史写入授权。
+- Kafka 专项步骤 5 测试适配 R3 已通过源码复审，环境预检及 K1 回传复审通过。首轮真实 IT 因测试驱动误报超时停止，超时修正 R1 已通过复审。当前任务 [步骤 6 第二轮真实 IT](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R2.md)（本轮单独批准 O2-B、K2）。A03 仍为 `BLOCKED`，A48～A64 仍为 `NOT_RUN`，不沿用历史写入授权。
 
 ## Kafka 跨批聚合与按时间写入（2026-12-21 修订）
 
@@ -27,7 +27,7 @@
 | 3 | 清理旧链路残余代码，改造映射、启动校验、告警、跨批聚合、计时与恢复。隔离编译、测试及远程复审。 | R1 已发布，远程源码复审通过 |
 | 4 | 停旧实例，按 01 → 02 → 03 完成开发迁移并核对八列、Kafka 五表和位点。单实例启动验证续读与 SQL。 | 已完成，见[真实消费联调报告](reports/LARGE-SCREEN-KAFKA-FLUSH-DEV-RUNTIME-001/REPORT.md) |
 | 5 | 适配 A03 测试与 O2-A 五项修正，完成离线验证和复审。后续真实操作按包另批。 | 测试适配 R3 已发布并通过源码复审，O2-A 离线阶段完成 |
-| 6 | 按批准范围执行 A48～A64 和关联回归，留存故障恢复及性能对照证据。隔离资源清理另批，负责人批准后收口。 | 预检及 K1 已完成。首轮 T01 失败，T02～T08 跳过；R1 仅修正测试超时，复跑另批 |
+| 6 | 按批准范围执行 A48～A64 和关联回归，留存故障恢复及性能对照证据。隔离资源清理另批，负责人批准后收口。 | 预检及 K1 已完成。首轮 T01 失败，T02～T08 跳过；R1 已修正测试超时，第二轮真实 IT 已授权，待回传 |
 
 ### 已下发任务
 
@@ -51,7 +51,8 @@
 | 5 · R3 | [LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R3](prompts/LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R3.md) | 修正 T01 末条连续空轮及 Topic 逐个确权失败即停，补充离线回归。 | 2026-12-23 已发布 `2ffec66`，30 项定向单测通过，远程源码复审通过。见[证据清单](reports/LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001/EVIDENCE.md)。 |
 | 6 · 预检及 K1 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-PRECHECK-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-PRECHECK-001.md) | 复核历史证据及 Oracle 隔离环境，只读检查 Kafka，K1 逐个创建并核验 8 个专用空 Topic。 | 2026-12-23 回传复审通过。历史 O1-C 复核及本轮只读检查通过，隔离六表为空，8 个 Topic 创建及归属核验通过。未投递消息，不重复创建。 |
 | 6 · O2-B 与 K2 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001.md) | 在既有隔离资源上执行 T01～T08，验证定时提交、回滚、提交结果未知及恢复。 | 2026-12-23 `0fbb851` 首轮 FAILED。T01 首轮耗时约 184 ms，被误判超过 10000 ms。已发送 5 条，预置位点 0，五张汇总表均为空。现场保留，首轮授权结束。 |
-| 6 · IT 修正 R1 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R1.md) | 统一测试驱动两处超时比较的时间单位，补充边界与诊断回归。 | 已批准三文件离线修正，待回传。成果发布、O2-B 和 K2 复跑及清理均另批。 |
+| 6 · IT 修正 R1 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R1.md) | 统一测试驱动两处超时比较的时间单位，补充边界与诊断回归。 | 已发布 `306f37d`，20 项离线单测通过，源码复审通过。见[修正证据](reports/LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001/EVIDENCE.md)。 |
+| 6 · 真实 IT R2 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R2](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R2.md) | 保留首轮 5 条消息，复用 K1 资源，核准现场后仅复跑一次 T01～T08。 | 2026-12-23 负责人重新批准 O2-B 精确夹具重置及隔离写入、K2 新增 31 条合成消息，待回传。失败即停，禁止自动复跑或清理。 |
 
 ### 现行迁移入口（2026-12-21 负责人确认）
 
