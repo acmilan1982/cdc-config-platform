@@ -111,20 +111,27 @@ public final class A03TestMessages {
     }
 
     public static List<Message> t01Messages() {
+        return t01Messages(TOPIC_T01);
+    }
+
+    public static List<Message> t01Messages(String topic) {
+        if (topic == null || topic.trim().isEmpty()) {
+            throw new IllegalArgumentException("topic is blank");
+        }
         List<Message> list = new ArrayList<>();
-        list.add(valid(TOPIC_T01, 0,
+        list.add(valid(topic, 0,
                 "2026-12-16 09:15:00", null,
                 "A03TR01-SRC-A", "A03TR01-TGT-A", 900001L));
-        list.add(valid(TOPIC_T01, 1,
+        list.add(valid(topic, 1,
                 "2026-12-16 10:05:00", null,
                 "A03TR01-SRC-A", "A03TR01-TGT-B", 900002L));
-        list.add(valid(TOPIC_T01, 0,
+        list.add(valid(topic, 0,
                 null, "2026-12-16 10:20:00",
                 "A03TR01-SRC-B", "A03TR01-TGT-A", 900003L));
-        list.add(valid(TOPIC_T01, 1,
+        list.add(valid(topic, 1,
                 "2026-12-16 11:00:00", null,
                 "A03TR01-SRC-B", "A03TR01-TGT-A", 900004L));
-        list.add(invalid(TOPIC_T01, 900005L));
+        list.add(invalid(topic, 900005L));
         return Collections.unmodifiableList(list);
     }
 

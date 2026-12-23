@@ -287,6 +287,8 @@ class A03KafkaTopicOwnershipTest {
 
         A03KafkaTopicAdmin.CreateResult result = admin.create();
         assertTrue(result.getErrors().isEmpty());
+        assertTrue(result.getUnconfirmedCreated().isEmpty(),
+                "confirmed create must not report unconfirmed objects");
         assertEquals(A03TestMessages.APPROVED_TOPICS.size(), fake.createCalls.size());
         for (Collection<NewTopic> createCall : fake.createCalls) {
             assertEquals(1, createCall.size());
@@ -298,6 +300,8 @@ class A03KafkaTopicOwnershipTest {
             A03KafkaTopicAdmin.TopicMeta post = result.getPostDescribe().get(topic);
             assertNotNull(post.getTopicId());
             A03KafkaTopicOwnership.canonicalTopicId(post.getTopicId(), "create-test");
+            assertEquals(post.getTopicId(), result.getCreateResponseTopicIds().get(topic),
+                    "create response topicId must match described topicId for " + topic);
             assertTrue(ownership.hasCredential(topic));
             A03KafkaTopicOwnership.TopicCredential credential =
                     ownership.requireOwned(topic, A03TestMessages.APPROVED_CLUSTER_ID,
@@ -344,8 +348,148 @@ class A03KafkaTopicOwnershipTest {
         A03KafkaTopicAdmin.AdminOperationException zeroError =
                 assertThrows(A03KafkaTopicAdmin.AdminOperationException.class, zeroAdmin::create);
         assertTrue(zeroError.getMessage().contains("Zero/empty actual topicId"));
+        assertTrue(zeroError.getSanitizedDetails().contains("unconfirmedCreated=["));
+        assertTrue(zeroFake.deleteCalls.isEmpty(), "zero topicId must not trigger delete-by-name");
+        assertTrue(zeroFake.deleteByIdCalls.isEmpty(),
+                "zero topicId must not trigger delete-by-id");
         for (String topic : A03TestMessages.APPROVED_TOPICS) {
             assertFalse(zeroOwnership.hasCredential(topic));
+        }
+    }
+
+    @Test
+    void mockedAdminCreateRequiresResponseTopicIdAndRejectsUnconfirmedObjects()
+            throws Exception {
+        // 创建响应 topicId 不可取（访问器返回 null）：失败、不登记凭证、不自动清理
+        FakeAdmin missingFake = new FakeAdmin();
+        missingFake.missingTopicIdAccessor = true;
+        A03KafkaTopicOwnership missingOwnership = new A03KafkaTopicOwnership(
+                tempDir.resolve("ownership-create-missing"),
+                A03TestMessages.APPROVED_CLUSTER_ID, "round-create");
+        A03KafkaTopicAdmin missingAdmin = new A03KafkaTopicAdmin(
+                missingFake.admin(), missingOwnership);
+        A03KafkaTopicAdmin.AdminOperationException missingError =
+                assertThrows(A03KafkaTopicAdmin.AdminOperationException.class,
+                        missingAdmin::create);
+        assertTrue(missingError.getMessage().contains(
+                "create response topicId rejected (MISSING)"), missingError.getMessage());
+        assertTrue(missingError.getSanitizedDetails().contains("topicId=MISSING"));
+        assertTrue(missingError.getSanitizedDetails().contains("unconfirmedCreated=["));
+        assertEquals(A03TestMessages.APPROVED_TOPICS.size(), missingFake.topics.size(),
+                "created objects must remain for manual handling");
+        assertTrue(missingFake.deleteCalls.isEmpty(),
+                "missing response topicId must not trigger delete-by-name");
+        assertTrue(missingFake.deleteByIdCalls.isEmpty(),
+                "missing response topicId must not trigger automatic cleanup");
+        for (String topic : A03TestMessages.APPROVED_TOPICS) {
+            assertFalse(missingOwnership.hasCredential(topic),
+                    "unconfirmed topic must not get credential: " + topic);
+        }
+
+        // 创建响应 topicId 值为 null：同样视作缺失并失败
+        FakeAdmin nullIdFake = new FakeAdmin();
+        nullIdFake.nullTopicIdOnCreate = true;
+        A03KafkaTopicOwnership nullIdOwnership = new A03KafkaTopicOwnership(
+                tempDir.resolve("ownership-create-null-id"),
+                A03TestMessages.APPROVED_CLUSTER_ID, "round-create");
+        A03KafkaTopicAdmin nullIdAdmin = new A03KafkaTopicAdmin(
+                nullIdFake.admin(), nullIdOwnership);
+        A03KafkaTopicAdmin.AdminOperationException nullIdError =
+                assertThrows(A03KafkaTopicAdmin.AdminOperationException.class,
+                        nullIdAdmin::create);
+        assertTrue(nullIdError.getMessage().contains(
+                "create response topicId rejected (MISSING)"), nullIdError.getMessage());
+        assertTrue(nullIdFake.deleteByIdCalls.isEmpty());
+        for (String topic : A03TestMessages.APPROVED_TOPICS) {
+            assertFalse(nullIdOwnership.hasCredential(topic));
+        }
+
+        // 创建响应 topicId 无法读取：失败且不登记凭证
+        FakeAdmin unreadableFake = new FakeAdmin();
+        unreadableFake.unreadableTopicId = true;
+        A03KafkaTopicOwnership unreadableOwnership = new A03KafkaTopicOwnership(
+                tempDir.resolve("ownership-create-unreadable"),
+                A03TestMessages.APPROVED_CLUSTER_ID, "round-create");
+        A03KafkaTopicAdmin unreadableAdmin = new A03KafkaTopicAdmin(
+                unreadableFake.admin(), unreadableOwnership);
+        A03KafkaTopicAdmin.AdminOperationException unreadableError =
+                assertThrows(A03KafkaTopicAdmin.AdminOperationException.class,
+                        unreadableAdmin::create);
+        assertTrue(unreadableError.getMessage().contains(
+                "create response topicId rejected (UNREADABLE:IllegalStateException)"),
+                unreadableError.getMessage());
+        assertTrue(unreadableFake.deleteByIdCalls.isEmpty());
+        for (String topic : A03TestMessages.APPROVED_TOPICS) {
+            assertFalse(unreadableOwnership.hasCredential(topic));
+        }
+
+        // 创建响应 topicId 不受支持：失败且不登记凭证
+        FakeAdmin unsupportedFake = new FakeAdmin();
+        unsupportedFake.failedTopicIdFuture = true;
+        A03KafkaTopicOwnership unsupportedOwnership = new A03KafkaTopicOwnership(
+                tempDir.resolve("ownership-create-unsupported"),
+                A03TestMessages.APPROVED_CLUSTER_ID, "round-create");
+        A03KafkaTopicAdmin unsupportedAdmin = new A03KafkaTopicAdmin(
+                unsupportedFake.admin(), unsupportedOwnership);
+        A03KafkaTopicAdmin.AdminOperationException unsupportedError =
+                assertThrows(A03KafkaTopicAdmin.AdminOperationException.class,
+                        unsupportedAdmin::create);
+        assertTrue(unsupportedError.getMessage().contains(
+                "create response topicId rejected (UNSUPPORTED)"),
+                unsupportedError.getMessage());
+        assertTrue(unsupportedFake.deleteByIdCalls.isEmpty());
+        for (String topic : A03TestMessages.APPROVED_TOPICS) {
+            assertFalse(unsupportedOwnership.hasCredential(topic));
+        }
+
+        // 创建后同名替换：查询到的 ID 与创建响应 ID 不一致，错误对象不得获得凭证
+        // 也不得被按名称或按 ID 删除，其他匹配对象仍按响应 ID 登记
+        FakeAdmin replaceFake = new FakeAdmin();
+        replaceFake.postCreateReplaceTopic = TOPIC;
+        Uuid replacementId = new Uuid(777L, 888L);
+        replaceFake.postCreateReplacementId = replacementId;
+        A03KafkaTopicOwnership replaceOwnership = new A03KafkaTopicOwnership(
+                tempDir.resolve("ownership-create-replaced"),
+                A03TestMessages.APPROVED_CLUSTER_ID, "round-create");
+        A03KafkaTopicAdmin replaceAdmin = new A03KafkaTopicAdmin(
+                replaceFake.admin(), replaceOwnership);
+        A03KafkaTopicAdmin.AdminOperationException replaceError =
+                assertThrows(A03KafkaTopicAdmin.AdminOperationException.class,
+                        replaceAdmin::create);
+        assertTrue(replaceError.getMessage().contains("possible same-name replacement"),
+                replaceError.getMessage());
+        assertTrue(replaceError.getSanitizedDetails().contains("unconfirmedCreated=[" + TOPIC + "]"));
+        assertTrue(replaceFake.deleteCalls.isEmpty(),
+                "unconfirmed object must not be deleted by name");
+        assertTrue(replaceFake.deleteByIdCalls.isEmpty(),
+                "unconfirmed object must not be deleted by id during create");
+        assertEquals(replacementId, replaceFake.topics.get(TOPIC).id,
+                "replacement object must remain for manual handling");
+        assertFalse(replaceOwnership.hasCredential(TOPIC),
+                "replacement object must not get credential");
+        assertThrows(RuntimeException.class,
+                () -> replaceOwnership.requireOwned(TOPIC,
+                        A03TestMessages.APPROVED_CLUSTER_ID, replacementId.toString()));
+        for (int i = 1; i < A03TestMessages.APPROVED_TOPICS.size(); i++) {
+            String topic = A03TestMessages.APPROVED_TOPICS.get(i);
+            assertTrue(replaceOwnership.hasCredential(topic),
+                    "confirmed matching topic must be registered: " + topic);
+            assertEquals(replaceFake.topics.get(topic).id.toString(),
+                    replaceOwnership.readCredential(topic).getTopicId());
+        }
+
+        // 无凭证的替换对象不能被后续 delete 操作波及
+        replaceError = assertThrows(A03KafkaTopicAdmin.AdminOperationException.class,
+                replaceAdmin::delete);
+        assertTrue(replaceError.getMessage().contains("ownership rejected"));
+        assertTrue(replaceFake.deleteCalls.isEmpty(),
+                "delete by name must not be attempted for unconfirmed object");
+        assertTrue(replaceFake.deleteByIdCalls.isEmpty(),
+                "delete by id must not be attempted when an object lacks credential");
+        assertEquals(replacementId, replaceFake.topics.get(TOPIC).id);
+        for (String topic : A03TestMessages.APPROVED_TOPICS) {
+            assertTrue(replaceFake.topics.containsKey(topic),
+                    "no object may be removed during failed delete");
         }
     }
 
@@ -652,6 +796,12 @@ class A03KafkaTopicOwnershipTest {
         private String clusterId = A03TestMessages.APPROVED_CLUSTER_ID;
         private int brokerCount = 1;
         private boolean zeroUuidOnCreate;
+        private boolean missingTopicIdAccessor;
+        private boolean nullTopicIdOnCreate;
+        private boolean unreadableTopicId;
+        private boolean failedTopicIdFuture;
+        private String postCreateReplaceTopic;
+        private Uuid postCreateReplacementId;
         private boolean unsupportedDeleteById;
         private boolean unsupportedDeleteByIdFuture;
         private Runnable beforeDeleteById;
@@ -691,14 +841,34 @@ class A03KafkaTopicOwnershipTest {
                 Collection<NewTopic> requested = invocation.getArgument(0);
                 createCalls.add(new ArrayList<>(requested));
                 Map<String, KafkaFuture<Void>> values = new LinkedHashMap<>();
+                Map<String, Uuid> responseIds = new LinkedHashMap<>();
                 for (NewTopic newTopic : requested) {
                     Uuid id = zeroUuidOnCreate
                             ? Uuid.ZERO_UUID : new Uuid(1L, ++uuidCounter);
-                    topics.put(newTopic.name(), new TopicState(newTopic.name(), id));
+                    Uuid describedId = newTopic.name().equals(postCreateReplaceTopic)
+                            && postCreateReplacementId != null
+                            ? postCreateReplacementId : id;
+                    topics.put(newTopic.name(), new TopicState(newTopic.name(), describedId));
                     values.put(newTopic.name(), KafkaFuture.completedFuture(null));
+                    responseIds.put(newTopic.name(),
+                            nullTopicIdOnCreate ? null : id);
                 }
                 CreateTopicsResult result = mock(CreateTopicsResult.class);
                 when(result.values()).thenReturn(values);
+                when(result.topicId(any())).thenAnswer(topicIdInvocation -> {
+                    String name = topicIdInvocation.getArgument(0);
+                    if (missingTopicIdAccessor) {
+                        return null;
+                    }
+                    if (unreadableTopicId) {
+                        throw new IllegalStateException("topicId unreadable");
+                    }
+                    if (failedTopicIdFuture) {
+                        return FakeAdmin.<Uuid>failedFuture(
+                                new UnsupportedVersionException("topic id unsupported"));
+                    }
+                    return KafkaFuture.completedFuture(responseIds.get(name));
+                });
                 return result;
             });
             when(mock.deleteTopics(anyCollection())).thenAnswer(invocation -> {

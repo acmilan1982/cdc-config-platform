@@ -379,6 +379,35 @@ public final class A03FlushDriver {
     }
 
     /**
+     * 未到期阶段累计口径断言（IT 与离线共用）：按实际 [P,Q) 区间预览整个累计增量，
+     * 核对有效/无效数量为累计值而非本轮增量，且未提前写库或提交。
+     */
+    public A03ExpectedLedger.BatchPlan assertPendingStage(String label, long expectedP,
+                                                         long expectedQ, int expectedValid,
+                                                         int expectedInvalid) {
+        ensureTrackingStart(label);
+        long p = ledger.expectedNextOffset();
+        long q = port.engineQ();
+        assertEquals(expectedP, p, label + ": expected committed P");
+        assertEquals(expectedQ, q, label + ": expected engine Q");
+        assertEquals(pendingNextOffset.longValue(), q,
+                label + ": tracked pending Q must equal engine Q for stage");
+        assertEquals(expectedP, port.engineP(), label + ": engine committed P must equal expected P");
+        A03ExpectedLedger.BatchPlan plan = previewPendingPlan(label + "-preview");
+        assertEquals(expectedP, plan.getOldOffset(), label + ": stage plan oldOffset");
+        assertEquals(expectedQ, plan.getNewOffset(), label + ": stage plan newOffset");
+        assertEquals(expectedValid, plan.getValidCount(),
+                label + ": cumulative stage valid count");
+        assertEquals(expectedInvalid, plan.getInvalidCount(),
+                label + ": cumulative stage invalid count");
+        appendEvidence(label + " stage range=[" + expectedP + "," + expectedQ
+                + ") valid=" + plan.getValidCount()
+                + " invalid=" + plan.getInvalidCount()
+                + " writes=" + plan.getWrites().size());
+        return plan;
+    }
+
+    /**
      * A58/A59 注入前跨批证据校验：同一提交区间至少两次非空 poll，至少两批有有效贡献，
      * 各批位置连续覆盖 [P,Q)，且尚未发生提前写入。
      */

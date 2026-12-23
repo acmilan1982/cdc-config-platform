@@ -673,6 +673,293 @@ public class A03FlushDriverTest {
                 timeError.getMessage());
     }
 
+    @Test
+    @Timeout(30)
+    void t01StagesUseSharedCumulativeAssertionAndControlledExpiryCommitsOnce() {
+        String scenario = "t01-stages";
+        String topic = "offline.a03." + scenario;
+        OfflineRig rig = new OfflineRig(scenario, "TASK_OFF_20", 1, 10L, 1, 0L,
+                A03TestMessages.t01Messages(topic));
+        rig.open();
+        A03FlushDriver driver = rig.driver;
+
+        List<A03FlushDriver.BatchEvidence> stage0Batches =
+                driver.accumulateTo("T01OFF-acc-0", 12L);
+        assertEquals(2, stage0Batches.size(), "T01OFF stage0 must poll two valid messages");
+        assertEquals(3, rig.broker.pollCount(), "T01OFF stage0 includes one initial empty poll");
+        assertTrue(rig.sleeper.getSleeps().isEmpty());
+        assertEquals(0, rig.store.writeCount());
+        assertEquals(0, rig.committer.getCommitCallCount());
+        A03ExpectedLedger.BatchPlan stage0 =
+                driver.assertPendingStage("T01OFF-stage-0", 10L, 12L, 2, 0);
+        assertEquals(Arrays.asList(10L, 11L), stage0.getOffsets());
+        A03ExpectedLedger.ExpectedSnapshot stage0Snapshot = rig.store.currentSnapshot();
+        assertEquals(10L, stage0Snapshot.getNextOffset());
+        assertEquals(0, stage0Snapshot.totalStatRows());
+
+        rig.advanceSeconds(59L);
+        List<A03FlushDriver.BatchEvidence> stage59Batches =
+                driver.accumulateTo("T01OFF-acc-59", 14L);
+        assertEquals(2, stage59Batches.size(), "T01OFF 59s must poll two more valid messages");
+        assertEquals(5, rig.broker.pollCount());
+        rig.parser.assertCounts(4, 4, 0);
+        driver.assertParserCounts("T01OFF-parser-59");
+        assertTrue(rig.sleeper.getSleeps().isEmpty());
+        assertEquals(0, rig.store.writeCount());
+        assertEquals(0, rig.committer.getCommitCallCount());
+        A03ExpectedLedger.BatchPlan stage59 =
+                driver.assertPendingStage("T01OFF-stage-59", 10L, 14L, 4, 0);
+        assertEquals(Arrays.asList(10L, 11L, 12L, 13L), stage59.getOffsets());
+        assertEquals(14, stage59.getWrites().size());
+        A03ExpectedLedger.ExpectedSnapshot stage59Snapshot = rig.store.currentSnapshot();
+        assertEquals(10L, stage59Snapshot.getNextOffset());
+        assertEquals(0, stage59Snapshot.totalStatRows());
+
+        rig.advanceSeconds(1L);
+        A03ExpectedLedger.BatchPlan expiry =
+                driver.commitDueRound("T01OFF-expiry", false, false);
+        assertEquals(10L, expiry.getOldOffset());
+        assertEquals(15L, expiry.getNewOffset());
+        assertEquals(Arrays.asList(10L, 11L, 12L, 13L, 14L), expiry.getOffsets());
+        assertEquals(4, expiry.getValidCount());
+        assertEquals(1, expiry.getInvalidCount());
+        assertEquals(2L, expiry.getBatchSuccess());
+        assertEquals(2L, expiry.getBatchError());
+        assertEquals(14, expiry.getWrites().size());
+        assertEquals(1, rig.committer.getCommitCallCount());
+        assertEquals(KafkaStatsConsumerEngine.State.READY, rig.engine.getState());
+        assertEquals(15L, rig.engine.getCurrentOffset());
+        assertEquals(15L, rig.engine.getCommittedOffset());
+        rig.parser.assertCounts(5, 4, 1);
+        driver.assertParserCounts("T01OFF-parser-final");
+        assertEquals(6, rig.broker.pollCount());
+        assertTrue(rig.sleeper.getSleeps().isEmpty());
+        assertEquals(1, rig.committer.getReadCallCount());
+        A03ExpectedLedger.ExpectedSnapshot committed = rig.store.currentSnapshot();
+        assertEquals(15L, committed.getNextOffset());
+        assertEquals(13, committed.totalStatRows());
+        assertEquals(2L, committed.getCumulativeSuccess());
+        assertEquals(2L, committed.getCumulativeError());
+        assertEquals(4L, committed.getCumulativeTotal());
+
+        driver.idleTailExpiryRound("T01OFF-tail-idle");
+        assertEquals(1, rig.committer.getCommitCallCount(),
+                "T01OFF idle tail must not re-commit");
+        assertEquals(6, rig.broker.pollCount(), "T01OFF idle tail must not poll");
+        assertEquals(Collections.singletonList(POLL_TIMEOUT_MS), rig.sleeper.getSleeps());
+        assertSnapshotEquals("T01OFF-tail-idle-snapshot", committed,
+                rig.store.currentSnapshot());
+    }
+
+    @Test
+    @Timeout(30)
+    void t01ExpiryEmptyPollCommitsPrefixThenRemainingOffsetOnlyOnce() {
+        String scenario = "t01-expiry-empty";
+        String topic = "offline.a03." + scenario;
+        OfflineRig rig = new OfflineRig(scenario, "TASK_OFF_21", 1, 10L, 0, 0L,
+                A03TestMessages.t01Messages(topic));
+        rig.open();
+        A03FlushDriver driver = rig.driver;
+
+        driver.accumulateTo("T01EMPTY-acc", 14L);
+        assertEquals(4, rig.broker.pollCount());
+        A03ExpectedLedger.BatchPlan stage =
+                driver.assertPendingStage("T01EMPTY-stage", 10L, 14L, 4, 0);
+        assertEquals(Arrays.asList(10L, 11L, 12L, 13L), stage.getOffsets());
+
+        rig.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+        rig.broker.setSuppressAllPolls(true);
+        A03ExpectedLedger.BatchPlan emptyExpiry =
+                driver.commitDueRound("T01EMPTY-empty-expiry", false, false);
+        assertEquals(10L, emptyExpiry.getOldOffset());
+        assertEquals(14L, emptyExpiry.getNewOffset());
+        assertEquals(Arrays.asList(10L, 11L, 12L, 13L), emptyExpiry.getOffsets());
+        assertEquals(4, emptyExpiry.getValidCount());
+        assertEquals(0, emptyExpiry.getInvalidCount());
+        assertEquals(2L, emptyExpiry.getBatchSuccess());
+        assertEquals(2L, emptyExpiry.getBatchError());
+        assertTrue(emptyExpiry.isHasIncrements());
+        assertEquals(14, emptyExpiry.getWrites().size());
+        assertEquals(1, rig.committer.getCommitCallCount());
+        assertEquals(KafkaStatsConsumerEngine.State.READY, rig.engine.getState());
+        assertEquals(14L, rig.engine.getCurrentOffset());
+        assertEquals(14L, rig.engine.getCommittedOffset());
+        rig.parser.assertCounts(4, 4, 0);
+        assertEquals(5, rig.broker.pollCount());
+        assertTrue(rig.sleeper.getSleeps().isEmpty());
+        assertEquals(1, rig.committer.getReadCallCount());
+        A03ExpectedLedger.ExpectedSnapshot afterPrefix = rig.store.currentSnapshot();
+        assertEquals(14L, afterPrefix.getNextOffset());
+        assertEquals(13, afterPrefix.totalStatRows());
+        assertEquals(2L, afterPrefix.getCumulativeSuccess());
+        assertEquals(2L, afterPrefix.getCumulativeError());
+
+        rig.broker.setSuppressAllPolls(false);
+        rig.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+        A03ExpectedLedger.BatchPlan remaining =
+                driver.commitDueRound("T01EMPTY-remaining-expiry", false, false);
+        assertEquals(14L, remaining.getOldOffset());
+        assertEquals(15L, remaining.getNewOffset());
+        assertEquals(Collections.singletonList(14L), remaining.getOffsets());
+        assertEquals(0, remaining.getValidCount());
+        assertEquals(1, remaining.getInvalidCount());
+        assertEquals(0L, remaining.getBatchSuccess());
+        assertEquals(0L, remaining.getBatchError());
+        assertFalse(remaining.isHasIncrements(),
+                "T01EMPTY invalid-only remaining batch must not have increments");
+        assertEquals(Collections.singletonList(A03ExpectedLedger.STMT_CAS),
+                remaining.getExpectedStatementIds());
+        assertEquals(1, remaining.getWrites().size());
+        assertEquals(2, rig.committer.getCommitCallCount());
+        assertEquals(KafkaStatsConsumerEngine.State.READY, rig.engine.getState());
+        assertEquals(15L, rig.engine.getCurrentOffset());
+        assertEquals(15L, rig.engine.getCommittedOffset());
+        rig.parser.assertCounts(5, 4, 1);
+        driver.assertParserCounts("T01EMPTY-parser-final");
+        assertEquals(6, rig.broker.pollCount());
+        assertTrue(rig.sleeper.getSleeps().isEmpty());
+        assertEquals(1, rig.committer.getReadCallCount());
+        A03ExpectedLedger.ExpectedSnapshot afterRemaining = rig.store.currentSnapshot();
+        assertEquals(15L, afterRemaining.getNextOffset());
+        assertEquals(13, afterRemaining.totalStatRows());
+        assertEquals(2L, afterRemaining.getCumulativeSuccess());
+        assertEquals(2L, afterRemaining.getCumulativeError());
+        assertEquals(4L, afterRemaining.getCumulativeTotal());
+
+        driver.idleTailExpiryRound("T01EMPTY-tail-idle");
+        assertEquals(2, rig.committer.getCommitCallCount(),
+                "T01EMPTY idle tail must not re-commit");
+        assertEquals(6, rig.broker.pollCount(), "T01EMPTY idle tail must not poll");
+        assertEquals(Collections.singletonList(POLL_TIMEOUT_MS), rig.sleeper.getSleeps());
+        assertSnapshotEquals("T01EMPTY-tail-idle-snapshot", afterRemaining,
+                rig.store.currentSnapshot());
+    }
+
+    @Test
+    @Timeout(30)
+    void followUpCommitAllowsFirstEmptyExpiryPollThenCommitsOnce() {
+        OfflineRig rig = new OfflineRig("fu-first-empty", "TASK_OFF_22", 3, 10L, 0, 0L);
+        rig.open();
+        A03FlushDriver driver = rig.driver;
+
+        rig.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+        A03ExpectedLedger.BatchPlan initial =
+                driver.commitDueRound("FUEMPTY-initial", false, false);
+        assertEquals(10L, initial.getOldOffset());
+        assertEquals(13L, initial.getNewOffset());
+        assertEquals(2, initial.getValidCount());
+        assertEquals(1, initial.getInvalidCount());
+        assertEquals(8, initial.getWrites().size());
+        assertEquals(1, rig.committer.getCommitCallCount());
+        assertEquals(KafkaStatsConsumerEngine.State.READY, rig.engine.getState());
+        assertEquals(13L, rig.engine.getCommittedOffset());
+        rig.parser.assertCounts(3, 2, 1);
+        assertEquals(1, rig.broker.pollCount());
+        assertTrue(rig.sleeper.getSleeps().isEmpty());
+
+        rig.addMessage(13L, A03TestMessages.fuMessage(rig.topic, 900101L));
+        rig.broker.setInitialEmptyPolls(1);
+        rig.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+        List<A03ExpectedLedger.BatchPlan> plans =
+                driver.commitToTarget("FUEMPTY-after-fu", 14L, 5, 10_000L, false);
+        assertEquals(1, plans.size(), "FUEMPTY follow-up must commit exactly once");
+        A03ExpectedLedger.BatchPlan fuPlan = plans.get(0);
+        assertEquals(13L, fuPlan.getOldOffset());
+        assertEquals(14L, fuPlan.getNewOffset());
+        assertEquals(Collections.singletonList(13L), fuPlan.getOffsets());
+        assertEquals(1, fuPlan.getValidCount());
+        assertEquals(0, fuPlan.getInvalidCount());
+        assertEquals(1L, fuPlan.getBatchSuccess());
+        assertEquals(0L, fuPlan.getBatchError());
+        assertEquals(8, fuPlan.getWrites().size());
+        assertEquals(2, rig.committer.getCommitCallCount());
+        assertEquals(KafkaStatsConsumerEngine.State.READY, rig.engine.getState());
+        assertEquals(14L, rig.engine.getCurrentOffset());
+        assertEquals(14L, rig.engine.getCommittedOffset());
+        rig.parser.assertCounts(4, 3, 1);
+        driver.assertParserCounts("FUEMPTY-parser-final");
+        assertEquals(3, rig.broker.pollCount(),
+                "FUEMPTY follow-up includes one empty expiry poll plus one data poll");
+        assertTrue(rig.sleeper.getSleeps().isEmpty());
+        A03ExpectedLedger.ExpectedSnapshot snapshot = rig.store.currentSnapshot();
+        assertEquals(14L, snapshot.getNextOffset());
+        assertEquals(12, snapshot.totalStatRows());
+        assertEquals(2L, snapshot.getCumulativeSuccess());
+        assertEquals(1L, snapshot.getCumulativeError());
+        assertEquals(3L, snapshot.getCumulativeTotal());
+    }
+
+    @Test
+    @Timeout(30)
+    void frozenAccumulateTailCommitSettlesWaitingEndAndResetsTimer() {
+        OfflineRig rig = new OfflineRig("tail-timer-reset", "TASK_OFF_23", 3, 10L, 0, 0L);
+        rig.open();
+        A03FlushDriver driver = rig.driver;
+
+        List<A03FlushDriver.BatchEvidence> batches =
+                driver.accumulateTo("TAIL-acc", 13L);
+        assertEquals(1, batches.size());
+        assertTrue(rig.sleeper.getSleeps().isEmpty());
+        assertEquals(0, rig.committer.getCommitCallCount());
+        A03ExpectedLedger.BatchPlan stage =
+                driver.assertPendingStage("TAIL-stage", 10L, 13L, 2, 1);
+        assertEquals(8, stage.getWrites().size());
+
+        rig.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+        A03ExpectedLedger.BatchPlan tail =
+                driver.commitDueRound("TAIL-expiry", false, false);
+        assertEquals(10L, tail.getOldOffset());
+        assertEquals(13L, tail.getNewOffset());
+        assertEquals(2, tail.getValidCount());
+        assertEquals(1, tail.getInvalidCount());
+        assertEquals(8, tail.getWrites().size());
+        assertEquals(1, rig.committer.getCommitCallCount());
+        assertEquals(KafkaStatsConsumerEngine.State.WAITING_END, rig.engine.getState());
+        assertEquals(Collections.singletonList(POLL_TIMEOUT_MS), rig.sleeper.getSleeps());
+        assertEquals(1, rig.broker.pollCount(), "tail expiry commit must not poll");
+        A03ExpectedLedger.ExpectedSnapshot tailSnapshot = rig.store.currentSnapshot();
+        assertEquals(13L, tailSnapshot.getNextOffset());
+        assertEquals(7, tailSnapshot.totalStatRows());
+
+        rig.addMessage(13L, A03TestMessages.fuMessage(rig.topic, 900102L));
+        rig.advanceSeconds(1L);
+        List<A03FlushDriver.BatchEvidence> fuBatches =
+                driver.accumulateTo("TAIL-fu-acc", 14L);
+        assertEquals(1, fuBatches.size());
+        assertEquals(1, rig.committer.getCommitCallCount(),
+                "FU poll one second after reset timer must not commit");
+        assertSnapshotEquals("TAIL-fu-no-commit-snapshot", tailSnapshot,
+                rig.store.currentSnapshot());
+        assertEquals(Collections.singletonList(POLL_TIMEOUT_MS), rig.sleeper.getSleeps());
+        A03ExpectedLedger.BatchPlan fuStage =
+                driver.assertPendingStage("TAIL-fu-stage", 13L, 14L, 1, 0);
+        assertEquals(8, fuStage.getWrites().size());
+        assertEquals(2, rig.broker.pollCount());
+
+        rig.advanceSeconds(59L);
+        A03ExpectedLedger.BatchPlan fuTail =
+                driver.commitDueRound("TAIL-fu-expiry", false, false);
+        assertEquals(13L, fuTail.getOldOffset());
+        assertEquals(14L, fuTail.getNewOffset());
+        assertEquals(Collections.singletonList(13L), fuTail.getOffsets());
+        assertEquals(1, fuTail.getValidCount());
+        assertEquals(0, fuTail.getInvalidCount());
+        assertEquals(8, fuTail.getWrites().size());
+        assertEquals(2, rig.committer.getCommitCallCount());
+        assertEquals(KafkaStatsConsumerEngine.State.WAITING_END, rig.engine.getState());
+        assertEquals(Arrays.asList(POLL_TIMEOUT_MS, POLL_TIMEOUT_MS),
+                rig.sleeper.getSleeps());
+        assertEquals(2, rig.broker.pollCount(), "FU tail expiry commit must not poll");
+        rig.parser.assertCounts(4, 3, 1);
+        driver.assertParserCounts("TAIL-parser-final");
+        A03ExpectedLedger.ExpectedSnapshot finalSnapshot = rig.store.currentSnapshot();
+        assertEquals(14L, finalSnapshot.getNextOffset());
+        assertEquals(12, finalSnapshot.totalStatRows());
+        assertEquals(2L, finalSnapshot.getCumulativeSuccess());
+        assertEquals(1L, finalSnapshot.getCumulativeError());
+        assertEquals(3L, finalSnapshot.getCumulativeTotal());
+    }
+
     private static Map<String, Object> withBatchTime(Map<String, Object> params) {
         Map<String, Object> copy = new LinkedHashMap<>(params);
         copy.put("batchTime", BATCH_TIME);
@@ -798,9 +1085,26 @@ public class A03FlushDriverTest {
         private OfflineRig(String scenario, String taskCode, int batchSize,
                            long baselineOffset, int initialEmptyPolls,
                            long wallStepMillisPerProcess) {
+            this(scenario, taskCode, batchSize, baselineOffset, initialEmptyPolls,
+                    wallStepMillisPerProcess,
+                    A03TestMessages.compactMessages(topicFor(scenario),
+                            900001L, 900002L, 900003L));
+        }
+
+        private static String topicFor(String scenario) {
+            return "offline.a03." + scenario;
+        }
+
+        private OfflineRig(String scenario, String taskCode, int batchSize,
+                           long baselineOffset, int initialEmptyPolls,
+                           long wallStepMillisPerProcess,
+                           List<A03TestMessages.Message> seedMessages) {
+            if (seedMessages == null || seedMessages.isEmpty()) {
+                throw new IllegalArgumentException("seedMessages is empty");
+            }
             this.scenario = scenario;
             this.taskCode = taskCode;
-            this.topic = "offline.a03." + scenario;
+            this.topic = topicFor(scenario);
             this.batchSize = batchSize;
             this.baselineOffset = baselineOffset;
             this.wallStepMillisPerProcess = wallStepMillisPerProcess;
@@ -808,11 +1112,14 @@ public class A03FlushDriverTest {
             ledger.setBaselineOffset(baselineOffset);
             this.broker = new FakeBroker(topic, baselineOffset, batchSize);
             broker.setInitialEmptyPolls(initialEmptyPolls);
-            List<A03TestMessages.Message> compact = A03TestMessages.compactMessages(
-                    topic, 900001L, 900002L, 900003L);
-            for (int i = 0; i < compact.size(); i++) {
-                ledger.registerMessage(baselineOffset + i, compact.get(i));
-                broker.addMessage(baselineOffset + i, compact.get(i));
+            for (int i = 0; i < seedMessages.size(); i++) {
+                A03TestMessages.Message message = seedMessages.get(i);
+                if (!topic.equals(message.getTopic())) {
+                    throw new IllegalArgumentException(
+                            "seed message topic mismatch: " + message.getTopic());
+                }
+                ledger.registerMessage(baselineOffset + i, message);
+                broker.addMessage(baselineOffset + i, message);
             }
             this.store = new FakeStore(taskCode, baselineOffset);
             this.committer = new A03CommitBoundaryCommitter(store);

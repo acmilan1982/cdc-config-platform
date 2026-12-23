@@ -371,3 +371,82 @@ mvn -o -Dtest=A03MyBatisFaultInterceptorTest,A03ExpectedLedgerRangeTest,A03Kafka
 
 - 本轮未引入数据库口令、Kafka JAAS、令牌、原始堆栈或截图；仅修改授权范围内 A03 测试代码与新增离线测试。
 - `.claude/settings.local.json` 保持任务开始前既有个人修改，未读取、修改或暂存；未触碰生产代码、前端、依赖、配置、SQL、旧报告与正式基线；无暂存、提交或推送。
+
+## 七、R2 离线修正补充记录（LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R2）
+
+- R2 任务编号：`LARGE-SCREEN-KAFKA-FLUSH-TEST-ADAPT-001-R2`
+- 分支：`develop`
+- R2 登记提交：`76faed6c3b40e584e9036e3d0bcfb12670101ae3`（唯一父提交 `a50a135ba8bc566973626ea8e97cce94d10c8a5f`）；恢复核对时本地 HEAD 与 `origin/develop`、实时远端一致，无需同步
+- 交付方式：仅工作区修改，未暂存、未提交、未推送；等待 GPT 复审及单独发布授权
+- 执行边界：仅修改授权范围内 A03 测试及辅助类（`A03TransactionRecoveryIT`、`A03FlushDriver`、`A03FlushDriverTest`、`A03TestMessages`、`A03KafkaTopicAdmin`、`A03KafkaTopicOwnershipTest`）并追加本节证据；仅执行离线 JDK 8 编译与定向单测；未执行 `clean`、`package`、全量测试、真实 IT 或任何真实管理开关；未连接数据库、Kafka、ZooKeeper 或业务服务；未修改生产代码、前端、配置、依赖、SQL、其他文档与正式基线。
+- 前情：虚拟机异常中断后核对工作区无 R2 修改残留、无锁文件或截断/冲突标记；`.claude/settings.local.json` 保持既有个人修改未读写；R2 三项修正均在本轮按正式提示词完成。
+
+### 1. R2 三项修正前后对照
+
+#### （1）T01 累计口径
+
+- 修正前问题：R1 的 `A03TransactionRecoveryIT` 原第 238 行把未到期预览的累计 `validCount=4` 误当作本轮增量期望 2，离线亦无共用阶段断言。
+- 修正后实现：
+  - `A03FlushDriver` 新增共用 `assertPendingStage(label, expectedP, expectedQ, expectedValid, expectedInvalid)`，按实际 `[P,Q)` 区间预览整个累计增量并核对有效/无效数量、P/Q 位置及未提前写库或提交；IT T01 与离线测试共用同一断言。
+  - `A03TestMessages` 新增 `t01Messages(topic)` 重载，保持原五条消息内容（4 有效、1 末条坏消息）；`t01Messages()` 委托该重载。
+  - IT T01：0 秒累计 2 条有效（`T01-stage-0`），59 秒累计 4 条有效、0 条坏消息（`T01-stage-59`）；两次独立快照均核对 P 与五表未变。60 秒在受控末条坏消息场景下核对整个区间 `[P,P+5)` 共 4 有效、1 无效，成功 2、错误 2，位点 P+5，CAS 与五表写入计划 14 条仅提交一次；后续空闲尾轮不重提。
+- 修正前失败复现：在离线 `t01StagesUseSharedCumulativeAssertionAndControlledExpiryCommitsOnce` 的 59 秒阶段临时使用旧期望 2 并单独执行，结果：
+  `T01OFF-stage-59: cumulative stage valid count ==> expected: <2> but was: <4>`（Tests run: 1, Failures: 1）。
+- 修正后结果：恢复共用断言期望为累计 4 后，该用例通过；离线同时验证 0 秒 2 有效、59 秒 4 有效且无写库/提交、60 秒整段 4 有效 1 无效一次提交、空闲尾轮无重复提交。
+
+#### （2）空轮与短批
+
+- T01：IT 引擎 `batchSize` 降至 1 并同步会话断言（`assertEngineOpenedAt(..., 1)`），阶段目标 P+2、P+4 不被合法短批跨过；区分受控末条到期与真实到期空轮：若到期空轮先提交 P+4（4 有效 0 无效、14 写），剩余坏消息另计时单独提交 `[P+4,P+5)`，仅推进位点（仅 1 条 CAS、无增量合并、`hasIncrements=false`、五表不变），不假定已提交 P+5 也不重复提交；两路径统一核对 5 个连续位点、解析 5/4/1、提交链及最终 13 行与累计 2/2/4。
+- T05：追加 FU 后使用 `commitToTarget` 允许首轮到期空 poll，仍要求最终恰好一次提交；断言首轮空 poll 不睡眠、不写库、不提交，随后一次提交 `[Q,Q+1)`，提交后无睡眠。
+- T06 初始三条与 T08B 重启三条：先用冻结时钟 `accumulateTo` 有界累计到目标后 `assertPendingStage` 核对累计增量，再显式推进一个到期间隔并 `commitDueRound` 尾批提交；核对尾批 `WAITING_END`、等待记录 `[pollTimeoutMs]`、计时重置、后续空闲尾轮不再提交、提交链与解析计数无重复。
+- 离线新增 4 项覆盖（保留每轮至多一次 poll、时间与轮次上限、异常即停及位点/防重断言）：
+  1. `t01StagesUseSharedCumulativeAssertionAndControlledExpiryCommitsOnce`：首轮空 poll + 批大小 1 短批拆分 + 累计阶段 + 受控末条到期一次提交 + 空闲尾轮；
+  2. `t01ExpiryEmptyPollCommitsPrefixThenRemainingOffsetOnlyOnce`：到期空轮提交前缀 `[10,14)` 后，剩余 `[14,15)` 仅无效消息另计时提交，只发 CAS、`hasIncrements=false`、五表不变、仅推进位点；
+  3. `followUpCommitAllowsFirstEmptyExpiryPollThenCommitsOnce`：FU 到期首轮空 poll 后仍恰好提交一次；
+  4. `frozenAccumulateTailCommitSettlesWaitingEndAndResetsTimer`：冻结时钟累计、尾批提交进入 `WAITING_END`、1 秒后 FU 不提交（计时已重置）、再满 59 秒后尾批提交一次。
+
+#### （3）Topic 创建返回 ID 与查询 ID 交叉核验
+
+- 核对 kafka-clients 3.1.2 `CreateTopicsResult.topicId(String)` API 后，`A03KafkaTopicAdmin.create()` 对每个创建成功的 Topic 读取创建响应中的 Topic ID，与随后按名称查询的 `TopicDescription.topicId()` 交叉核验；仅当响应 ID 合法且与查询 ID 一致后，才调用 `ownership.recordCreated` 与 `ownership.requireOwned` 登记凭证。
+- 失败路径：响应 ID 缺失（访问器返回 null 或 future 值为 null）、非法/全零、无法读取（同步异常或 future 异常）、不支持（`UnsupportedVersionException`）或不一致（同名替换）均判失败；不得登记凭证、写入、删除或仅凭名称认领；`CreateResult` 记录 `createResponseTopicIds` 与 `unconfirmedCreated` 供人工处理，不自动清理；保留本轮 ID、批准集群、精确 Topic 名与按 ID 删除校验。
+- 离线 `A03KafkaTopicOwnershipTest` 新增 `mockedAdminCreateRequiresResponseTopicIdAndRejectsUnconfirmedObjects` 并增补现有创建/零 ID 断言，覆盖：
+  - 响应 ID 正常匹配：响应 ID 等于查询 ID，8 个 Topic 均登记凭证，`unconfirmedCreated` 为空；
+  - 响应 ID 缺失（访问器 null、future 值 null）：创建 8 个对象均保留供人工处理，无任何凭证，未触发按名称或按 ID 删除；
+  - 响应 ID 全零：沿用并强化零 ID 负例，无凭证且无删除调用；
+  - 响应 ID 无法读取：无凭证、无删除；
+  - 响应 ID 不支持：无凭证、无删除；
+  - 创建后同名替换：查询 ID 与响应 ID 不一致，替换对象无凭证且后续 `delete()` 预检直接拒绝，按名与按 ID 删除调用均为空、对象保留；其余 7 个匹配对象仍按响应 ID 登记凭证。
+
+### 2. R2 离线编译与定向单测结果
+
+- 离线编译（JDK 8 / 预装 Maven，未执行 `clean` 或 `package`）：
+
+```bash
+cd /agent/cdc-config-platform/backend
+mvn -o -DskipTests test-compile
+```
+
+结果：`BUILD SUCCESS`（99 个测试源文件编译通过）。
+
+- 定向离线单测命令：
+
+```bash
+cd /agent/cdc-config-platform/backend
+mvn -o -Dtest=A03FlushDriverTest,A03KafkaTopicOwnershipTest test
+```
+
+结果：`Tests run: 26, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+
+| 测试类 | 通过数量 | 说明 |
+|---|---|---|
+| `A03FlushDriverTest` | 17 | 原 13 项 + R2 新增 4 项（累计阶段、到期空轮前缀与剩余位点、FU 首轮空 poll、尾批计时重置） |
+| `A03KafkaTopicOwnershipTest` | 9 | 原 8 项 + R2 新增 1 项（创建响应 ID 交叉核验及未确权对象保护） |
+
+- 真实 IT 静态核对：`A03TransactionRecoveryIT` 的 8 个 `@Test`（T01～T08）均带 `@EnabledIfSystemProperty(named = "a03it.enabled", matches = "true")`，默认关闭；本轮未启用、未执行。
+- `git diff --check` 无输出；变更范围仅限授权测试代码与本节证据。
+
+### 3. 限制与未验证项
+
+- 本轮仅离线验证：真实 Oracle / Kafka / ZooKeeper 未连接，未执行真实 IT、SQL、迁移、消息发送、资源创建或删除、服务启停；T01 的受控末条到期与真实到期空轮分支仅通过离线替身与 IT 静态代码适配验证，真实 Kafka poll 时序、真实 Oracle 独立连接快照与五表事务仍需按正式 A03 审批流程在隔离环境执行。
+- A03 历史子项仍为 `BLOCKED`；A48～A70 正式验收执行状态仍为 `NOT_RUN`，不改写 `ACCEPTANCE.md` 状态列。
+- 本轮未引入数据库口令、Kafka JAAS、令牌、原始堆栈或截图；`.claude/settings.local.json` 保持任务开始前既有个人修改，未读取、修改或暂存；无暂存、提交或推送。

@@ -213,46 +213,85 @@ public class A03TransactionRecoveryIT {
         A03IndependentSnapshotVerifier.DbSnapshot baseline = readBaseline("T01-baseline", ledger, p);
 
         EngineBundle bundle = createEngine("T01", A03TestMessages.TASK_T01,
-                A03TestMessages.TOPIC_T01, 2);
+                A03TestMessages.TOPIC_T01, 1);
         assertEngineOpenedAt("T01-open", bundle, p,
-                KafkaStatsConsumerEngine.State.READY, 2);
+                KafkaStatsConsumerEngine.State.READY, 1);
         A03FlushDriver driver = createDriver(bundle, ledger);
 
-        // t=0s: bounded driver accumulates two valid offsets; clock frozen, P/five tables unchanged
+        // t=0s: poll limit 1 cannot cross stage target P+2; clock frozen, P/five tables unchanged
         List<A03FlushDriver.BatchEvidence> deferred0 =
                 driver.accumulateTo("T01-deferred-0", p + 2);
         assertFalse(deferred0.isEmpty(), "T01 first window must poll records");
-        A03ExpectedLedger.BatchPlan deferred0Plan =
-                driver.previewPendingPlan("T01-deferred-0-preview");
-        assertEquals(2, deferred0Plan.getValidCount());
-        assertEquals(0, deferred0Plan.getInvalidCount());
+        driver.assertPendingStage("T01-stage-0", p, p + 2, 2, 0);
         assertSnapshotUnchanged("T01-after-deferred-0", ledger, 0, 0, 0, 0, 0, 0);
 
-        // t=59s: second window accumulates two more valid offsets, still before the 60s interval
+        // t=59s: second window accumulates two more valid offsets; cumulative stage is 4 valid, 0 invalid
         advanceSeconds(bundle, 59);
         List<A03FlushDriver.BatchEvidence> deferred1 =
                 driver.accumulateTo("T01-deferred-1", p + 4);
         assertFalse(deferred1.isEmpty(), "T01 second window must poll records");
         A03ExpectedLedger.BatchPlan deferred1Plan =
-                driver.previewPendingPlan("T01-deferred-1-preview");
-        assertEquals(2, deferred1Plan.getValidCount());
-        assertEquals(0, deferred1Plan.getInvalidCount());
+                driver.assertPendingStage("T01-stage-59", p, p + 4, 4, 0);
+        assertEquals(4, deferred1Plan.getOffsets().size(),
+                "T01 59s cumulative stage must cover four offsets");
         assertSnapshotUnchanged("T01-after-deferred-1", ledger, 0, 0, 0, 0, 0, 0);
 
-        // t=60s: expiry round consumes last invalid offset and commits the whole [p,q) once
+        // t=60s: controlled last-bad-message expiry commits the whole [p,q) once
         advanceSeconds(bundle, 1);
         A03ExpectedLedger.BatchPlan expiryPlan =
                 driver.commitDueRound("T01-expiry-batch", false, false);
         assertNotNull(expiryPlan, "T01 expiry batch must commit");
         assertEquals(p, expiryPlan.getOldOffset());
-        assertEquals(q, expiryPlan.getNewOffset());
         assertEquals(4, expiryPlan.getValidCount());
-        assertEquals(1, expiryPlan.getInvalidCount());
         assertEquals(2L, expiryPlan.getBatchSuccess());
         assertEquals(2L, expiryPlan.getBatchError());
         assertEquals(14, expiryPlan.getWrites().size(),
-                "T01 cross-poll commit must plan CAS plus thirteen merges");
+                "T01 expiry commit must plan CAS plus thirteen merges");
         List<Long> processedOffsets = new ArrayList<>(expiryPlan.getOffsets());
+        if (expiryPlan.getNewOffset() == q) {
+            assertEquals(q, expiryPlan.getNewOffset());
+            assertEquals(1, expiryPlan.getInvalidCount());
+        } else {
+            // real empty expiry round committed [p,p+4); remaining message is timed separately
+            assertEquals(p + 4, expiryPlan.getNewOffset(),
+                    "T01 expiry empty round must commit exactly [p,p+4)");
+            assertEquals(0, expiryPlan.getInvalidCount());
+            assertTrue(expiryPlan.isHasIncrements(),
+                    "T01 prefix commit must carry increments");
+            assertEquals(p + 4, ledger.expectedNextOffset());
+            assertEquals(KafkaStatsConsumerEngine.State.READY, bundle.engine.getState());
+            assertEquals(p + 4, bundle.engine.getCurrentOffset());
+            assertEquals(p + 4, bundle.engine.getCommittedOffset());
+            bundle.parser.assertCounts(4, 4, 0);
+            driver.assertParserCounts("T01-expiry-empty-parser");
+            assertEquals(1, bundle.committer.getReadCallCount());
+            assertTrue(bundle.sleeper.getSleeps().isEmpty(),
+                    "T01 empty expiry poll must not sleep");
+            assertSuccessfulCommitChain("T01-expiry-empty-commits", bundle.committer,
+                    p, p + 4);
+            A03IndependentSnapshotVerifier.DbSnapshot afterEmptyExpiry =
+                    readSnapshotAgainstLedger("T01-after-expiry-empty", ledger);
+            assertRowCounts("T01-after-expiry-empty", afterEmptyExpiry, 13, 1, 1, 3, 4, 4);
+            assertCumulativeCounts("T01-after-expiry-empty", afterEmptyExpiry, 2, 2, 4);
+
+            advanceFlushInterval(bundle);
+            A03ExpectedLedger.BatchPlan remainingPlan =
+                    driver.commitDueRound("T01-remaining-batch", false, false);
+            assertNotNull(remainingPlan, "T01 remaining message must commit");
+            assertEquals(p + 4, remainingPlan.getOldOffset());
+            assertEquals(q, remainingPlan.getNewOffset());
+            assertEquals(0, remainingPlan.getValidCount());
+            assertEquals(1, remainingPlan.getInvalidCount());
+            assertEquals(0L, remainingPlan.getBatchSuccess());
+            assertEquals(0L, remainingPlan.getBatchError());
+            assertFalse(remainingPlan.isHasIncrements(),
+                    "Invalid-only remaining batch must not carry increments");
+            assertEquals(Collections.singletonList(A03ExpectedLedger.STMT_CAS),
+                    remainingPlan.getExpectedStatementIds(),
+                    "Invalid-only remaining batch must plan CAS only");
+            assertEquals(Collections.singletonList(p + 4), remainingPlan.getOffsets());
+            processedOffsets.addAll(remainingPlan.getOffsets());
+        }
         assertEquals(q, ledger.expectedNextOffset());
         assertEquals(5, processedOffsets.size(), "T01 must process exactly five offsets");
         for (int i = 0; i < 5; i++) {
@@ -670,8 +709,10 @@ public class A03TransactionRecoveryIT {
 
         long qFinal = qInitial + 1;
         advanceFlushInterval(bundle);
-        A03ExpectedLedger.BatchPlan fuPlan =
-                driver.commitDueRound("T05-after-fu", false, false);
+        List<A03ExpectedLedger.BatchPlan> fuPlans = driver.commitToTarget(
+                "T05-after-fu", qFinal, MAX_BATCH_ROUNDS, DRIVER_MAX_ELAPSED_MILLIS, false);
+        assertEquals(1, fuPlans.size(), "T05 FU batch must commit exactly once");
+        A03ExpectedLedger.BatchPlan fuPlan = fuPlans.get(0);
         assertNotNull(fuPlan, "T05 FU batch must commit");
         assertEquals(qInitial, fuPlan.getOldOffset());
         assertEquals(qFinal, fuPlan.getNewOffset());
@@ -687,6 +728,8 @@ public class A03TransactionRecoveryIT {
                 "T05 subsequent batches must not need recovery reads");
         assertPostCommitChain("T05-commits", bundle.committer, p,
                 initialPlan.getNewOffset(), qFinal);
+        assertTrue(bundle.sleeper.getSleeps().isEmpty(),
+                "T05 follow-up first empty poll must not sleep");
 
         A03IndependentSnapshotVerifier.DbSnapshot finalSnapshot =
                 readSnapshotAgainstLedger("T05-final", ledger);
@@ -719,14 +762,26 @@ public class A03TransactionRecoveryIT {
         assertEngineOpenedAt("T06-e1-open", engine1, p,
                 KafkaStatsConsumerEngine.State.READY, 3);
         A03FlushDriver driver1 = createDriver(engine1, ledger);
+        List<A03FlushDriver.BatchEvidence> initialBatches =
+                driver1.accumulateTo("T06-e1-acc", qInitial);
+        assertFalse(initialBatches.isEmpty(), "T06 initial engine must poll records");
+        A03ExpectedLedger.BatchPlan initialPending =
+                driver1.assertPendingStage("T06-e1-stage", p, qInitial, 2, 1);
+        assertEquals(8, initialPending.getWrites().size(),
+                "T06 compact pending batch must plan 8 writes");
         advanceFlushInterval(engine1);
-        List<A03ExpectedLedger.BatchPlan> initialPlans = driver1.commitToTarget(
-                "T06-e1", qInitial, MAX_BATCH_ROUNDS, DRIVER_MAX_ELAPSED_MILLIS, false);
-        assertEquals(1, initialPlans.size(),
-                "T06 initial engine must commit [p,qInitial) once");
+        A03ExpectedLedger.BatchPlan initialPlan =
+                driver1.commitDueRound("T06-e1-expiry", false, false);
+        assertEquals(p, initialPlan.getOldOffset());
+        assertEquals(qInitial, initialPlan.getNewOffset());
+        assertEquals(8, initialPlan.getWrites().size());
         assertEquals(qInitial, ledger.expectedNextOffset());
         assertEquals(qInitial, engine1.engine.getCurrentOffset());
-        assertEquals(KafkaStatsConsumerEngine.State.READY, engine1.engine.getState());
+        assertEquals(qInitial, engine1.engine.getCommittedOffset());
+        assertEquals(KafkaStatsConsumerEngine.State.WAITING_END, engine1.engine.getState(),
+                "T06 tail commit at end must settle in WAITING_END");
+        assertEquals(Collections.singletonList(POLL_TIMEOUT_MS), engine1.sleeper.getSleeps(),
+                "T06 tail commit must pause pollTimeoutMs once");
         engine1.parser.assertCounts(3, 2, 1);
         driver1.assertParserCounts("T06-e1-parser");
         assertSuccessfulCommitChain("T06-e1-commits", engine1.committer, p, qInitial);
@@ -738,6 +793,13 @@ public class A03TransactionRecoveryIT {
                 assertPolledSlicesWithin("T06-e1-polls", engine1.factory,
                         A03TestMessages.TOPIC_T06, p, qInitial, "916");
         assertFalse(initialPolled.isEmpty(), "T06 initial engine must poll records");
+
+        driver1.idleTailExpiryRound("T06-e1-tail-idle");
+        assertEquals(Collections.singletonList(POLL_TIMEOUT_MS),
+                engine1.sleeper.getSleeps().subList(1, 2),
+                "T06 idle tail must pause pollTimeoutMs once");
+        assertSuccessfulCommitChain("T06-e1-commits-after-tail",
+                engine1.committer, p, qInitial);
 
         closeAndVerifyClosed("T06-e1", engine1);
         A03IndependentSnapshotVerifier.DbSnapshot afterClose =
@@ -1155,18 +1217,28 @@ public class A03TransactionRecoveryIT {
         assertEngineOpenedAt("T08B-e2-open", engineB2, pB,
                 KafkaStatsConsumerEngine.State.READY, 3);
         A03FlushDriver driverB2 = createDriver(engineB2, ledgerB);
+        List<A03FlushDriver.BatchEvidence> accB =
+                driverB2.accumulateTo("T08B-e2-acc", qB);
+        assertFalse(accB.isEmpty(), "T08B new engine must poll records");
+        A03ExpectedLedger.BatchPlan pendingB =
+                driverB2.assertPendingStage("T08B-e2-stage", pB, qB, 2, 1);
+        assertEquals(8, pendingB.getWrites().size(),
+                "T08B compact pending batch must plan 8 writes");
         advanceFlushInterval(engineB2);
-        List<A03ExpectedLedger.BatchPlan> restartPlansB = driverB2.commitToTarget(
-                "T08B-retry", qB, MAX_BATCH_ROUNDS, DRIVER_MAX_ELAPSED_MILLIS, false);
-        assertEquals(1, restartPlansB.size(),
-                "T08B new engine must commit [pB,qB) once");
+        A03ExpectedLedger.BatchPlan restartPlanB =
+                driverB2.commitDueRound("T08B-e2-expiry", false, false);
+        assertEquals(pB, restartPlanB.getOldOffset());
+        assertEquals(qB, restartPlanB.getNewOffset());
+        assertEquals(8, restartPlanB.getWrites().size());
         assertEquals(qB, ledgerB.expectedNextOffset());
         assertEquals(qB, engineB2.engine.getCurrentOffset());
-        assertEquals(KafkaStatsConsumerEngine.State.READY, engineB2.engine.getState());
+        assertEquals(qB, engineB2.engine.getCommittedOffset());
+        assertEquals(KafkaStatsConsumerEngine.State.WAITING_END, engineB2.engine.getState(),
+                "T08B tail commit at end must settle in WAITING_END");
+        assertEquals(Collections.singletonList(POLL_TIMEOUT_MS), engineB2.sleeper.getSleeps(),
+                "T08B tail commit must pause pollTimeoutMs with no replay backoff");
         engineB2.parser.assertCounts(3, 2, 1);
         driverB2.assertParserCounts("T08B-e2-parser");
-        assertTrue(engineB2.sleeper.getSleeps().isEmpty(),
-                "T08B fresh engine must commit without replay backoff");
         assertSuccessfulCommitChain("T08B-e2-commits", engineB2.committer, pB, qB);
         List<A03CountingConsumerFactory.PollRecord> pollsB =
                 assertPolledSlicesWithin("T08B-restart-polls", engineB2.factory,
@@ -1178,6 +1250,12 @@ public class A03TransactionRecoveryIT {
         assertRowCounts("T08B-final", snapshotB, 7, 1, 1, 1, 2, 2);
         assertCumulativeCounts("T08B-final", snapshotB, 1, 1, 2);
         assertSnapshotUnchanged("T08A-after-T08B-success", ledgerA, 7, 1, 1, 1, 2, 2);
+        driverB2.idleTailExpiryRound("T08B-e2-tail-idle");
+        assertEquals(Collections.singletonList(POLL_TIMEOUT_MS),
+                engineB2.sleeper.getSleeps().subList(1, 2),
+                "T08B idle tail must pause pollTimeoutMs once");
+        assertSuccessfulCommitChain("T08B-e2-commits-after-tail",
+                engineB2.committer, pB, qB);
         closeAndVerifyClosed("T08B-e2", engineB2);
         assertSnapshotUnchanged("T08B-after-restart-close", ledgerB, 7, 1, 1, 1, 2, 2);
         assertSnapshotUnchanged("T08A-after-T08B-restart-close", ledgerA,

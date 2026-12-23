@@ -182,17 +182,25 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
         private final Map<String, TopicMeta> preDescribe;
         private final Map<String, String> statuses;
         private final Map<String, TopicMeta> postDescribe;
+        private final Map<String, String> createResponseTopicIds;
+        private final Set<String> unconfirmedCreated;
         private final List<String> errors;
 
         private CreateResult(ClusterInfo cluster,
                              Map<String, TopicMeta> preDescribe,
                              Map<String, String> statuses,
                              Map<String, TopicMeta> postDescribe,
+                             Map<String, String> createResponseTopicIds,
+                             Set<String> unconfirmedCreated,
                              List<String> errors) {
             this.cluster = cluster;
             this.preDescribe = Collections.unmodifiableMap(new LinkedHashMap<>(preDescribe));
             this.statuses = Collections.unmodifiableMap(new LinkedHashMap<>(statuses));
             this.postDescribe = Collections.unmodifiableMap(new LinkedHashMap<>(postDescribe));
+            this.createResponseTopicIds = Collections.unmodifiableMap(
+                    new LinkedHashMap<>(createResponseTopicIds));
+            this.unconfirmedCreated = Collections.unmodifiableSet(
+                    new LinkedHashSet<>(unconfirmedCreated));
             this.errors = Collections.unmodifiableList(new ArrayList<>(errors));
         }
 
@@ -203,6 +211,12 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
         public Map<String, String> getStatuses() { return statuses; }
 
         public Map<String, TopicMeta> getPostDescribe() { return postDescribe; }
+
+        public Map<String, String> getCreateResponseTopicIds() {
+            return createResponseTopicIds;
+        }
+
+        public Set<String> getUnconfirmedCreated() { return unconfirmedCreated; }
 
         public List<String> getErrors() { return errors; }
 
@@ -220,10 +234,16 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
                 sb.append("  topic=").append(entry.getKey())
                         .append(" status=").append(entry.getValue()).append('\n');
             }
+            sb.append("createResponseTopicIds:\n");
+            for (Map.Entry<String, String> entry : createResponseTopicIds.entrySet()) {
+                sb.append("  topic=").append(entry.getKey())
+                        .append(" topicId=").append(entry.getValue()).append('\n');
+            }
             sb.append("postDescribe:\n");
             for (TopicMeta meta : postDescribe.values()) {
                 sb.append("  ").append(meta.describeLine()).append('\n');
             }
+            sb.append("unconfirmedCreated=").append(unconfirmedCreated).append('\n');
             if (!errors.isEmpty()) {
                 sb.append("errors:\n");
                 for (String error : errors) {
@@ -231,6 +251,24 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
                 }
             }
             return sb.toString();
+        }
+    }
+
+    private static final class CreateResponseId {
+        private final String canonicalId;
+        private final String marker;
+
+        private CreateResponseId(String canonicalId, String marker) {
+            this.canonicalId = canonicalId;
+            this.marker = marker;
+        }
+
+        private boolean isValid() {
+            return canonicalId != null;
+        }
+
+        private String describe() {
+            return isValid() ? canonicalId : marker;
         }
     }
 
@@ -559,6 +597,8 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
             CreateResult partial = new CreateResult(cluster, pre,
                     Collections.<String, String>emptyMap(),
                     Collections.<String, TopicMeta>emptyMap(),
+                    Collections.<String, String>emptyMap(),
+                    Collections.<String>emptySet(),
                     errors);
             throw new AdminOperationException(
                     "Pre-create validation found existing topics or ownership credentials: "
@@ -566,6 +606,8 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
         }
 
         Map<String, String> statuses = new LinkedHashMap<>();
+        Map<String, CreateResponseId> responseIds = new LinkedHashMap<>();
+        Map<String, String> responseIdTexts = new LinkedHashMap<>();
         List<String> errors = new ArrayList<>();
         boolean stopped = false;
         for (String name : A03TestMessages.APPROVED_TOPICS) {
@@ -586,6 +628,9 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
             try {
                 future.get(MUTATE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
                 statuses.put(name, "CREATED");
+                CreateResponseId responseId = readCreateResponseTopicId(name, result);
+                responseIds.put(name, responseId);
+                responseIdTexts.put(name, responseId.describe());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 statuses.put(name, "FAILED:InterruptedException");
@@ -604,6 +649,7 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
         }
 
         Map<String, TopicMeta> post = new LinkedHashMap<>();
+        Set<String> unconfirmedCreated = new LinkedHashSet<>();
         for (String name : A03TestMessages.APPROVED_TOPICS) {
             TopicMeta meta = describeTopicRaw(name);
             post.put(name, meta);
@@ -611,6 +657,16 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
             if ("CREATED".equals(status)) {
                 if (!meta.isExpectedShape()) {
                     errors.add(name + ": post-create shape mismatch: " + meta.describeLine());
+                    unconfirmedCreated.add(name);
+                    continue;
+                }
+                CreateResponseId responseId = responseIds.get(name);
+                if (responseId == null || !responseId.isValid()) {
+                    errors.add(name + ": create response topicId rejected ("
+                            + (responseId == null ? "MISSING" : responseId.describe())
+                            + "); ownership credential not recorded; created object requires "
+                            + "manual handling");
+                    unconfirmedCreated.add(name);
                     continue;
                 }
                 String actualTopicId;
@@ -619,10 +675,20 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
                             meta.getTopicId(), "create");
                 } catch (IllegalArgumentException e) {
                     errors.add(name + ": " + e.getMessage());
+                    unconfirmedCreated.add(name);
+                    continue;
+                }
+                if (!responseId.canonicalId.equals(actualTopicId)) {
+                    errors.add(name + ": create response topicId=" + responseId.canonicalId
+                            + " does not match described topicId=" + actualTopicId
+                            + " (possible same-name replacement); ownership credential not "
+                            + "recorded; object must not be operated on");
+                    unconfirmedCreated.add(name);
                     continue;
                 }
                 if (!A03TestMessages.APPROVED_CLUSTER_ID.equals(cluster.getClusterId())) {
                     errors.add(name + ": cluster is not approved");
+                    unconfirmedCreated.add(name);
                     continue;
                 }
                 try {
@@ -630,18 +696,66 @@ public class A03KafkaTopicAdmin implements AutoCloseable {
                     ownership.requireOwned(name, cluster.getClusterId(), actualTopicId);
                 } catch (RuntimeException e) {
                     errors.add(name + ": ownership credential failed: " + e.getMessage());
+                    unconfirmedCreated.add(name);
                 }
             } else if (meta.isExists()) {
                 errors.add(name + ": unexpectedly present after status=" + status);
+                unconfirmedCreated.add(name);
             }
         }
-        CreateResult result = new CreateResult(cluster, pre, statuses, post, errors);
+        CreateResult result = new CreateResult(cluster, pre, statuses, post,
+                responseIdTexts, unconfirmedCreated, errors);
         if (!errors.isEmpty()) {
             throw new AdminOperationException(
                     "Create topics did not complete as expected: " + errors,
                     result.toSanitizedText());
         }
         return result;
+    }
+
+    private CreateResponseId readCreateResponseTopicId(String name,
+                                                       CreateTopicsResult result) {
+        KafkaFuture<Uuid> idFuture;
+        try {
+            idFuture = result.topicId(name);
+        } catch (UnsupportedVersionException e) {
+            return new CreateResponseId(null, "UNSUPPORTED");
+        } catch (RuntimeException e) {
+            return new CreateResponseId(null, "UNREADABLE:" + simpleName(e));
+        }
+        if (idFuture == null) {
+            return new CreateResponseId(null, "MISSING");
+        }
+        Uuid uuid;
+        try {
+            uuid = idFuture.get(MUTATE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new CreateResponseId(null, "UNREADABLE:InterruptedException");
+        } catch (TimeoutException e) {
+            return new CreateResponseId(null, "UNREADABLE:TimeoutException");
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof UnsupportedVersionException) {
+                return new CreateResponseId(null, "UNSUPPORTED");
+            }
+            return new CreateResponseId(null, "UNREADABLE:" + simpleName(cause));
+        } catch (RuntimeException e) {
+            if (e instanceof UnsupportedVersionException) {
+                return new CreateResponseId(null, "UNSUPPORTED");
+            }
+            return new CreateResponseId(null, "UNREADABLE:" + simpleName(e));
+        }
+        if (uuid == null) {
+            return new CreateResponseId(null, "MISSING");
+        }
+        try {
+            return new CreateResponseId(
+                    A03KafkaTopicOwnership.canonicalTopicId(uuid.toString(), "create-response"),
+                    null);
+        } catch (IllegalArgumentException e) {
+            return new CreateResponseId(null, "INVALID: " + e.getMessage());
+        }
     }
 
     public DeleteResult delete() {
