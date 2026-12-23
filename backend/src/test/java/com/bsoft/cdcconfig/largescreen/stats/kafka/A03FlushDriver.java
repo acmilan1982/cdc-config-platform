@@ -631,6 +631,40 @@ public final class A03FlushDriver {
         return plans;
     }
 
+    public static void assertInjectedFaultCommitRecord(String label,
+                                                       A03CommitBoundaryCommitter.CallRecord record) {
+        if (record == null) {
+            throw new AssertionError(label + ": missing failed commit record");
+        }
+        Class<? extends Throwable> injectedType =
+                A03MyBatisFaultInterceptor.InjectedFaultException.class;
+        int actualHits = record.countExceptionType(injectedType);
+        boolean rootIsInjected = record.exceptionRootCauseIs(injectedType);
+        boolean chainComplete = record.exceptionChainComplete();
+        boolean verificationFailure = record.exceptionChainHasVerificationFailure();
+        boolean injectedOnly = record.exceptionChainIsInjectedFaultOnly(1);
+        boolean valid = record.hasFailureDetail()
+                && actualHits == 1
+                && rootIsInjected
+                && chainComplete
+                && !verificationFailure
+                && injectedOnly
+                && record.getInjectedFaultHits() == 1
+                && record.hasInjectedFaultCause()
+                && !record.isVerificationFailure();
+        if (!valid) {
+            throw new AssertionError(label + ": commit failure must contain exactly one "
+                    + "interceptor-injected fault in the real cause chain with injected root cause "
+                    + "and no verification failure; top=" + record.getExceptionClass()
+                    + ", chain=" + record.exceptionTypeChain()
+                    + ", hits=" + actualHits
+                    + ", rootIsInjected=" + rootIsInjected
+                    + ", chainComplete=" + chainComplete
+                    + ", verificationFailure=" + verificationFailure
+                    + ", injectedOnly=" + injectedOnly);
+        }
+    }
+
     /**
      * 到期回滚故障轮：追平无 poll 尾批触发一次提交并注入故障；独立核对完整 [P,Q)
      * 账本与写入前缀、失败提交记录、恢复读与回滚后的持久化基线。
@@ -693,20 +727,7 @@ public final class A03FlushDriver {
         assertTrue(commit.isFailed(), label + ": commit must be failed");
         assertFalse(commit.isSucceeded(), label + ": failed commit must not succeed");
         assertFalse(commit.isInjected(), label + ": commit record must not be injected flag");
-        assertEquals("InjectedFaultException", commit.getExceptionClass(),
-                label + ": unexpected commit exception class");
-        assertEquals(1, commit.getInjectedFaultHits(),
-                label + ": expected one injected fault hit");
-        assertTrue(commit.hasInjectedFaultCause(),
-                label + ": exception chain must contain injected fault");
-        assertFalse(commit.isVerificationFailure(),
-                label + ": injected fault must not be verification failure");
-        assertEquals("InjectedFaultException", commit.getRootCauseClass(),
-                label + ": root cause must be injected fault");
-        assertNotNull(commit.getExceptionChain(), label + ": exception chain missing");
-        assertTrue(commit.exceptionChainContains(
-                        A03MyBatisFaultInterceptor.InjectedFaultException.class),
-                label + ": exception chain must contain interceptor fault type");
+        assertInjectedFaultCommitRecord(label, commit);
         assertNull(commit.getPostCommitHookExceptionClass(),
                 label + ": unexpected post-commit hook exception");
         assertEquals(p, commit.getOldOffset().longValue(),

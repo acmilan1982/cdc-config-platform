@@ -144,6 +144,44 @@ public class A03CommitBoundaryCommitter implements KafkaStatsBatchCommitter {
             return A03ExceptionChain.containsType(currentFailure(), type);
         }
 
+        public boolean hasFailureDetail() {
+            return failureDetail != null;
+        }
+
+        public int countExceptionType(Class<? extends Throwable> type) {
+            return A03ExceptionChain.countType(failureDetail, type);
+        }
+
+        public boolean exceptionRootCauseIs(Class<? extends Throwable> type) {
+            Throwable root = A03ExceptionChain.rootCause(failureDetail);
+            return root != null && type != null && type.isInstance(root);
+        }
+
+        public boolean exceptionChainComplete() {
+            List<Throwable> chain = A03ExceptionChain.chain(failureDetail);
+            if (chain.isEmpty()) {
+                return false;
+            }
+            Throwable last = chain.get(chain.size() - 1);
+            try {
+                return last.getCause() == null;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        public boolean exceptionChainHasVerificationFailure() {
+            return A03ExceptionChain.isVerificationFailure(failureDetail);
+        }
+
+        public boolean exceptionChainIsInjectedFaultOnly(int expectedHits) {
+            return A03ExceptionChain.isInjectedFaultOnly(failureDetail, expectedHits);
+        }
+
+        public String exceptionTypeChain() {
+            return A03ExceptionChain.describe(failureDetail);
+        }
+
         private Throwable currentFailure() {
             return failureDetail == null ? null : failureDetail;
         }

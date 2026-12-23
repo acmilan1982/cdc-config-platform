@@ -651,3 +651,79 @@ mvn -o -Dtest=A03FlushDriverTest,A03MyBatisFaultInterceptorTest test
 - `A03IndependentSnapshotVerifier` 的独立连接创建、只读事务、身份校验、非空白 SID 与关闭路径仅做只读静态核查，未修改、未新增数据库权限或字典查询；未为证明不同时刻 SID 相同而接入实库。
 - R2 已提交的 T01 事务不被误记为已回滚或验收通过；A03 历史子项仍为 `BLOCKED`，A48～A70 正式验收执行状态仍为 `NOT_RUN`，未修改 `ACCEPTANCE.md`。
 - 工作区保留，未暂存、Commit 或 Push，等待 GPT 复审及单独发布授权。
+
+---
+
+## 十一、R5 离线修正记录（LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R5）
+
+### 1. 接手、同步与范围
+
+- 分支 `develop`；同步前 HEAD `2ecf750974114bf6b6a9ea1eb2389d1657fe7e48`，登记提交 `092e64b01a70be121d57ba49fe854e146459787a` 为实时 `origin/develop`，唯一父提交为 `2ecf750...`，差异仅 R5 提示词与大屏 README；已按授权安全快进至登记提交，工作区仅保留任务开始前既有 `.claude/settings.local.json` 个人修改（未读取、未修改、未暂存）。
+- 仅修改 `backend/src/test/java/com/bsoft/cdcconfig/largescreen/stats/kafka/` 下的 `A03FlushDriver.java`、`A03TransactionRecoveryIT.java`、`A03FlushDriverTest.java`、`A03CommitBoundaryCommitter.java`（仅补充核实根因类型的只读访问方法），以及本证据文件追加 R5 记录。未修改生产代码、依赖、配置、基线、既有证据或测试现场。
+- 本轮严格离线：未连接 Oracle / Kafka / ZooKeeper 或业务服务，未启用 `a03it.enabled` 或管理开关，未执行真实 IT、SQL、夹具重置、消息发送、资源操作、清理或服务启停。
+
+### 2. R4 脱敏证据只读核查结论
+
+- 只读核查 R4 受限工作区已脱敏的 `EV/07-run-summary.txt`、T02 证据文件（24 行，止于 `T02-cross-batch` 与 `T02-pre`）及 surefire 结果摘要；未读取凭据、未导出原始日志、未追加探测。
+- 可证实的顶层类型：T02 首个失败提交的顶层异常类型为 `MyBatisSystemException`；R4 摘要与 surefire 均记录原断言 `expected: <InjectedFaultException> but was: <MyBatisSystemException>`（原 `A03TransactionRecoveryIT.java:370` / `A03FlushDriver.java:696`）。
+- 可证实的现场与范围：T01 通过（位点 15、汇总 13 行、空闲尾轮无重复提交）；T02 已生产并消费 offsets 0～2，夹具基线 0，写入故障注入点写索引 1（CAS 前缀），Oracle T02 位点 0、汇总 0 行，符合程序内回滚成功预期，但程序内回滚后的独立断言未执行到；T03～T08 跳过；`tests_run=8, failures=1, errors=0, skipped=6`；三轮累计 18 条消息，完整一轮计划数 31，本轮未投递。
+- 内部原因链：R4 脱敏证据仅提供顶层 `MyBatisSystemException` 与断言失败信息，未提供失败 `CallRecord` 的类型链、根因类型或命中次数字段；因此 **原因链类型、根因、实际命中次数均无原始证据支持，明确标为内部原因链未证实**。R4 摘要 `root_cause` 中的包装描述属于文字推断，不能替代真实异常链证据。
+- 其他根因：现有脱敏证据未指向其他根因，不另列阻塞；真实内部原因链仍待后续获授权复跑确认。
+
+### 3. 三处异常类型断言的一次处理
+
+- 共用断言：在 `A03FlushDriver` 新增 `assertInjectedFaultCommitRecord(String label, CallRecord record)`，统一复用 `A03ExceptionChain` 与 `CallRecord`：
+  - 取消“顶层异常类必须直接等于 `InjectedFaultException`”的要求；顶层类型 `getExceptionClass()` 仅保留在失败诊断中。
+  - 要求 `CallRecord.failureDetail` 真实存在；按类型（`isInstance`，非类名字符串或异常文本）在真实 cause 链中统计 `A03MyBatisFaultInterceptor.InjectedFaultException` 恰好命中 1 次。
+  - 要求真实根因按类型为 `InjectedFaultException`；要求 cause 链完整（末节点无后续 cause，循环链、截断链或读取 cause 失败均不得放行），沿用 `A03ExceptionChain` 的循环与深度保护。
+  - 排除验证自身失败：真实链不得含 `AssertionError` 或 `org.opentest4j.*`，不得含 `Error`（`isInjectedFaultOnly(1)` 为真），记录的 `verificationFailure`/命中字段需与真实链一致。
+  - 失败诊断仅展示 `top`、类型链 `chain`、`hits`、`rootIsInjected`、`chainComplete`、`verificationFailure`、`injectedOnly`，不输出异常原文或异常消息。
+- `A03CommitBoundaryCommitter.CallRecord`：补充 `hasFailureDetail`、`countExceptionType`、`exceptionRootCauseIs`、`exceptionChainComplete`、`exceptionChainHasVerificationFailure`、`exceptionChainIsInjectedFaultOnly`、`exceptionTypeChain`，均委托既有 `A03ExceptionChain` 检查真实失败 cause 链；未改变原记录语义。
+- `A03FlushDriver.triggerFaultCommit`（原 696 行）：以共用断言替换原 7 条类型相等/链检查；保留失败记录、写入前缀、SQL、行数、连接 SID、位点、独立账本、恢复读、回滚持久化等全部断言。
+- `A03TransactionRecoveryIT.assertFailedCommit`（原 1805 行）：移除 `expectedExceptionClass` 参数，改为调用共用断言；调用点 T02、T03、T04、T07、T08A、T08B 同步更新，其余事务状态、恢复、独立快照与回滚断言不变。
+- `A03TransactionRecoveryIT.assertFailedCommitRecord`（原 1903 行）：改为调用共用断言；`assertSingleFailedCommit`（T02/T03/T04）与 `assertCommitChainAfterFailure`（T07/T08A 重放后的首个失败记录）继续复用。
+
+### 4. T01～T08 异常路径全面核查
+
+- T01：无故障注入异常断言，未改动。
+- T02/T03/T04：首个失败提交均为 MyBatis 拦截器注入经框架包装路径，统一走共用断言；T04 事务内快照、T08B 事务内快照与回滚断言保留。
+- T07：首个失败提交走共用断言；恢复读取直接注入 `InjectedRecoveryReadException` 仍严格按直接类型断言（IT 932/953 行、Driver 763 行），未放宽；`assertCommitChainAfterFailure` 对重放后首个失败记录调用共用断言，后续成功提交要求 `getExceptionClass()` 为空。
+- T08A：首个失败提交及重放后首个失败记录走共用断言；成功重放链与重启到 `WAITING_END` 无故障断言保持不变。
+- T08B：首个失败提交走共用断言；重启实例 `engineB2` 仅走 `assertSuccessfulCommitChain`（要求成功、无异常类），`engineB3` 重启在 `WAITING_END` 无 poll/写入/提交，异常断言未放宽。
+- T05：提交后钩子 `PostCommitInjectedException` 由测试钩子直接抛出，不经 MyBatis；`assertPostCommitChain` 仍严格断言钩子异常类与链名，未与 MyBatis 注入混用或放宽。
+- T07 恢复读取直接注入与 T05 提交后钩子严格保持原断言；本轮未发现范围外问题。
+
+### 5. 修正前离线复现与回归覆盖（已核实）
+
+- 修正前复现（真实 `A03FlushDriver` + `KafkaStatsConsumerEngine` + `A03CommitBoundaryCommitter.CallRecord` 异常记录路径，仅离线替身，FakeStore 支持可配置包装）：
+
+```bash
+cd /agent/cdc-config-platform/backend
+mvn -o -Dtest='A03FlushDriverTest#a58RollbackPrefixesAfterCasFirstMergeAndAllWritesThenReplayOnce+frameworkWrappedInjectedFaultCommitIsAccepted' test
+```
+
+  结果：退出码 `1`，`Tests run: 2, Failures: 1, Errors: 0, Skipped: 0`。直接抛出注入异常的 `a58RollbackPrefixes...`（前缀 1、2、全部 8 次写入）通过；经 `org.mybatis.spring.MyBatisSystemException` 包装的用例失败于旧断言，失败消息保留为 `P7W: unexpected commit exception class ==> expected: <InjectedFaultException> but was: <MyBatisSystemException>`（旧 `A03FlushDriver.java:696`，对应 R4 T02 症状）。
+- 新增/更新离线回归：
+  - `frameworkWrappedInjectedFaultCommitIsAccepted`：真实驱动故障提交注入 `MyBatisSystemException -> InjectedFaultException`，断言顶层类型保留 `MyBatisSystemException`、根因命中 1 次、回滚位点 10/0 行，并完成恢复与重放到 13/7 行。
+  - `multiLayerWrappedInjectedFaultCommitIsAccepted`：真实驱动注入 `MyBatisSystemException -> PersistenceException -> IllegalStateException -> InjectedFaultException` 多层包装，验证通过及回滚/恢复。
+  - `sharedAssertionRejectsMissingOrMalformedInjectedFaultChains`：经真实 `A03CommitBoundaryCommitter` 记录 `CallRecord`，负例覆盖无注入相同外层、同名简单类名、仅异常文本匹配、重复注入、根因不符、验证失败混入、循环 cause 链、超过深度保护的截断链；均被共用断言拒绝，且失败诊断包含类型链/命中数/验证结果字段，不含哨兵异常原文。
+  - 既有 `a58RollbackPrefixesAfterCasFirstMergeAndAllWritesThenReplayOnce`（前缀 1、2、全部 8 次写入）继续通过，仍检查写入前缀、SQL 顺序、位点保持 10、统计 0 行及恢复重放；`a58RecoveryReadFailsTwiceWithoutPollOrWriteThenReplay` 与 `a59PostCommitHookSeesIndependentSnapshotAndFollowUpAddsOnce` 继续通过，分别覆盖 T07 恢复读取直接注入与 T05 提交后钩子路径。
+- 最终离线编译与定向单测：
+
+```bash
+cd /agent/cdc-config-platform/backend
+mvn -o -DskipTests test-compile
+mvn -o -Dtest=A03FlushDriverTest,A03ExceptionChainTest,A03MyBatisFaultInterceptorTest test
+```
+
+  - 离线编译：退出码 `0`，`BUILD SUCCESS`（99 个测试源文件编译，JDK 8 / 预装 Maven，未执行 `clean`、`package` 或全量测试）。
+  - 定向单测：退出码 `0`，`BUILD SUCCESS`，`Tests run: 44, Failures: 0, Errors: 0, Skipped: 0`（`A03FlushDriverTest` 26 项、`A03ExceptionChainTest` 5 项、`A03MyBatisFaultInterceptorTest` 13 项）。
+- `git diff --check` 退出码 `0`；变更范围仅限提示词允许的四个测试文件与本证据文件追加，另存在任务开始前既有 `.claude/settings.local.json` 修改（未读取、未修改、未暂存）。
+
+### 6. 仅静态核查路径与未验证项
+
+- 本轮未执行真实 IT；`A03TransactionRecoveryIT` 的 T01～T08 保持 `@EnabledIfSystemProperty(a03it.enabled=true)` 默认跳过。T02/T03/T04/T07/T08A/T08B 的共用异常断言在真实 Spring/MyBatis 事务链路中的行为仅完成静态核查与离线等价包装验证。
+- T07 恢复读取直接注入、T05 提交后钩子直接注入及 T08A/T08B 重启/重放路径的 IT 断言仅作静态核查；T08B 完整重启现场未在真实环境复验。
+- R4 真实内部异常原因链仍为未证实；本轮离线包装复现不代表 R4 原始链已获证实，真实链需后续单独授权的真实 IT 复跑确认。
+- A03 历史子项仍为 `BLOCKED`；A48～A70 正式验收执行状态仍为 `NOT_RUN`，未修改 `ACCEPTANCE.md` 状态列。
+- 工作区保留，未暂存、Commit 或 Push，等待 GPT 复审及单独发布授权。

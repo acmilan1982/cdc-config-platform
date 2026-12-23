@@ -383,7 +383,7 @@ public class A03TransactionRecoveryIT {
                 statementIds(writes, writesBase, 1));
         String txSid = writes.get(writesBase).getConnectionSid();
 
-        assertFailedCommit("T02", bundle, plan, "InjectedFaultException", p);
+        assertFailedCommit("T02", bundle, plan, p);
         assertRecoveredAfterRollback("T02", bundle, p);
         assertEquals(0, bundle.committer.getInjectedReadFailureCount());
         assertEquals(0, bundle.committer.getInitializeCallCount());
@@ -445,7 +445,7 @@ public class A03TransactionRecoveryIT {
                 statementIds(writes, writesBase, 2));
         String txSid = writes.get(writesBase).getConnectionSid();
 
-        assertFailedCommit("T03", bundle, plan, "InjectedFaultException", p);
+        assertFailedCommit("T03", bundle, plan, p);
         assertRecoveredAfterRollback("T03", bundle, p);
         assertEquals(0, bundle.committer.getInjectedReadFailureCount());
         assertEquals(0, bundle.committer.getInitializeCallCount());
@@ -527,7 +527,7 @@ public class A03TransactionRecoveryIT {
         verifier.assertRowsMatch("T04-in-tx-ledger", inTx,
                 ledger.batchExpectedSnapshot(plan, plan.getNewOffset()));
 
-        assertFailedCommit("T04", bundle, plan, "InjectedFaultException", p);
+        assertFailedCommit("T04", bundle, plan, p);
         assertRecoveredAfterRollback("T04", bundle, p);
         assertEquals(0, bundle.committer.getInjectedReadFailureCount());
         assertEquals(0, bundle.committer.getInitializeCallCount());
@@ -918,7 +918,7 @@ public class A03TransactionRecoveryIT {
                 statementIds(writes, writesBase, 2));
         String txSid = writes.get(writesBase).getConnectionSid();
 
-        assertFailedCommit("T07", bundle, failedPlan, "InjectedFaultException", p);
+        assertFailedCommit("T07", bundle, failedPlan, p);
         assertTrue(bundle.engine.isOpen());
         assertEquals(KafkaStatsConsumerEngine.State.RECOVERING, bundle.engine.getState(),
                 "T07 must remain RECOVERING after first injected recovery read failure");
@@ -1064,7 +1064,7 @@ public class A03TransactionRecoveryIT {
                 statementIds(writesA, writesBaseA, 2));
         String txSidA = writesA.get(writesBaseA).getConnectionSid();
 
-        assertFailedCommit("T08A", engineA, failedPlanA, "InjectedFaultException", pA);
+        assertFailedCommit("T08A", engineA, failedPlanA, pA);
         assertRecoveredAfterRollback("T08A", engineA, pA);
         assertEquals(0, engineA.committer.getInjectedReadFailureCount());
         assertTrue(engineA.sleeper.getSleeps().isEmpty());
@@ -1191,7 +1191,7 @@ public class A03TransactionRecoveryIT {
         verifier.assertRowsMatch("T08B-in-tx-ledger", inTxB,
                 ledgerB.batchExpectedSnapshot(failedPlanB, failedPlanB.getNewOffset()));
 
-        assertFailedCommit("T08B", engineB, failedPlanB, "InjectedFaultException", pB);
+        assertFailedCommit("T08B", engineB, failedPlanB, pB);
         assertRecoveredAfterRollback("T08B", engineB, pB);
         assertEquals(0, engineB.committer.getInjectedReadFailureCount());
         assertTrue(engineB.sleeper.getSleeps().isEmpty());
@@ -1794,7 +1794,7 @@ public class A03TransactionRecoveryIT {
 
     private void assertFailedCommit(String label, EngineBundle bundle,
                                     A03ExpectedLedger.BatchPlan plan,
-                                    String expectedExceptionClass, long expectedOldOffset) {
+                                    long expectedOldOffset) {
         assertEquals(1, bundle.committer.getCommitCallCount(),
                 label + ": expected exactly one failed commit attempt");
         A03CommitBoundaryCommitter.CallRecord commit = bundle.committer.getLastCommit();
@@ -1802,21 +1802,7 @@ public class A03TransactionRecoveryIT {
         assertTrue(commit.isFailed(), label + ": commit must be recorded as failed");
         assertFalse(commit.isSucceeded(), label + ": failed commit must not be succeeded");
         assertFalse(commit.isInjected(), label + ": commit record must not be injected-flag");
-        assertEquals(expectedExceptionClass, commit.getExceptionClass(),
-                label + ": unexpected commit exception class");
-        assertEquals(1, commit.getInjectedFaultHits(),
-                label + ": expected exactly one injected fault hit in chain");
-        assertTrue(commit.hasInjectedFaultCause(),
-                label + ": exception chain must contain injected fault cause");
-        assertFalse(commit.isVerificationFailure(),
-                label + ": injected fault must not be a verification failure");
-        assertEquals(expectedExceptionClass, commit.getRootCauseClass(),
-                label + ": root cause must be the injected fault");
-        assertNotNull(commit.getExceptionChain(),
-                label + ": exception chain description missing");
-        assertTrue(commit.exceptionChainContains(
-                        A03MyBatisFaultInterceptor.InjectedFaultException.class),
-                label + ": exception chain must contain interceptor fault type");
+        A03FlushDriver.assertInjectedFaultCommitRecord(label, commit);
         assertNull(commit.getPostCommitHookExceptionClass(),
                 label + ": unexpected post-commit hook exception");
         assertEquals(expectedOldOffset, commit.getOldOffset().longValue(),
@@ -1900,19 +1886,7 @@ public class A03TransactionRecoveryIT {
         assertTrue(failed.isFailed(), label + ": first commit must be failed");
         assertFalse(failed.isSucceeded());
         assertFalse(failed.isInjected());
-        assertEquals("InjectedFaultException", failed.getExceptionClass(),
-                label + ": first failure must come from interceptor injection");
-        assertEquals(1, failed.getInjectedFaultHits(),
-                label + ": first failure must have exactly one injected fault hit");
-        assertTrue(failed.hasInjectedFaultCause());
-        assertFalse(failed.isVerificationFailure(),
-                label + ": first failure must not be a verification failure");
-        assertEquals("InjectedFaultException", failed.getRootCauseClass(),
-                label + ": first failure root cause must be the injected fault");
-        assertNotNull(failed.getExceptionChain());
-        assertTrue(failed.exceptionChainContains(
-                        A03MyBatisFaultInterceptor.InjectedFaultException.class),
-                label + ": first failure chain must contain interceptor fault type");
+        A03FlushDriver.assertInjectedFaultCommitRecord(label, failed);
         assertEquals(startOffset, failed.getOldOffset().longValue(),
                 label + ": first failed commit old offset");
         assertEquals(failedPlan.getNewOffset(), failed.getNewOffset().longValue(),

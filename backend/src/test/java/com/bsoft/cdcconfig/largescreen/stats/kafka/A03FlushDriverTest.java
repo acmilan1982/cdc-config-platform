@@ -7,12 +7,14 @@ import com.bsoft.cdcconfig.largescreen.stats.kafka.consumer.KafkaConsumerFactory
 import com.bsoft.cdcconfig.largescreen.stats.kafka.consumer.KafkaStatsConsumerEngine;
 import com.bsoft.cdcconfig.largescreen.stats.kafka.progress.KafkaStatsBatchCommitter;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.common.TopicPartition;
 import org.junit.jupiter.api.Test;
+import org.mybatis.spring.MyBatisSystemException;
 import org.junit.jupiter.api.Timeout;
 
 import java.lang.reflect.InvocationHandler;
@@ -369,6 +371,151 @@ public class A03FlushDriverTest {
             assertEquals(1L, snapshot.getCumulativeError());
             assertEquals(2L, snapshot.getCumulativeTotal());
         }
+    }
+
+    @Test
+    @Timeout(30)
+    void frameworkWrappedInjectedFaultCommitIsAccepted() {
+        assertWrappedInjectedFaultCommitAccepted("a58-wrapper-mybatis",
+                "TASK_OFF_07W", FaultWrapper.MYBATIS_SYSTEM, "MyBatisSystemException");
+    }
+
+    @Test
+    @Timeout(30)
+    void multiLayerWrappedInjectedFaultCommitIsAccepted() {
+        assertWrappedInjectedFaultCommitAccepted("a58-wrapper-multi",
+                "TASK_OFF_07W2", FaultWrapper.MULTI_LAYER, "MyBatisSystemException");
+    }
+
+    private static void assertWrappedInjectedFaultCommitAccepted(String scenario,
+                                                                  String taskCode,
+                                                                  FaultWrapper wrapper,
+                                                                  String expectedTopLevelClass) {
+        OfflineRig rig = new OfflineRig(scenario, taskCode, 1, 10L, 0, 0L);
+        rig.open();
+        A03FlushDriver driver = rig.driver;
+
+        driver.accumulateTo("P7W-acc", 13L);
+        A03ExpectedLedger.BatchPlan plan = driver.previewPendingPlan("P7W-preview");
+        driver.assertCrossBatchBeforeExpiry("P7W-cross", plan);
+        assertEquals(8, plan.getWrites().size());
+        assertEquals(3, rig.broker.pollCount());
+
+        rig.store.failAfterWrites = 1;
+        rig.store.faultWrapper = wrapper;
+        int writesBefore = rig.port.writeCount();
+        rig.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+        A03ExpectedLedger.BatchPlan failed =
+                driver.triggerFaultCommit("P7W", plan, 1, false);
+        assertEquals(plan.getOffsets(), failed.getOffsets());
+
+        List<A03FlushDriver.WriteView> prefixWrites = rig.store.writesSince(writesBefore);
+        assertEquals(1, prefixWrites.size());
+        assertEquals(Collections.singletonList(A03ExpectedLedger.STMT_CAS),
+                statementIds(prefixWrites));
+        A03CommitBoundaryCommitter.CallRecord commit = rig.committer.getLastCommit();
+        assertNotNull(commit);
+        assertEquals(expectedTopLevelClass, commit.getExceptionClass(),
+                "wrapped failure must retain the top-level diagnostic type");
+        assertEquals("InjectedFaultException", commit.getRootCauseClass());
+        assertEquals(1, commit.getInjectedFaultHits());
+        assertTrue(commit.exceptionChainContains(
+                A03MyBatisFaultInterceptor.InjectedFaultException.class));
+        assertEquals(10L, rig.store.currentSnapshot().getNextOffset());
+        assertEquals(0, rig.store.currentSnapshot().totalStatRows());
+        assertEquals(1, rig.committer.getCommitCallCount());
+        assertEquals(3, rig.broker.pollCount(), "fault commit round must not poll");
+
+        rig.store.failAfterWrites = -1;
+        driver.syncAfterRecovery("P7W-sync");
+        List<A03ExpectedLedger.BatchPlan> replayPlans = driver.commitToTarget(
+                "P7W-replay", 13L, 20, 10_000L, true);
+        assertEquals(3, replayPlans.size(), "wrapped failure replay must commit each poll once");
+        assertEquals(13L, rig.ledger.expectedNextOffset());
+        assertEquals(13L, rig.engine.getCurrentOffset());
+        assertEquals(KafkaStatsConsumerEngine.State.READY, rig.engine.getState());
+        assertEquals(4, rig.committer.getCommitCallCount());
+        assertEquals(1, countCommitFailures(rig.committer));
+        rig.port.verifyPersisted("P7W-final", rig.ledger.expectedSnapshot());
+        A03ExpectedLedger.ExpectedSnapshot snapshot = rig.store.currentSnapshot();
+        assertEquals(13L, snapshot.getNextOffset());
+        assertEquals(7, snapshot.totalStatRows());
+    }
+
+    @Test
+    @Timeout(30)
+    void sharedAssertionRejectsMissingOrMalformedInjectedFaultChains() {
+        A03MyBatisFaultInterceptor.InjectedFaultException cyclicInjected =
+                new A03MyBatisFaultInterceptor.InjectedFaultException("do-not-print-cyclic");
+        RuntimeException cyclicWrapper = new RuntimeException(
+                "do-not-print-cyclic-outer", cyclicInjected);
+        cyclicInjected.initCause(cyclicWrapper);
+
+        A03MyBatisFaultInterceptor.InjectedFaultException truncatedInjected =
+                new A03MyBatisFaultInterceptor.InjectedFaultException(
+                        "do-not-print-truncated",
+                        new IllegalStateException("do-not-print-hidden-deeper-cause"));
+        Throwable truncated = truncatedInjected;
+        for (int layer = 0; layer < 31; layer++) {
+            truncated = new RuntimeException("do-not-print-layer-" + layer, truncated);
+        }
+
+        Throwable[] cases = {
+                new MyBatisSystemException(
+                        new IllegalStateException("do-not-print-no-injection")),
+                new MyBatisSystemException(
+                        new InjectedFaultException("do-not-print-same-simple-name")),
+                new MyBatisSystemException(
+                        new IllegalStateException("InjectedFaultException")),
+                new MyBatisSystemException(
+                        new A03MyBatisFaultInterceptor.InjectedFaultException(
+                                "do-not-print-duplicate-outer",
+                                new A03MyBatisFaultInterceptor.InjectedFaultException(
+                                        "do-not-print-duplicate-inner"))),
+                new MyBatisSystemException(
+                        new A03MyBatisFaultInterceptor.InjectedFaultException(
+                                "do-not-print-wrong-root",
+                                new IllegalStateException("do-not-print-downstream"))),
+                new IllegalStateException("do-not-print-verification-outer",
+                        new AssertionError("do-not-print-verification",
+                                new A03MyBatisFaultInterceptor.InjectedFaultException(
+                                        "do-not-print-verification-injected"))),
+                cyclicWrapper,
+                truncated
+        };
+        String[] names = {"no-injection", "same-simple-name", "text-only",
+                "duplicate-injection", "wrong-root-cause", "verification-failure-mixed",
+                "cyclic-chain", "truncated-chain"};
+        for (int i = 0; i < cases.length; i++) {
+            final A03CommitBoundaryCommitter.CallRecord recorded = recordCommitFailure(cases[i]);
+            final String label = names[i];
+            AssertionError error = assertThrows(AssertionError.class,
+                    () -> A03FlushDriver.assertInjectedFaultCommitRecord(label, recorded));
+            String message = error.getMessage();
+            assertNotNull(message);
+            assertTrue(message.contains("top="), message);
+            assertTrue(message.contains("chain="), message);
+            assertTrue(message.contains("hits="), message);
+            assertTrue(message.contains("chainComplete="), message);
+            assertTrue(message.contains("verificationFailure="), message);
+            assertFalse(message.contains("do-not-print"),
+                    "failure diagnostics must not print original exception messages: " + message);
+        }
+    }
+
+    private static A03CommitBoundaryCommitter.CallRecord recordCommitFailure(Throwable failure) {
+        A03CommitBoundaryCommitter committer = new A03CommitBoundaryCommitter(
+                new ThrowingCommitter(failure));
+        try {
+            committer.commitBatch("TASK_OFF_CHAIN", "offline.topic", 0, 1L, 2L,
+                    new KafkaBatchAggregationResult());
+        } catch (RuntimeException | Error expected) {
+            A03CommitBoundaryCommitter.CallRecord record = committer.getLastCommit();
+            assertNotNull(record, "committer must record failed commit");
+            assertTrue(record.isFailed(), "committer must mark failed commit");
+            return record;
+        }
+        throw new AssertionError("offline commit failure was not propagated");
     }
 
     @Test
@@ -1673,6 +1820,50 @@ public class A03FlushDriverTest {
         }
     }
 
+    private enum FaultWrapper {
+        NONE,
+        MYBATIS_SYSTEM,
+        MULTI_LAYER
+    }
+
+    private static final class InjectedFaultException extends RuntimeException {
+        private InjectedFaultException(String message) {
+            super(message);
+        }
+    }
+
+    private static final class ThrowingCommitter implements KafkaStatsBatchCommitter {
+        private final Throwable failure;
+
+        private ThrowingCommitter(Throwable failure) {
+            this.failure = failure;
+        }
+
+        @Override
+        public Long readNextOffset(String taskCode, String topic, int partition) {
+            return 0L;
+        }
+
+        @Override
+        public long initializeOffset(String taskCode, String topic, int partition,
+                                     long beginningOffset) {
+            return beginningOffset;
+        }
+
+        @Override
+        public void commitBatch(String taskCode, String topic, int partition,
+                                long expectedOldOffset, long newOffset,
+                                KafkaBatchAggregationResult result) {
+            if (failure instanceof RuntimeException) {
+                throw (RuntimeException) failure;
+            }
+            if (failure instanceof Error) {
+                throw (Error) failure;
+            }
+            throw new IllegalStateException("unexpected checked failure");
+        }
+    }
+
     private static final class FakeStore implements KafkaStatsBatchCommitter {
         private final String taskCode;
         private final List<A03FlushDriver.WriteView> writes = new ArrayList<>();
@@ -1688,6 +1879,7 @@ public class A03FlushDriverTest {
         private int txOrdinal;
         private int emittedThisTx;
         int failAfterWrites = -1;
+        FaultWrapper faultWrapper = FaultWrapper.NONE;
         int skipEmitOrdinal = -1;
         int duplicateEmitOrdinal = -1;
         boolean doubleApplyIncrements;
@@ -1863,8 +2055,25 @@ public class A03FlushDriverTest {
                     user, user, user));
             emittedThisTx++;
             if (failAfterWrites >= 0 && emittedThisTx >= failAfterWrites) {
-                throw new A03MyBatisFaultInterceptor.InjectedFaultException(
-                        "offline injected fault after write " + emittedThisTx);
+                A03MyBatisFaultInterceptor.InjectedFaultException injected =
+                        new A03MyBatisFaultInterceptor.InjectedFaultException(
+                                "offline injected fault after write " + emittedThisTx);
+                throw wrapFault(injected);
+            }
+        }
+
+        private RuntimeException wrapFault(
+                A03MyBatisFaultInterceptor.InjectedFaultException injected) {
+            switch (faultWrapper) {
+                case MYBATIS_SYSTEM:
+                    return new MyBatisSystemException(injected);
+                case MULTI_LAYER:
+                    return new MyBatisSystemException(new PersistenceException(
+                            "offline persistence wrapper",
+                            new IllegalStateException("offline wrapper layer", injected)));
+                case NONE:
+                default:
+                    return injected;
             }
         }
 
