@@ -135,7 +135,8 @@ public class A03FlushDriverTest {
         assertTrue(message.contains("pendingQ=10"), message);
         assertTrue(message.contains("target=11"), message);
         assertTrue(message.contains("actualRounds=3"), message);
-        assertTrue(message.contains("elapsedMs=0"), message);
+        assertFalse(message.contains("exceeded timeout="), message);
+        assertTrue(message.endsWith(", elapsedMs=0"), message);
         assertEquals(3, rig.broker.pollCount(), "each bounded round performs exactly one poll");
         assertEquals(0, rig.store.writeCount());
         assertEquals(0, rig.committer.getCommitCallCount());
@@ -161,9 +162,93 @@ public class A03FlushDriverTest {
         assertTrue(message.contains("pendingQ=10"), message);
         assertTrue(message.contains("target=11"), message);
         assertTrue(message.contains("actualRounds=1"), message);
-        assertTrue(message.contains("elapsedMs=2"), message);
+        assertFalse(message.contains("exceeded maxRounds="), message);
+        assertTrue(message.endsWith(", elapsedMs=2000"), message);
         assertEquals(1, rig.broker.pollCount());
         assertEquals(0, rig.store.writeCount());
+    }
+
+    @Test
+    @Timeout(30)
+    void accumulateElapsedBoundaryUsesNanosecondsAtTenThousandMillisLimit() {
+        long[] acceptedMillis = {184L, 9999L, 10_000L};
+        for (long boundaryMillis : acceptedMillis) {
+            String scenario = "acc-boundary-" + boundaryMillis;
+            OfflineRig rig = new OfflineRig(scenario, "TASK_OFF_25A", 1, 10L, 1,
+                    boundaryMillis);
+            rig.open();
+            List<A03FlushDriver.BatchEvidence> batches =
+                    rig.driver.accumulateTo("P25A-" + boundaryMillis, 11L, 10, 10_000L);
+            assertEquals(1, batches.size(), scenario + ": must continue and poll data");
+            assertEquals(2, rig.broker.pollCount(),
+                    scenario + ": one empty first poll plus one data poll");
+            assertEquals(0, rig.store.writeCount(), scenario + ": accumulate must not write");
+            assertEquals(0, rig.committer.getCommitCallCount(),
+                    scenario + ": accumulate must not commit");
+            assertEquals(11L, rig.engine.getCurrentOffset(), scenario + ": Q must reach target");
+            assertEquals(10L, rig.engine.getCommittedOffset(),
+                    scenario + ": P must stay at baseline");
+            assertEquals(0L, rig.monotonicClock.nanoTime(),
+                    scenario + ": business clock must stay unchanged");
+        }
+
+        String scenario = "acc-boundary-10001";
+        OfflineRig rig = new OfflineRig(scenario, "TASK_OFF_25B", 1, 10L, 1, 10_001L);
+        rig.open();
+        AssertionError error = assertThrows(AssertionError.class,
+                () -> rig.driver.accumulateTo("P25B", 11L, 10, 10_000L));
+        assertEquals("P25B: accumulate exceeded timeout=10000ms; scenario=" + scenario
+                        + ", P=10, Q=10, pendingQ=10, target=11, actualRounds=1, elapsedMs=10001",
+                error.getMessage());
+        assertEquals(1, rig.broker.pollCount(),
+                "P25B must stop before the next poll after the timeout check");
+        assertEquals(0, rig.store.writeCount());
+        assertEquals(0, rig.committer.getCommitCallCount());
+        assertEquals(0, rig.parser.getTotalCalls());
+        assertEquals(10L, rig.engine.getCurrentOffset());
+        assertEquals(10L, rig.engine.getCommittedOffset());
+        assertEquals(0L, rig.monotonicClock.nanoTime());
+    }
+
+    @Test
+    @Timeout(30)
+    void commitToTargetElapsedBoundaryUsesNanosecondsAtTenThousandMillisLimit() {
+        long[] acceptedMillis = {184L, 9999L, 10_000L};
+        for (long boundaryMillis : acceptedMillis) {
+            String scenario = "commit-boundary-" + boundaryMillis;
+            OfflineRig rig = new OfflineRig(scenario, "TASK_OFF_25C", 1, 10L, 1,
+                    boundaryMillis);
+            rig.open();
+            rig.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+            List<A03ExpectedLedger.BatchPlan> plans =
+                    rig.driver.commitToTarget("P25C-" + boundaryMillis, 11L, 10,
+                            10_000L, false);
+            assertEquals(1, plans.size(), scenario + ": must continue and commit once");
+            assertEquals(10L, plans.get(0).getOldOffset());
+            assertEquals(11L, plans.get(0).getNewOffset());
+            assertEquals(2, rig.broker.pollCount(),
+                    scenario + ": one empty first poll plus one data poll");
+            assertEquals(1, rig.committer.getCommitCallCount(), scenario + ": one commit");
+            assertEquals(11L, rig.engine.getCommittedOffset());
+            assertEquals(11L, rig.engine.getCurrentOffset());
+        }
+
+        String scenario = "commit-boundary-10001";
+        OfflineRig rig = new OfflineRig(scenario, "TASK_OFF_25D", 1, 10L, 1, 10_001L);
+        rig.open();
+        rig.advanceSeconds(FLUSH_INTERVAL_SECONDS);
+        AssertionError error = assertThrows(AssertionError.class,
+                () -> rig.driver.commitToTarget("P25D", 11L, 10, 10_000L, false));
+        assertEquals("P25D: commitToTarget exceeded timeout=10000ms; scenario=" + scenario
+                        + ", P=10, Q=10, pendingQ=10, target=11, actualRounds=1, elapsedMs=10001",
+                error.getMessage());
+        assertEquals(1, rig.broker.pollCount(),
+                "P25D must stop before the next poll after the timeout check");
+        assertEquals(0, rig.store.writeCount());
+        assertEquals(0, rig.committer.getCommitCallCount());
+        assertEquals(0, rig.parser.getTotalCalls());
+        assertEquals(10L, rig.engine.getCurrentOffset());
+        assertEquals(10L, rig.engine.getCommittedOffset());
     }
 
     @Test

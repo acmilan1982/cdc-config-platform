@@ -517,3 +517,71 @@ mvn -o -Dtest=A03FlushDriverTest,A03KafkaTopicOwnershipTest test
 - 本轮仅离线验证：未连接真实 Oracle / Kafka / ZooKeeper，未执行真实 IT、SQL、迁移、消息发送、资源创建或删除、服务启停；IT 的 T01 剩余提交与 Topic 管理端顺序核验仅做静态代码适配检查，真实 Kafka 空 poll 时序、真实 Admin 创建/响应 ID 行为与真实 Oracle 快照仍需按正式 A03 流程在隔离环境审批后执行。
 - A03 历史子项仍为 `BLOCKED`；A48～A70 正式验收执行状态仍为 `NOT_RUN`，不改写 `ACCEPTANCE.md` 状态列。
 - `.claude/settings.local.json` 保持任务开始前既有个人修改，未读取、修改或暂存；无暂存、提交或推送，工作区等待复审及单独发布授权。
+
+## 九、R1 离线修正补充记录（LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R1）
+
+### 1. 首轮真实 IT 失败回传与本次离线实测区分
+
+- 首轮真实 IT（`LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001`，**仅有回传**，本轮未重复执行，现场与原始证据保留）：结果 `FAILED_STOPPED_PRESERVED_SCENE`，来源提交 `0fbb85161700f9005dd37cd9b6f6e3070260026e`；T01 已发送 5 条（offset 0～4），读取首条后 `P=0`、`Q=1`，在累计第一轮以 `elapsedMs=184` 被误判超过 `10000ms`：`T01-deferred-0: accumulate exceeded timeout=10000ms; scenario=T01, P=0, Q=1, pendingQ=1, target=2, actualRounds=1, elapsedMs=184`（`A03TransactionRecoveryIT.java:223`）；`Tests run: 8, Failures: 1, Errors: 0, Skipped: 7`（T02～T08 跳过）；Oracle 仅预置 T01 位点行 `NEXT_OFFSET=0`，五张汇总表均为空；未发生提交或统计写入。已发 5 条与原预算差额不构成后续授权。
+- 首轮根因：`A03FlushDriver.accumulateTo` / `commitToTarget` 将 `port.wallNanos() - startWall` 的纳秒差值直接与 `maxElapsedMillis`（10000，毫秒）比较；真实 IT 端口 `wallNanos()` 返回 `System.nanoTime()`（纳秒），184 ms 为 184000000 ns，大于 10000 后误判超时。
+- 本次 R1（**已核实，离线实测**）：仅修改测试代码与本节证据，使用离线替身复现并修正；未连接 Oracle / Kafka / ZooKeeper，未执行真实 IT，未启用 `a03it.enabled`，未执行 SQL、夹具重置、消息收发、资源创建或清理、服务启停；未改动首轮现场、原始证据与 K1 凭证。
+
+### 2. 修正内容与真实 IT 端口单位静态核对
+
+- `A03FlushDriver.java`：引入 `java.util.concurrent.TimeUnit`；`accumulateTo` 与 `commitToTarget` 在 `requirePositiveBounds` 参数检查后、循环外计算 `long timeoutNanos = TimeUnit.MILLISECONDS.toNanos(maxElapsedMillis);`；循环内差值改名为 `elapsedNanos`，使用 `elapsedNanos > timeoutNanos` 严格大于比较；保留原有检查时点（每轮开始、轮次检查在前、超时检查在后）与失败优先级；差值及传给 `boundFailure` 的实参仍为纳秒，仅在 `boundFailure` 输出 `elapsedMs` 时按 `elapsedNanos / 1_000_000L` 转换，无重复换算，不先将耗时截断为整毫秒；业务提交时钟（`clockNanos` / `monotonicClock`）与测试执行耗时（`wallNanos`）保持独立。未修改任何生产代码、生产计时或上限值，未引入新框架。
+- 真实 IT 端口静态核对：`A03TransactionRecoveryIT` 的 `wallNanos()` 直接返回 `System.nanoTime()`（纳秒，第 1502～1503 行）；T01～T08 调用 `accumulateTo` / `commitToTarget` 时上限均传入 `DEFAULT_MAX_ELAPSED_MILLIS = 10_000L`（毫秒，第 65～66 行及各调用点），与修正后的纳秒阈值单位一致；离线替身 `OfflinePort.wallNanos()` 返回 `FakeWallClock.nanoTime()`，`advanceMillis` 按 `millis * 1_000_000L` 推进纳秒，同样一致。本轮未启用或执行真实 IT。
+
+### 3. 修正前离线失败复现（已核实）
+
+在新增边界用例、尚未修改 `A03FlushDriver` 时执行：
+
+```bash
+cd /agent/cdc-config-platform/backend
+mvn -o -Dtest=A03FlushDriverTest test
+```
+
+结果：退出码 `1`，`BUILD FAILURE`，`Tests run: 20, Failures: 2, Errors: 0, Skipped: 0`。两条失败分别复现真实失败症状：
+
+- `accumulateTo`：`P25A-184: accumulate exceeded timeout=10000ms; scenario=acc-boundary-184, P=10, Q=10, pendingQ=10, target=11, actualRounds=1, elapsedMs=184`
+- `commitToTarget`：`P25C-184: commitToTarget exceeded timeout=10000ms; scenario=commit-boundary-184, P=10, Q=10, pendingQ=10, target=11, actualRounds=1, elapsedMs=184`
+
+两处均在 184 ms 边界被误判超过 10000 ms，与首轮真实 IT 的 `elapsedMs=184` 误判症状一致；由于用例循环在首个 184 ms 用例失败，修正前该次运行未继续到 9999 / 10000 / 10001 边界。
+
+### 4. 修正后两方法边界矩阵（已核实，10000 ms 上限，确定性时间推进）
+
+两方法均以首轮模拟空 poll，`FakeWallClock` 在每轮 `processOnce()` 后确定性推进对应毫秒数，使第二轮开始时实际耗时恰为边界值；`FakeMonotonicClock` 业务计时保持独立且不使用真实长时间睡眠。
+
+| 方法 | 实际耗时 | 结果 | 校验要点 |
+|---|---|---|---|
+| `accumulateTo` | 184 ms | 继续并完成目标 | 1 个数据批次，2 次 poll（1 空 + 1 数据），Q=11、P=10，0 写入、0 提交，业务时钟不变 |
+| `accumulateTo` | 9999 ms | 继续并完成目标 | 同上 |
+| `accumulateTo` | 10000 ms | 继续并完成目标 | 同上（严格大于，等于上限仍继续） |
+| `accumulateTo` | 10001 ms | 下一次 poll 前超时停止 | 完整失败消息精确等于 `P25B: accumulate exceeded timeout=10000ms; scenario=acc-boundary-10001, P=10, Q=10, pendingQ=10, target=11, actualRounds=1, elapsedMs=10001`；仅 1 次 poll，0 写入、0 提交、0 解析，P=Q=10，业务时钟不变 |
+| `commitToTarget` | 184 ms | 继续并完成目标 | 1 个提交计划 `[10,11)`，2 次 poll（1 空 + 1 数据），1 次提交，P=Q=11 |
+| `commitToTarget` | 9999 ms | 继续并完成目标 | 同上 |
+| `commitToTarget` | 10000 ms | 继续并完成目标 | 同上（严格大于，等于上限仍继续） |
+| `commitToTarget` | 10001 ms | 下一次 poll 前超时停止 | 完整失败消息精确等于 `P25D: commitToTarget exceeded timeout=10000ms; scenario=commit-boundary-10001, P=10, Q=10, pendingQ=10, target=11, actualRounds=1, elapsedMs=10001`；仅 1 次 poll，0 写入、0 提交、0 解析，P=Q=10 |
+
+### 5. 超时诊断精确断言与既有断言保留
+
+- 修正 `continuousEmptyPollsStopAtWallTimeoutWithDiagnostics`（2000 ms 步进、1500 ms 上限）：由原先前缀匹配 `contains("elapsedMs=2")` 改为 `endsWith(", elapsedMs=2000")`，并断言失败原因不含 `exceeded maxRounds=`；失败消息仍为超时，实际轮次 1。
+- 收紧 `continuousEmptyPollsStopAtMaxRoundsWithDiagnostics`：`endsWith(", elapsedMs=0")`，并断言失败原因不含 `exceeded timeout=`，避免把达到轮次上限当作超时。
+- 新增 10001 ms 用例对完整失败消息做精确相等校验，字段含场景、P、Q、pendingQ、目标、实际轮次与 `elapsedMs=10001`，同时验证未发生后续 poll、写入或提交。
+- 保留原有持续空轮、轮次上限、首轮空 poll、计时重置与瞬时/时钟不变断言，全部继续通过；未引入真实长时间睡眠。
+
+### 6. 最终离线编译与定向单测结果（已核实）
+
+```bash
+cd /agent/cdc-config-platform/backend
+mvn -o -DskipTests test-compile
+mvn -o -Dtest=A03FlushDriverTest test
+```
+
+- 离线编译：退出码 `0`，`BUILD SUCCESS`（99 个测试源文件编译通过；JDK 8 / 预装 Maven，未执行 `clean` 或 `package`）。
+- 定向单测：退出码 `0`，`BUILD SUCCESS`，`Tests run: 20, Failures: 0, Errors: 0, Skipped: 0`（原 18 项全部保留通过 + 新增 2 项边界矩阵用例）。
+
+### 7. 限制与未验证项
+
+- 本轮仅离线验证：未连接 Oracle / Kafka / ZooKeeper 或业务服务，未执行真实 IT、`a03it.enabled`、SQL、夹具重置、消息收发、资源创建或清理、服务启停、`clean`、`package` 或全量测试；首轮真实 IT 已发 5 条消息、Oracle 位点行、空汇总表与 T02～T08 跳过现场及原始证据均未改动。真实 IT 的 T01～T08 恢复执行仍需负责人单独审批与授权。
+- A03 历史子项仍为 `BLOCKED`；A48～A70 正式验收执行状态仍为 `NOT_RUN`，不改写 `ACCEPTANCE.md` 状态列。
+- 仅修改授权的三个文件；未修改生产代码；`.claude/settings.local.json` 保持任务开始前既有个人修改，未读取、修改或暂存；未暂存、Commit 或 Push，工作区保留等待 GPT 复审及单独发布授权。

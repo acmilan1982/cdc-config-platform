@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -245,6 +246,7 @@ public final class A03FlushDriver {
     public List<BatchEvidence> accumulateTo(String label, long targetQ, int maxRounds,
                                             long maxElapsedMillis) {
         requirePositiveBounds(maxRounds, maxElapsedMillis);
+        long timeoutNanos = TimeUnit.MILLISECONDS.toNanos(maxElapsedMillis);
         ensureTrackingStart(label);
         if (pendingNextOffset.longValue() > targetQ) {
             throw targetFailure(label, "accumulate", targetQ, 0,
@@ -256,14 +258,14 @@ public final class A03FlushDriver {
         long startWall = port.wallNanos();
         long frozenClock = port.clockNanos();
         while (pendingNextOffset.longValue() < targetQ) {
-            long elapsed = port.wallNanos() - startWall;
+            long elapsedNanos = port.wallNanos() - startWall;
             if (rounds >= maxRounds) {
                 throw boundFailure(label, "accumulate", targetQ, rounds, maxRounds,
-                        maxElapsedMillis, false, elapsed);
+                        maxElapsedMillis, false, elapsedNanos);
             }
-            if (elapsed > maxElapsedMillis) {
+            if (elapsedNanos > timeoutNanos) {
                 throw boundFailure(label, "accumulate", targetQ, rounds, maxRounds,
-                        maxElapsedMillis, true, elapsed);
+                        maxElapsedMillis, true, elapsedNanos);
             }
             rounds++;
             long p = ledger.expectedNextOffset();
@@ -512,19 +514,20 @@ public final class A03FlushDriver {
                                                             int maxRounds, long maxElapsedMillis,
                                                             boolean allowReplayBackoffFirst) {
         requirePositiveBounds(maxRounds, maxElapsedMillis);
+        long timeoutNanos = TimeUnit.MILLISECONDS.toNanos(maxElapsedMillis);
         ensureTrackingStart(label);
         List<A03ExpectedLedger.BatchPlan> plans = new ArrayList<>();
         int rounds = 0;
         long startWall = port.wallNanos();
         while (ledger.expectedNextOffset() < targetQ) {
-            long elapsed = port.wallNanos() - startWall;
+            long elapsedNanos = port.wallNanos() - startWall;
             if (rounds >= maxRounds) {
                 throw boundFailure(label, "commitToTarget", targetQ, rounds, maxRounds,
-                        maxElapsedMillis, false, elapsed);
+                        maxElapsedMillis, false, elapsedNanos);
             }
-            if (elapsed > maxElapsedMillis) {
+            if (elapsedNanos > timeoutNanos) {
                 throw boundFailure(label, "commitToTarget", targetQ, rounds, maxRounds,
-                        maxElapsedMillis, true, elapsed);
+                        maxElapsedMillis, true, elapsedNanos);
             }
             rounds++;
             long p = ledger.expectedNextOffset();
