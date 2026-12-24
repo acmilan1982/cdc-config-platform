@@ -1,6 +1,6 @@
 # 中心端配置 UI 详细设计（UI）
 
-> [本轮分类卡片设计草案](#sc4-ui)待审。此前各章的批准、实现与验收状态仅对应上一版。
+> [本轮分类卡片设计](#sc4-ui)已获批准。此前各章的批准、实现与验收状态仅对应上一版。
 
 ## 1. 文档元数据与状态
 
@@ -259,9 +259,11 @@
 
 <a id="sc4-ui"></a>
 
-## 21. 分类导航和参数卡片（2026-12-24 待审）
+## 21. 分类导航和参数卡片（2026-12-24 已批准）
 
-`DRAFT_PENDING_USER_REVIEW` · 依据 [需求 §21](./REQUIREMENTS.md#sc-redesign) 与 [验收 §7](./ACCEPTANCE.md#sc-redesign-ac)，批准记录 `d1a9606e7169ea401ba7006d1bb14dcad5340795`。本章描述目标版本，获批后覆盖前文冲突条款，未涉及的契约延续。尚未实施或验收。
+`APPROVED` · 依据 [需求 §21](./REQUIREMENTS.md#sc-redesign) 与 [验收 §7](./ACCEPTANCE.md#sc-redesign-ac)，批准记录 `d1a9606e7169ea401ba7006d1bb14dcad5340795`。本章为本轮目标设计，覆盖前文冲突条款，未涉及的契约延续。
+
+2026-12-24，项目负责人批准[详细设计版本 429140a6](https://github.com/acmilan1982/cdc-config-platform/commit/429140a6b7005783ff353d12982bcf6269cb3aca)（`429140a6b7005783ff353d12982bcf6269cb3aca`）。批准任务为 `SERVER-CONFIG-REDESIGN-DESIGN-APPROVAL-001`。本轮实现未开始，24 项专项验收均为 `NOT_RUN`。003、008 存量兼容性待核验，数据库变更需单独授权。
 
 ### 21.1 主界面
 

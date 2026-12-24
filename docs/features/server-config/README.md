@@ -6,15 +6,15 @@
 
 2026-08-29 已接受本版查询与保存功能。实现状态为 `IMPLEMENTED_ACCEPTED`，正式验收状态为 `ACCEPTED`。66 项验收用例全部通过，失败、阻断、未执行各 0 项。负责人最终人工测试确认的范围为“保存、刷新、恢复”。逐项结果及证据见[验收基线 §4、§6](./ACCEPTANCE.md)。
 
-### 2026-12-24 分类卡片改版（需求与验收标准已批准）
+### 2026-12-24 分类卡片改版（需求、验收标准与详细设计已批准）
 
-阶段 3 已完成，状态为 `APPROVED`。本轮依据为[需求 §21](./REQUIREMENTS.md#sc-redesign)与[验收 §7](./ACCEPTANCE.md#sc-redesign-ac)。下方当前行为及原有任务记录仍对应已接受版本。
+阶段 5 已完成。本轮需求与验收依据为[需求 §21](./REQUIREMENTS.md#sc-redesign)与[验收 §7](./ACCEPTANCE.md#sc-redesign-ac)。下方当前行为及原有任务记录仍对应已接受版本。
 
 - 已收到开发库只读核验结果，8 条记录均属于 Server001。未读取配置值，003、008 的存量值兼容性尚未核验。
 - 本轮需求包括增加分类表及五个展示字段，调整 003 上限和 008 配置键。任一控件配置异常时整页显示错误，禁止弹窗和部分展示。
 - 2026-12-24，项目负责人批准提交 [a51e19eb](https://github.com/acmilan1982/cdc-config-platform/commit/a51e19eb53bfc62a679e505b0e3e730590cc4beb)（`a51e19eb53bfc62a679e505b0e3e730590cc4beb`）中的需求 §21 和验收标准 §7。批准任务为 `SERVER-CONFIG-REDESIGN-BASELINE-APPROVAL-001`。本次批准仅覆盖需求与验收标准，详细设计待审，实施未开始，24 项专项验收均为 `NOT_RUN`。
-- 阶段 4 已形成待审设计（`DRAFT_PENDING_USER_REVIEW`）。请复核[总体设计 §20](./DESIGN.md#sc4-design)、[数据库 §19](./DATABASE.md#sc4-database)、[接口 §12](./API.md#sc4-api)和[界面 §21](./UI.md#sc4-ui)。项目级基线影响见数据库 §19.5，尚未改写物理现状。
-- 下一步为阶段 5 设计审批。获批后再登记分步任务，先核验 003、008 存量兼容性及迁移前置条件。尚未下发实施任务，未执行数据库变更。
+- 2026-12-24，项目负责人批准[详细设计版本 429140a6](https://github.com/acmilan1982/cdc-config-platform/commit/429140a6b7005783ff353d12982bcf6269cb3aca)（`429140a6b7005783ff353d12982bcf6269cb3aca`）。批准任务为 `SERVER-CONFIG-REDESIGN-DESIGN-APPROVAL-001`。批准范围（`APPROVED`）包括[总体设计 §20](./DESIGN.md#sc4-design)、[数据库 §19](./DATABASE.md#sc4-database)、[接口 §12](./API.md#sc4-api)和[界面 §21](./UI.md#sc4-ui)。项目级基线影响见数据库 §19.5，尚未改写物理现状。
+- 下一步进入阶段 6，登记实施步骤，准备 003、008 存量兼容性核验与迁移脚本任务。尚未下发实施任务，数据库变更需单独授权。
 
 
 | 所属步骤 | 任务 | 当前结果 |
