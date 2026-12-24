@@ -1,5 +1,7 @@
 # 中心端配置 Feature 需求基线（REQUIREMENTS）
 
+> [2026-12-24 分类卡片改版草案](#sc-redesign)待负责人审阅。下方原有章节状态仅适用于上一版。
+
 ## 1. 元数据与文档状态
 
 | 项目 | 值 |
@@ -408,3 +410,62 @@
 | 2026-08-29 | 最终收口：实现状态由 `IMPLEMENTED_ADJUSTMENT_PENDING` 迁移为 `IMPLEMENTED_ACCEPTED`；文档状态保持 `APPROVED`；验收用例状态更新为 `66 PASSED / 0 FAILED（ACCEPTED）`；记录收口任务 `SERVER-CONFIG-FORMAL-ACCEPTANCE-CLOSEOUT-001`、收口日期 2026-08-29、验收证据提交 `b5aeec28...`；两项已批准调整（`CONFIG_DESC` 人工换行、`ORDER BY ID_SERVER_CONFIG ASC`）已实现（修复提交 `70382a6...`）并经真实浏览器定向重验 `SC-AC-009/062` 全部通过（定向重验提交 `b5aeec2...`）；66 条正式验收最终全部通过；项目负责人最终人工测试“保存、刷新、恢复”均正常；`PENDING_USER_CONFIRMATION=0`；业务规则、编号、接口、字段、错误码、SQL/UI 语义与数据库边界不变 | SERVER-CONFIG-FORMAL-ACCEPTANCE-CLOSEOUT-001（正式验收与功能基线最终收口；纯文档任务，不连接数据库，不修改代码） |
 
 > 关联文档：验收基线 `docs/features/server-config/ACCEPTANCE.md`；执行报告 `docs/features/server-config/reports/SERVER-CONFIG-FEATURE-BASELINE-001.md`。
+
+<a id="sc-redesign"></a>
+
+## 21. 中心端参数分类与卡片改版（2026-12-24 待审）
+
+**状态**　`DRAFT_PENDING_USER_REVIEW` · 实现未开始 · 本轮验收未执行。基准 `ee675435be32cb135ca6e15b10da4246b90844a7`。配套[验收 §7](./ACCEPTANCE.md#sc-redesign-ac)。
+
+§1–20 保留上一版批准范围和历史结论。本节获批后，以下规则更新 §2、§4–5、§7、§9–14、§16–18 中涉及的展示、排序、编辑和迁移要求。其余规则继续适用，包括唯一中心端、只更新既有配置值、整批事务与失败回滚。本节不授予数据库操作权限。
+
+### 21.1 用户操作与显示
+
+- **SC-RD-01**　运维人员进入原菜单和 `/config/server`。一次加载唯一中心端的全部配置，正常时顶部标题为“中心端参数配置”，展示中心端 ID、总数、可编辑数和只读数，有改动时显示未保存数。计数取全部记录及实际编辑权限。无配置时显示“暂无配置项”，禁止保存与撤销。保留零中心端、多中心端和普通请求失败的独立状态。
+- **SC-RD-02**　参考 server-config-redesign.zip 的视觉样式。左侧分类导航显示总数、未保存数和错误提示，右侧只展示选中分类。首次选中首个非空分类。导航与右侧冷灰表头共用分类名称，选中项使用浅色底、细边框，表头左侧用同色系 4px 竖条。颜色由前端按分类 ID 映射，新分类使用中性色。窄屏改为上下排列。
+- **SC-RD-03**　分类按 SORT_NO 升序，同序按 CATEGORY_ID 排列。空分类隐藏。空白、失效的关联归入 OTHER，缺少 OTHER 记录时仍以“其他配置”兜底。组内按配置 SORT_NO 升序，空值最后，同序按 ID_SERVER_CONFIG 字符串升序。重复或空 Key 不合并、不丢行。
+- **SC-RD-04**　每项展示标题、说明和当前值。标题依次取非空白 CONFIG_NAME、CONFIG_DESC、CONFIG_KEY、“未定义配置项”。说明为空或已用于标题时不留空行、不重复。保留真实换行、自动折行、安全纯文本和 Key 悬停提示。只读项显示标签和等宽胶囊，长值悬停可读全文。卡片选项置于说明下方，其他控件在宽屏靠右。编辑后高亮并标记“已修改”。
+- **SC-RD-05**　切换分类不请求、不确认、不丢修改。内容区吸底栏不覆盖系统菜单和最后一项。左侧显示“暂无未保存的修改”或“有 N 项配置未保存”，右侧仅“撤销修改”“保存全部”。无恢复默认、查看变更明细链接、搜索、分页或自动刷新。撤销恢复全页最近成功加载值。保存先校验全部分类，确认框按显示名称、Key 提示、原值和新值列出所有实际变更。取消保留编辑，确认只发一次请求。保留原值规范化比较、防重复提交、失败保留编辑及成功后重载行为。
+
+### 21.2 维护范围及初始化目标
+
+**SC-RD-06**　新增 CDC_SERVER_CONFIG_CATEGORY（CATEGORY_ID、CATEGORY_NAME、SORT_NO）。CDC_SERVER_CONFIG 新增 CATEGORY_ID、CONFIG_NAME、SORT_NO、CONTROL_TYPE、CONTROL_CONFIG，调整 CONFIG_DESC。分类与配置逻辑关联。人工维护展示信息，无维护界面、独立选项表或数据库 JSON 合法性约束。仅单独授权的迁移可建表、加字段及初始化。保留现有主键、归属、键、值和编辑标志。程序不自动建表或回填。查询沿用 GET /api/server-config，扩展分类和展示信息。POST /api/server-config/save 仍仅提交变更项 ID 和新值。
+
+分类按 KAFKA（Kafka 通道配置，10，蓝）、PERFORMANCE（快照与写入性能，20，橙）、STORAGE（数据存储与删除策略，30，紫）、DDL（表结构自动化，40，绿）、OTHER（其他配置，90，灰）初始化。
+
+**SC-RD-07**　下表依据负责人转交的开发库只读结果拟定。ID 为开发库对照，其他环境须核对归属与实际 Key。初始化不覆盖当前值。开发库未查询 CONFIG_VALUE，迁移前需另行核验 003、008，发现不兼容值不自动修正。
+
+| ID | CONFIG_KEY | 分类 / 排序 | CONTROL_TYPE | CONFIG_NAME | CONFIG_DESC |
+|---|---|---|---|---|---|
+| 001 | server-log-topic-name | KAFKA / 10 | TEXT | 日志 Topic 名称 | 用于上报中心端服务运行日志的 Kafka Topic。 |
+| 002 | monitor-metric-topic-name | KAFKA / 20 | TEXT | 监控指标 Topic 名称 | 用于上报中心端服务监控指标的 Kafka Topic。 |
+| 003 | snapshotBatchSize | PERFORMANCE / 10 | INTEGER | 全量快照每批次处理的记录数 | 关系型数据库取值范围为 100～500 条，默认 500 条。非关系型数据库不受此限制，系统将自动调整。 |
+| 008 | realtime-batch-enabled-database-types | PERFORMANCE / 20 | CHECKBOX | 实时批量写入目标库类型 | 指定实时新增数据时启用批量写入的目标数据库类型，至少选择一种。 |
+| 004 | raw-message-storage-strategy | STORAGE / 10 | RADIO | Kafka 原始消息存储策略 | 指定 CDC_LOG_CORRECT 表中 Kafka 原始消息的存储方式。 |
+| 005 | tableRowDeleteStrategy | STORAGE / 20 | RADIO | 目标表数据删除策略 | 指定源表发生数据删除操作时，目标表对应数据的处理方式。 |
+| 006 | auto-create-table | DDL / 10 | SWITCH | 自动创建目标表 | 目标表不存在时，是否自动创建目标表。默认开启。 |
+| 007 | auto-expand-column-length | DDL / 20 | SWITCH | 自动扩充字段长度 | 多表合并时，是否自动扩充目标表字段长度。默认开启。 |
+
+### 21.3 控件与值域
+
+- **SC-RD-08**　可编辑仍须满足编辑标志和前后端白名单。001、002 只读。未知 Key 不开放编辑。006、007 开关显示“已开启”“已关闭”，保存小写 true、false。缺失或不支持的控件类型按只读展示，不能扩大权限。
+- **SC-RD-09**　003 前后端均只允许 100～500 的十进制整数，含端点，默认 500，步进 100，允许手输任意范围内整数。拒绝小数、科学计数、符号、空值和越界输入，不四舍五入或自动截到边界。
+- **SC-RD-10**　008 前后端以表中真实 Key 替代旧的 realtime-insert-batch-enabled-database-types。至少选一项，阻止取消最后一项。保留 §11.3 去空格、小写、去重、拒绝未知类型及 doris,oracle,mysql 固定顺序。同步程序空配置时默认 Doris 的行为不变，页面不提示此默认值，不自动代选。
+- **SC-RD-11**　004、005 单选，008 多选，整张卡片可点。仅这三项初始化 CONTROL_CONFIG，其余为 NULL。JSON 对象中的 options 数组决定展示顺序。value、label 为非空字符串，初始化时大小写完全一致。description、tag、tagType 可选，标签样式仅支持 success、warning、danger、info。纯文本渲染，禁止执行 HTML、脚本或任意样式。标签始终可见，选中慎用项时突出警示。后端按业务值域独立校验，JSON 不扩大可保存集合。
+
+| ID | value 与 label（按行序） | description | tag / tagType |
+|---|---|---|---|
+| 004 | NONE | 不存储原始消息。 | — |
+| 004 | PLAIN | 不压缩，直接存储原始文本。 | — |
+| 004 | COMPRESS | 压缩后存储，节省存储空间。 | 推荐 / success |
+| 005 | DELETE | 删除目标表中的对应记录。 | — |
+| 005 | DELETE_FLAG | 保留目标表中的对应记录，仅更新删除标志位。删除后重新插入相同数据可能严重影响性能。 | 慎用 / warning |
+| 008 | doris | 使用 HTTP Stream Load 批量写入数据。 | — |
+| 008 | oracle | 使用 JDBC Batch 批量写入数据。 | — |
+| 008 | mysql | 使用 JDBC Batch 批量写入数据。 | — |
+
+### 21.4 异常处理
+
+- **SC-RD-12**　后端每次加载先检查全量配置，汇总所有异常项，用专用业务错误码和结构化列表返回。任一非空 CONTROL_CONFIG 无法解析，或卡片定义缺失、根节点非对象、options 缺失/非数组/空数组、选项格式错误、value 或 label 缺失或空白、值重复或超出对应业务值域，均触发整页阻断。非卡片类型允许 NULL。
+- **SC-RD-13**　阻断时页面主体仅展示“中心端配置加载失败”、检查 CDC_SERVER_CONFIG.CONTROL_CONFIG 的提示、全部异常项 ID、名称、具体原因及“重新加载”。不弹窗，不显示摘要、分类、任何配置内容或底部操作栏，不暴露堆栈、原始 JSON 或配置值。重试只重新查询，仍有异常时更新错误清单，全部修复后恢复。保存已成功但重载发现异常时明确告知已保存，隐藏旧表单，禁止重复提交。
+- **SC-RD-14**　定义正常而可编辑 CONFIG_VALUE 非法时，页面继续展示，原值异常明确可见，可修正。跨分类标记错误，底部提示数量并可定位。全部修正前不可提交。不得把非法布尔值当作已关闭、越界数值当作默认值或空多选当成已选 Doris。
