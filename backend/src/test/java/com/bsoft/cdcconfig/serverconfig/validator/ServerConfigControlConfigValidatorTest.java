@@ -4,6 +4,7 @@ import com.bsoft.cdcconfig.serverconfig.entity.CdcServerConfig;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -126,6 +127,67 @@ class ServerConfigControlConfigValidatorTest {
         assertTrue(reasons("raw-message-storage-strategy", "RADIO", "{'options':[]}").contains("JSON 格式错误"));
         assertTrue(reasons("raw-message-storage-strategy", "RADIO",
                 "{\"options\":[],\"options\":[]}").contains("JSON 格式错误"));
+    }
+
+    @Test
+    void cardBlankDefinitions_coverUnicodeAndMixedWhitespace() {
+        String[] blanks = {null, "", " ", "\t", "　", " ", " \t　  "};
+        for (String controlType : new String[]{"RADIO", "CHECKBOX"}) {
+            for (String blank : blanks) {
+                List<String> reasons = reasons("raw-message-storage-strategy", controlType, blank);
+                assertEquals(Collections.singletonList("缺少控件定义"), reasons,
+                        "type=" + controlType + ", raw=" + String.valueOf(blank));
+            }
+        }
+    }
+
+    @Test
+    void ordinaryControl_nonNullBlankText_notTreatedAsMissingDefinition() {
+        String[] blanks = {"", " ", "\t", "　", " ", " \t　  "};
+        for (String controlType : new String[]{"TEXT", "INTEGER", "SWITCH"}) {
+            for (String blank : blanks) {
+                List<String> reasons = reasons("auto-create-table", controlType, blank);
+                assertTrue(reasons.contains("JSON 格式错误"),
+                        "type=" + controlType + ", raw=" + String.valueOf(blank) + ", reasons=" + reasons);
+                assertFalse(reasons.contains("缺少控件定义"));
+            }
+        }
+    }
+
+    @Test
+    void optionValueAndLabel_unicodeWhitespace_blankErrorsAreExplicit() {
+        // JSON 字面量中的空白片段：制表符使用转义，U+3000/U+00A0 作为直接字符
+        String[] jsonBlanks = {" ", "\\t", "　", " ", " \\t　  "};
+        for (String blank : jsonBlanks) {
+            List<String> valueReasons = reasons("raw-message-storage-strategy", "RADIO",
+                    "{\"options\":[{\"value\":\"" + blank + "\",\"label\":\"NONE\"}]}");
+            assertEquals(Collections.singletonList("第 1 个选项的 value 必须为非空白字符串"),
+                    valueReasons, "value=" + blank);
+            assertFalse(valueReasons.contains("第 1 个选项的 value 超出允许值域"));
+
+            List<String> labelReasons = reasons("raw-message-storage-strategy", "RADIO",
+                    "{\"options\":[{\"value\":\"NONE\",\"label\":\"" + blank + "\"}]}");
+            assertEquals(Collections.singletonList("第 1 个选项的 label 必须为非空白字符串"),
+                    labelReasons, "label=" + blank);
+        }
+    }
+
+    @Test
+    void optionTextWithWhitespace_preservedWithoutTrimming() {
+        String label = "  保留　文案  ";
+        String description = " 说明 文本 ";
+        String tag = " 推荐 ";
+        String json = "{\"options\":[{\"value\":\"NONE\",\"label\":\"" + label + "\","
+                + "\"description\":\"" + description + "\",\"tag\":\"" + tag + "\"}]}";
+        ServerConfigControlConfigValidator.Result result = ServerConfigControlConfigValidator.validate(
+                record("raw-message-storage-strategy", "RADIO", json));
+        assertFalse(result.hasReasons());
+        List<?> options = (List<?>) result.getControlConfig().get("options");
+        Map<?, ?> first = (Map<?, ?>) options.get(0);
+        assertEquals("NONE", first.get("value"));
+        assertEquals(label, first.get("label"));
+        assertEquals(description, first.get("description"));
+        assertEquals(tag, first.get("tag"));
     }
 
     @Test

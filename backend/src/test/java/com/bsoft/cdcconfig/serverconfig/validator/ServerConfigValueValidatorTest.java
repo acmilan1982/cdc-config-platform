@@ -4,6 +4,8 @@ import com.bsoft.cdcconfig.common.exception.BusinessException;
 import com.bsoft.cdcconfig.serverconfig.exception.ServerConfigErrorCode;
 import org.junit.jupiter.api.Test;
 
+import java.util.Locale;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -81,6 +83,31 @@ class ServerConfigValueValidatorTest {
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> ServerConfigValueValidator.validateAndNormalize(OLD_DB_TYPES_KEY, "doris"));
         assertEquals(ServerConfigErrorCode.CONFIG_KEY_NOT_SUPPORTED, ex.getCode());
+    }
+
+    @Test
+    void dbTypes_turkishLocale_normalizedWithLocaleRootAndFixedOrder() {
+        Locale originalDefault = Locale.getDefault();
+        Locale originalDisplay = Locale.getDefault(Locale.Category.DISPLAY);
+        Locale originalFormat = Locale.getDefault(Locale.Category.FORMAT);
+        try {
+            Locale.setDefault(new Locale("tr", "TR"));
+            assertEquals("doris", ServerConfigValueValidator.validateAndNormalize(DB_TYPES_KEY, "DORIS"));
+            assertEquals("doris", ServerConfigValueValidator.validateAndNormalize(DB_TYPES_KEY, " DoRiS "));
+            assertEquals("doris,oracle,mysql", ServerConfigValueValidator.validateAndNormalize(
+                    DB_TYPES_KEY, " MYSQL , DORIS , ORACLE "));
+            assertEquals("doris,oracle,mysql", ServerConfigValueValidator.validateAndNormalize(
+                    DB_TYPES_KEY, "ORACLE,mysql,ORACLE , doris,DORIS"));
+            assertEquals("doris,mysql", ServerConfigValueValidator.validateAndNormalize(
+                    DB_TYPES_KEY, "MySQL,doris,MYSQL"));
+            assertValueFormatInvalid(DB_TYPES_KEY, "POSTGRES");
+            assertValueFormatInvalid(DB_TYPES_KEY, "DORIS,POSTGRES");
+            assertValueFormatInvalid(DB_TYPES_KEY, "DORIS,,");
+        } finally {
+            Locale.setDefault(originalDefault);
+            Locale.setDefault(Locale.Category.DISPLAY, originalDisplay);
+            Locale.setDefault(Locale.Category.FORMAT, originalFormat);
+        }
     }
 
     // ---- snapshotBatchSize ----

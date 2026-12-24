@@ -460,6 +460,49 @@ class ServerConfigServiceImplTest {
         }
     }
 
+    @Test
+    void getPage_displayNameFallback_unicodeBlankAwareAndKeepsOriginalText() {
+        stubServer("S1");
+        CdcServerConfig nameUnicodeBlank = config("01", "key-a", "v", "0", "TEXT");
+        nameUnicodeBlank.setConfigName("　 ");
+        nameUnicodeBlank.setConfigDesc("　");
+        nameUnicodeBlank.setControlConfig("{");
+
+        CdcServerConfig descWithSpaces = config("02", "key-b", "v", "0", "TEXT");
+        descWithSpaces.setConfigName(" \t　  ");
+        descWithSpaces.setConfigDesc(" 保留说明　 ");
+        descWithSpaces.setControlConfig("[]");
+
+        CdcServerConfig nameWithSpaces = config("03", "key-c", "v", "0", "TEXT");
+        nameWithSpaces.setConfigName("  名称  ");
+        nameWithSpaces.setConfigDesc("不应选中");
+        nameWithSpaces.setControlConfig("{\"a\":1} trailing");
+
+        CdcServerConfig allBlank = config("04", " 　 ", "v", "0", "TEXT");
+        allBlank.setConfigName("　");
+        allBlank.setConfigDesc(" \t ");
+        allBlank.setControlConfig("null");
+
+        when(cdcServerConfigMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(Arrays.asList(nameUnicodeBlank, descWithSpaces, nameWithSpaces, allBlank));
+        when(cdcServerConfigCategoryMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(Collections.emptyList());
+
+        ServerConfigControlConfigInvalidException ex = assertThrows(
+                ServerConfigControlConfigInvalidException.class, service::getPage);
+
+        List<ServerConfigLoadErrorVO> errors = ex.getErrors();
+        assertEquals(4, errors.size());
+        assertEquals("key-a", errors.get(0).getDisplayName());
+        assertEquals(" 保留说明　 ", errors.get(1).getDisplayName());
+        assertEquals("  名称  ", errors.get(2).getDisplayName());
+        assertEquals("未定义配置项", errors.get(3).getDisplayName());
+        assertEquals(Collections.singletonList("JSON 格式错误"), errors.get(0).getReasons());
+        assertEquals(Collections.singletonList("控件配置根节点必须为对象"), errors.get(1).getReasons());
+        assertEquals(Collections.singletonList("JSON 格式错误"), errors.get(2).getReasons());
+        assertEquals(Collections.singletonList("控件配置根节点必须为对象"), errors.get(3).getReasons());
+    }
+
     // ---- save：逐条重查、校验、规范化更新（设计 §20.3） ----
 
     @Test

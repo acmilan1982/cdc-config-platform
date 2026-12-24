@@ -6,6 +6,7 @@ import com.bsoft.cdcconfig.serverconfig.exception.ServerConfigErrorCode;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -85,7 +86,7 @@ public final class ServerConfigValueValidator {
         String[] tokens = value.split(",", -1);
         Set<String> selected = new LinkedHashSet<>();
         for (String token : tokens) {
-            String t = token.trim().toLowerCase();
+            String t = token.trim().toLowerCase(Locale.ROOT);
             if (!DB_TYPE_ORDER.contains(t)) {
                 throw ServerConfigErrorCode.valueFormatInvalid();
             }

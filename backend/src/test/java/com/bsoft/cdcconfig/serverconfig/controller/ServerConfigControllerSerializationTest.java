@@ -409,6 +409,56 @@ class ServerConfigControllerSerializationTest {
     }
 
     @Test
+    void get_unicodeWhitespaceBlankLabelAndValue_realSerialized40212WithFallbackAndNoLeak() throws Exception {
+        when(serverMapper.selectList(any())).thenReturn(Collections.singletonList(server("S1")));
+        when(categoryMapper.selectList(any())).thenReturn(Collections.emptyList());
+
+        CdcServerConfig labelBlank = record("004", "raw-message-storage-strategy", "SECRET_RAW_004", "1", "RADIO",
+                optionsJson("{\"value\":\"NONE\",\"label\":\"　　\"}"));
+        labelBlank.setConfigName("　 ");
+        labelBlank.setConfigDesc(" 策略回退说明 ");
+
+        CdcServerConfig valueBlank = record("005", "raw-message-storage-strategy", "SECRET_RAW_005", "1", "RADIO",
+                optionsJson("{\"value\":\"　 \",\"label\":\"NONE\"}"));
+        valueBlank.setConfigName("配置005");
+
+        when(configMapper.selectList(any())).thenReturn(Arrays.asList(labelBlank, valueBlank));
+
+        MvcResult result = mockMvc.perform(get("/api/server-config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(40212))
+                .andExpect(jsonPath("$.message").value("中心端配置加载失败"))
+                .andExpect(jsonPath("$.data.errors[0].idServerConfig").value("004"))
+                .andExpect(jsonPath("$.data.errors[0].displayName").value(" 策略回退说明 "))
+                .andExpect(jsonPath("$.data.errors[0].reasons[0]")
+                        .value("第 1 个选项的 label 必须为非空白字符串"))
+                .andExpect(jsonPath("$.data.errors[1].idServerConfig").value("005"))
+                .andExpect(jsonPath("$.data.errors[1].displayName").value("配置005"))
+                .andExpect(jsonPath("$.data.errors[1].reasons[0]")
+                        .value("第 1 个选项的 value 必须为非空白字符串"))
+                .andReturn();
+
+        String body = body(result);
+        JsonNode root = objectMapper.readTree(body);
+        assertEquals(Collections.singletonList("errors"), fieldNames(root.get("data")));
+        assertEquals(2, root.get("data").get("errors").size());
+        assertEquals(1, root.get("data").get("errors").get(0).get("reasons").size());
+        assertEquals(1, root.get("data").get("errors").get(1).get("reasons").size());
+        assertFalse(body.contains("超出允许值域"));
+        assertFalse(body.contains("SECRET_RAW"));
+        assertFalse(body.contains("controlConfig"));
+        assertFalse(body.contains("configValue"));
+        assertFalse(body.contains("items"));
+        assertFalse(body.contains("serverId"));
+        assertFalse(body.contains("configCount"));
+        assertFalse(body.contains("categories"));
+        assertFalse(body.contains("　"));
+        assertFalse(body.contains(" "));
+        verify(serverMapper, times(1)).selectList(any());
+        verify(configMapper, times(1)).selectList(any());
+    }
+
+    @Test
     void get_retryAfterFix_returns200OnSecondCallAndReadsOncePerGet() throws Exception {
         when(serverMapper.selectList(any())).thenReturn(Collections.singletonList(server("S1")));
         when(categoryMapper.selectList(any())).thenReturn(Collections.emptyList());

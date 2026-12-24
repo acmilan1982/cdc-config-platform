@@ -3,6 +3,7 @@ package com.bsoft.cdcconfig.serverconfig.converter;
 import com.bsoft.cdcconfig.serverconfig.entity.CdcServerConfig;
 import com.bsoft.cdcconfig.serverconfig.entity.CdcServerConfigCategory;
 import com.bsoft.cdcconfig.serverconfig.enums.ServerConfigEditableKey;
+import com.bsoft.cdcconfig.serverconfig.util.ServerConfigBlank;
 import com.bsoft.cdcconfig.serverconfig.vo.ServerConfigCategoryVO;
 import com.bsoft.cdcconfig.serverconfig.vo.ServerConfigItemVO;
 
@@ -84,6 +85,6 @@ public final class ServerConfigConverter {
     }
 
     private static boolean isNonBlank(String value) {
-        return value != null && !value.trim().isEmpty();
+        return ServerConfigBlank.isNotBlank(value);
     }
 }

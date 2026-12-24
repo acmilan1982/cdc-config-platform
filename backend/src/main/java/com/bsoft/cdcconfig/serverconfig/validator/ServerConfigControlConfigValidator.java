@@ -2,6 +2,7 @@ package com.bsoft.cdcconfig.serverconfig.validator;
 
 import com.bsoft.cdcconfig.serverconfig.entity.CdcServerConfig;
 import com.bsoft.cdcconfig.serverconfig.enums.ServerConfigControlType;
+import com.bsoft.cdcconfig.serverconfig.util.ServerConfigBlank;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
@@ -53,7 +54,7 @@ public final class ServerConfigControlConfigValidator {
         String rawConfig = record.getControlConfig();
 
         if (card) {
-            if (rawConfig == null || rawConfig.trim().isEmpty()) {
+            if (ServerConfigBlank.isBlank(rawConfig)) {
                 return failure("缺少控件定义");
             }
         } else if (rawConfig == null) {
@@ -130,7 +131,7 @@ public final class ServerConfigControlConfigValidator {
             reasons.add("第 " + index + " 个选项缺少 value");
             return null;
         }
-        if (!valueNode.isTextual() || valueNode.asText().trim().isEmpty()) {
+        if (!valueNode.isTextual() || ServerConfigBlank.isBlank(valueNode.asText())) {
             reasons.add("第 " + index + " 个选项的 value 必须为非空白字符串");
             return null;
         }
@@ -143,7 +144,7 @@ public final class ServerConfigControlConfigValidator {
             reasons.add("第 " + index + " 个选项缺少 label");
             return;
         }
-        if (!labelNode.isTextual() || labelNode.asText().trim().isEmpty()) {
+        if (!labelNode.isTextual() || ServerConfigBlank.isBlank(labelNode.asText())) {
             reasons.add("第 " + index + " 个选项的 label 必须为非空白字符串");
         }
     }
