@@ -1,5 +1,7 @@
 # 中心端配置 API 契约设计（API）
 
+> [本轮分类卡片设计草案](#sc4-api)待审。此前各章的批准、实现与验收状态仅对应上一版。
+
 ## 1. 文档元数据与状态
 
 | 项目 | 值 |
@@ -310,3 +312,51 @@
 | 2026-08-28 | 候选调整（预验收）：`items` 按 `ID_SERVER_CONFIG ASC` 返回（SC-API-025/034）；`configKey` 不再承担排序职责（SC-API-027）；新增 SC-API-036 明确 `configDesc` 原样返回、真实换行经 JSON 标准转义传输；不新增接口、请求字段、响应字段或错误码；文档状态迁移为 `DRAFT_ADJUSTMENT_PENDING_USER_REVIEW`、实现状态迁移为 `IMPLEMENTED_ADJUSTMENT_PENDING`，66 条验收保持 NOT_RUN | SERVER-CONFIG-PRE-ACCEPTANCE-ADJUSTMENT-BASELINE-001（纯文档候选基线任务；待用户复审） |
 | 2026-08-28 | 批准收口（预验收调整基线）：文档状态由 `DRAFT_ADJUSTMENT_PENDING_USER_REVIEW` 迁移为 `APPROVED`；记录候选调整批准任务、批准日期、批准人（项目负责人）与 ChatGPT 最终复审通过提交 `b1c5349df43c73bc855b5ca8b3ea92acb6faa7ee`；两项调整内容不变（`configDesc` 真实换行安全显示、`ORDER BY ID_SERVER_CONFIG ASC`）；实现状态保持 `IMPLEMENTED_ADJUSTMENT_PENDING`（两项已批准调整代码尚未实现），66 条验收保持 `NOT_RUN`；`PENDING_USER_CONFIRMATION=0`；保留初始候选、R1、R2 全部历史 | SERVER-CONFIG-PRE-ACCEPTANCE-ADJUSTMENT-BASELINE-APPROVAL-001（项目负责人批准驱动的验收前调整基线收口；纯文档任务） |
 | 2026-08-29 | 最终收口：实现状态由 `IMPLEMENTED_ADJUSTMENT_PENDING` 迁移为 `IMPLEMENTED_ACCEPTED`；新增元数据行（验收用例状态/正式验收状态 = `66 PASSED / 0 FAILED（ACCEPTED）`、收口任务、收口日期、验收证据提交 `b5aeec2...`、项目负责人最终人工测试、`PENDING_USER_CONFIRMATION=0`）；接口契约（URL、请求/响应字段、排序 `ID_SERVER_CONFIG ASC`、`configDesc` 原样返回与换行传输、错误码）保持不变，仅收口实现/验收状态。历史变更记录中的 `NOT_STARTED`/`DRAFT_*`/`IMPLEMENTED_ADJUSTMENT_PENDING` 等历史状态原样保留 | SERVER-CONFIG-FORMAL-ACCEPTANCE-CLOSEOUT-001（纯文档正式验收收口；不修改代码/测试，不连接数据库，不重新执行验收） |
+
+<a id="sc4-api"></a>
+
+## 12. 分类查询及控件错误契约（2026-12-24 待审）
+
+`DRAFT_PENDING_USER_REVIEW` · 依据 [需求 §21](./REQUIREMENTS.md#sc-redesign) 与 [验收 §7](./ACCEPTANCE.md#sc-redesign-ac)，批准记录 `d1a9606e7169ea401ba7006d1bb14dcad5340795`。本章描述目标版本，获批后覆盖前文冲突条款，未涉及的契约延续。尚未实施或验收。
+
+### 12.1 GET /api/server-config
+
+沿用 HTTP 200 业务响应、code、message、data、timestamp 及 15 秒请求超时。先按 code 分支，再解释 data。仅扩展本功能的响应类型。未设置的可空属性可省略，前端按 null 处理。旧版 §7 错误码清单新增 40212。零个或多个中心端保留 40210、40211。
+
+| code=200 的 data 字段 | 类型 | 约定 |
+|---|---|---|
+| serverId / configCount | string / integer | 唯一中心端及记录总数，等于 items.length |
+| categories | array | 分类字典，含 categoryId、categoryName（非空字符串）、sortNo（整数）。无字典记录时为空数组 |
+| items | array | 全部配置，空配置返回 []。保留 idServerConfig、configKey、configDesc、configValue、editable，不返回 IS_EDITABLE |
+| items[].categoryId / configName | string，可空 | 原关联 ID 与标题，回退由页面处理 |
+| items[].sortNo | integer，可空 | 分类内部顺序，空值最后 |
+| items[].controlType | string，可空 | TEXT、INTEGER、SWITCH、RADIO、CHECKBOX。未知或不匹配时 editable=false |
+| items[].controlConfig | object，可空 | 卡片返回校验后的 options 数组所在对象，其他类型不传此属性。禁止下发原始 JSON 字符串 |
+
+**卡片契约**　RADIO、CHECKBOX 必须有对象根和非空 options 数组。每项为对象，value、label 必须是非空白字符串。value 精确匹配 [需求 §21.3](./REQUIREMENTS.md#sc-redesign) 中对应 Key 的枚举值，同组不得重复。初始化 label 与 value 一致，显示只读 label，保存只用 value。可选 description、tag、tagType 为字符串，tagType 限 success、warning、danger、info。忽略额外展示属性，不执行样式和脚本。普通控件不需要选项，NULL 合法，非空内容仍检查 JSON 对象格式。不能凭 options 给未知 Key 开放编辑。
+
+### 12.2 控件定义错误
+
+新增业务码 `40212 CONTROL_CONFIG_INVALID`。HTTP 200 下按业务分支展示，不触发全局请求错误提示。data 仅含非空 errors 数组，按记录 ID 升序，每条异常记录一项。idServerConfig、displayName 是字符串，名称按标题规则回退。reasons 为非空中文原因字符串数组，可指出数组位置和字段名，不回显原文、配置值、解析器异常或 SQL。示例为虚构的多项错误响应。
+
+```json
+{
+  "code": 40212,
+  "message": "中心端配置加载失败",
+  "data": {
+    "errors": [
+      {"idServerConfig":"004","displayName":"Kafka 原始消息存储策略","reasons":["JSON 格式错误"]},
+      {"idServerConfig":"008","displayName":"实时批量写入目标库类型","reasons":["第 2 个选项缺少 label","第 3 个选项的 value 重复"]}
+    ]
+  },
+  "timestamp":"2026-12-24T10:00:00"
+}
+```
+
+缺卡片定义、错误根类型、无有效数组、非对象选项、缺字段、类型错误、重复值、越界值或无效标签类型均按对应原因报告。缺少可解析父节点时只报该层错误，继续检查其余记录。当前值不合法不产生 40212，仍按正常数据返回，保留原值。
+
+现有 ApiResponse.fail 默认无 data。建议在本功能控制器捕获结构化定义异常，用响应对象的 setData 填充专用错误 VO，返回 ApiResponse<?>，不改全局异常处理。前端在功能 API 层区分成功、定义失败和其他错误，避免错误体误作 ServerConfigPageVO。验收检查实际序列化后的 HTTP 响应及重试，不能只验证异常对象。
+
+### 12.3 POST /api/server-config/save
+
+沿用 §6 的严格字段、批量上限 200、30 秒超时及原事务和错误码。根对象仅 items，每项仅 idServerConfig 和字符串 configValue。夹带 categoryId、controlConfig、editable 等整批 40227。003 接受 100～500，008 只识别 realtime-batch-enabled-database-types，旧键按 40422 拒绝。空值 40224、格式或范围错误 40226，保留既有判定顺序。只读标志或控件不兼容拒绝写入（40421）。POST 成功后由 GET 取最新数据，40212 不改变先前保存结论。

@@ -1,5 +1,7 @@
 # 中心端配置数据库使用设计（DATABASE）
 
+> [本轮分类卡片设计草案](#sc4-database)待审。此前各章的批准、实现与验收状态仅对应上一版。
+
 ## 1. 文档元数据与状态
 
 | 项目 | 值 |
@@ -206,3 +208,56 @@
 | 2026-08-28 | R1 实现事实修正：SC-DB-002 删除“本 Feature 全部读取/写入路径当前未实现”的旧事实，改为旧批准查询/保存/两表访问路径已实现（`IMPLEMENTED_REVIEWED`），本次数据库使用调整仅为查询排序改为 `ORDER BY ID_SERVER_CONFIG ASC`（`ADJUSTMENT_TARGET`），且 `CONFIG_DESC` 真实换行不需要数据库结构或写路径变化；SC-DB-050 的 `FUTURE_FEATURE_TARGET` 改为旧批准版本已实现的应用层规则；`DDL_STATUS=NONE`、数据库设计边界不变 | SERVER-CONFIG-PRE-ACCEPTANCE-ADJUSTMENT-BASELINE-001-R1（ChatGPT 远程复审发现跨文档实现前旧事实；纯文档 R1 精确修正，待用户复审） |
 | 2026-08-28 | 批准收口（预验收调整基线）：文档状态由 `DRAFT_ADJUSTMENT_PENDING_USER_REVIEW` 迁移为 `APPROVED`；记录候选调整批准任务、批准日期、批准人（项目负责人）与 ChatGPT 最终复审通过提交 `b1c5349df43c73bc855b5ca8b3ea92acb6faa7ee`；两项调整内容不变（`ORDER BY ID_SERVER_CONFIG ASC`、`CONFIG_DESC` 真实换行只读原样展示）；实现状态保持 `IMPLEMENTED_ADJUSTMENT_PENDING`（两项已批准调整代码尚未实现），66 条验收保持 `NOT_RUN`；`PENDING_USER_CONFIRMATION=0`；保留初始候选、R1、R2 全部历史；`DDL_STATUS=NONE`、数据库设计边界不变 | SERVER-CONFIG-PRE-ACCEPTANCE-ADJUSTMENT-BASELINE-APPROVAL-001（项目负责人批准驱动的验收前调整基线收口；纯文档任务） |
 | 2026-08-29 | 最终收口：实现状态由 `IMPLEMENTED_ADJUSTMENT_PENDING` 迁移为 `IMPLEMENTED_ACCEPTED`；SC-DB-002 当前有效正文同步更新为两项调整已实现并验收接受；新增元数据行（验收用例状态/正式验收状态 = `66 PASSED / 0 FAILED（ACCEPTED）`、收口任务、收口日期、验收证据提交 `b5aeec2...`、项目负责人最终人工测试、`PENDING_USER_CONFIRMATION=0`）。本行仅收口状态，不改动任何数据库使用规则、SQL 逻辑形态或编号，`DDL_STATUS` 仍为 `NONE`；历史变更记录中的 `NOT_STARTED`/`DRAFT_*`/`IMPLEMENTED_ADJUSTMENT_PENDING`/`ADJUSTMENT_TARGET` 等历史状态原样保留 | SERVER-CONFIG-FORMAL-ACCEPTANCE-CLOSEOUT-001（纯文档正式验收收口；不修改代码/测试，不连接数据库，不重新执行验收） |
+
+<a id="sc4-database"></a>
+
+## 19. 展示元数据与迁移（2026-12-24 待审）
+
+`DRAFT_PENDING_USER_REVIEW` · 依据 [需求 §21](./REQUIREMENTS.md#sc-redesign) 与 [验收 §7](./ACCEPTANCE.md#sc-redesign-ac)，批准记录 `d1a9606e7169ea401ba7006d1bb14dcad5340795`。本章描述目标版本，获批后覆盖前文冲突条款，未涉及的契约延续。尚未实施或验收。
+
+### 19.1 目标结构与维护责任
+
+原 §16 的无 DDL 结论适用于旧版本。新版本仅由独立授权迁移变更下列对象。运行程序不检查建表、不自动补列、不初始化、不提供元数据维护入口。沿用 Oracle 19c，字符串显式使用 BYTE 语义。
+
+| 表 | 字段 | 类型 | 约束与用途 |
+|---|---|---|---|
+| CDC_SERVER_CONFIG_CATEGORY（新表） | CATEGORY_ID | VARCHAR2(32 BYTE) | 主键，分类编码 |
+| 同上 | CATEGORY_NAME | VARCHAR2(128 BYTE) | NOT NULL，导航和表头共用 |
+| 同上 | SORT_NO | NUMBER(5) | NOT NULL，分类序号 |
+| CDC_SERVER_CONFIG（增列） | CATEGORY_ID | VARCHAR2(32 BYTE) | 可空，逻辑引用分类 |
+| 同上 | CONFIG_NAME | VARCHAR2(128 BYTE) | 可空，标题 |
+| 同上 | SORT_NO | NUMBER(5) | 可空，组内序号 |
+| 同上 | CONTROL_TYPE | VARCHAR2(32 BYTE) | 可空，控件类型 |
+| 同上 | CONTROL_CONFIG | VARCHAR2(4000 BYTE) | 可空，JSON 文本，应用层解析 |
+
+五列不设默认值，补齐新表及新增字段中文注释。保留 CONFIG_DESC 的 VARCHAR2(1024 BYTE) 与物理注释，仅调整内容。无物理外键、额外唯一约束、JSON 检查约束、独立选项表或额外业务索引。新增主键所需索引除外。
+
+### 19.2 读取与排序
+
+唯一中心端 1:N 配置，分类 1:N 配置，每条配置至多关联一个有效分类。分别读取分类与该 SERVER_ID 下全部配置，不能用内连接过滤孤立项。按分类编码精确匹配，空白或无对应记录归 OTHER，若 OTHER 不存在则补虚拟“其他配置”（序号 90），不得写回。过滤空组后按分类 SORT_NO、CATEGORY_ID 升序，组内按配置 SORT_NO 升序（空值最后）、ID_SERVER_CONFIG 字符串升序。编码比较不转数字，配置主键不随分类改变。
+
+### 19.3 初始化依据与复核
+
+[需求 §21.2–21.3](./REQUIREMENTS.md#sc-redesign) 的两张对照表及五类清单是唯一初始化依据。将选项按行序写入对应配置的 options 数组，value 与 label 同值，description 取表中文字，“—”表示省略 tag、tagType。下表只列核对点。
+
+| 分类 | 开发库 ID（按显示顺序） | 控件及核对点 |
+|---|---|---|
+| KAFKA | 001、002 | 两项 TEXT，只读 |
+| PERFORMANCE | 003、008 | INTEGER 与 CHECKBOX，008 三个小写选项 |
+| STORAGE | 004、005 | RADIO 分别三个、两个大写选项，保留推荐和慎用 |
+| DDL | 006、007 | 两项 SWITCH |
+| OTHER | 无 | 建字典行，空组隐藏 |
+
+仅 004、005、008 初始化 JSON，其余五行 CONTROL_CONFIG 为 NULL。按目标库字符集核验 LENGTHB，超限停止，不截断。数据库内不保存颜色。页面日常写入依旧只允许 CONFIG_VALUE，禁止通过保存接口维护本节字段。
+
+### 19.4 迁移、恢复与环境差异
+
+1. **只读预检。** 开发库报告中一表五列均不存在，8 行均属 Server001，未读取值。执行前重新核对身份、对象、列定义、主键、依赖及写入方是否使用不带列名的 INSERT。按实际中心端与 Key 确认每条目标记录，记录主键映射。不能假定生产 ID 与开发库相同。缺失、多匹配、旧键差异或部分结构已存在时列差异，禁止盲目重跑。
+2. **存量兼容。** 在另获授权的环境中检查 003 是否为 100～500 的合法整数，008 是否符合非空数据库类型集合及规范化规则。仅报告匹配数与异常原因。不能用默认值覆盖异常值。生产库由负责人安排人工执行。
+3. **备份与结构。** 协调暂停元数据维护，保存原结构、目标行原始说明、归属、键及本次涉及字段的变更前镜像，核对可读和可恢复。按批准脚本分步建表、加列及注释。Oracle DDL 存在隐式提交，每步核对元数据，失败停在已核实位置。
+4. **初始化。** 结构完成后单独开启 DML 事务，初始化五类及已核对目标记录。按主键、归属、Key 和变更前状态保护更新，每条必须命中一行。事务内复查映射、文案、排序、JSON 和非目标列不变，任一失败回滚 DML。提交后独立复查。不得修改 CONFIG_VALUE、CONFIG_KEY、IS_EDITABLE、SERVER_ID 或原主键。
+5. **恢复。** DML 提交后若需退回，先停止新版入口，检查是否有后续人工修改。按镜像只恢复本轮变更字段，避免覆盖后来保存的业务值。出现差异先核实。结构回退须单独审查依赖和授权，不自动删表删列。旧程序仍有 003 范围及 008 Key 差异，切回前复核可用性。
+
+### 19.5 项目级数据库基线影响
+
+待物理变更获准、执行并复核后，更新 docs/database 下 README、SCHEMA、tables/CDC_SERVER_CONFIG.md，新增 tables/CDC_SERVER_CONFIG_CATEGORY.md。RELATIONS 补分类逻辑关联，CODE_VALUES 核对控件码、008 Key 与 003 新范围，DATA_PROFILE 区分环境快照，VERIFICATION 补结构及孤立关联核验，CHANGELOG 按实际执行登记。同步检查项目 ARCHITECTURE、DOMAIN_GLOSSARY 和 PROJECT_STATUS 中的对象数与功能描述。当前仅评估，不将目标结构记为现状。
