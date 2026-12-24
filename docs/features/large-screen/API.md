@@ -1,6 +1,6 @@
 # 镜像数据采集统计 · 接口设计
 
-状态：`APPROVED`。2026-12-07，依据 [R01～R12](REQUIREMENTS.md) 和 [A01～A12](ACCEPTANCE.md) 编制。2026-12-08 负责人确认接口设计无误，审阅版本 `e1bd3785eb09ce6f7ead2f618f4e879a557beef7`。本文描述目标实现，现场核验和验收待执行。
+状态：`APPROVED`。2026-12-07，依据 [R01～R12](REQUIREMENTS.md) 和 [A01～A12](ACCEPTANCE.md) 编制。2026-12-08 负责人确认接口设计无误，审阅版本 `e1bd3785eb09ce6f7ead2f618f4e879a557beef7`。本文描述目标实现，现场核验和验收待执行。2026-12-24 最终状态（`LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001`）：接口已实现并可用，只读核对 `GET /api/large-screen/dashboard` 返回 HTTP 200 及预期字段，`/large-screen` 页面可用；上句“待执行”为批准时点历史记录。2026-12-24 负责人接受当前实现并批准本次功能调整验收收口，实现状态 `IMPLEMENTED_ACCEPTED`；正式验收状态与接受范围以 [ACCEPTANCE 收尾记录](ACCEPTANCE.md#flush-acceptance-closeout)为准。健康检查统一使用 `GET /api/health` 并验证响应内容，不能仅依据 HTTP 200；`/actuator/health` 返回 SPA 页面不能作为健康检查证据。
 
 ## 请求与兼容范围
 

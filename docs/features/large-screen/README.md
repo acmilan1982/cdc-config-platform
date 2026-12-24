@@ -2,17 +2,27 @@
 
 [项目基线入口](../../baseline/README.md) → [功能总索引](../README.md) → 数据同步统计大屏
 
+## 当前阶段与验收边界（2026-12-24）
+
+- **阶段与最终决定。** 2026-12-24 项目负责人接受大屏 Kafka 统计写入优化及展示优化当前实现，批准本次功能调整验收收口；本次功能调整实现状态记为 `IMPLEMENTED_ACCEPTED`。任务 `LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001` 已完成证据复核、基线修订与发布，记录见[验收收尾报告](reports/LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001/REPORT.md)与 [ACCEPTANCE 收尾记录](ACCEPTANCE.md#flush-acceptance-closeout)。实现接受不等同于单项正式验收全部执行，也不代表已完成生产部署。
+- **实现事实。** Kafka 跨批聚合与按时间写入已实现并合入；开发库统一迁移已完成，配置八列为单行任务 `LARGE_SCREEN_KAFKA_STATS`，最终配置为 `ENABLED=1`、`BATCH_SIZE=1000`、`FLUSH_INTERVAL_SECONDS=60`；沿用 Dashboard 接口与页面，未新增配置入口。B 版界面与展示优化已实现，展示实现状态为 `IMPLEMENTED_ACCEPTED`。
+- **验收分类（24 项，互斥）。** 正式验收执行状态 `PASS` 3 项：A50、A58、A59。A03、A48、A49、A51、A52、A53、A54、A55、A56、A57、A60、A61、A63 共 13 项保持真实执行状态 `NOT_RUN`，负责人接受已有验证证据及剩余覆盖缺口，不再安排专项补测。A65～A70 共 6 项正式执行状态保持 `NOT_RUN`，负责人接受现有展示实现、自动化测试、浏览器验证及此前人工目测成果，不再安排补测。A62 仅取消真实 Oracle 并发竞争专项实测，保留已有模拟 CAS 冲突、重复提交保护及恢复测试证据，正式状态保持 `NOT_RUN`，不将整个 A62 描述为取消。A64 正式取消新旧版本性能对照，保留原编号及取消原因，正式状态保持 `NOT_RUN`，不计入 `PASS`。A03 历史子项 `BLOCKED` 保留为历史事实，不再作为当前必须执行的待办。缺少证据 0 项。
+- **配置与只读现场观察。** 最终配置为 `ENABLED=1`、`BATCH_SIZE=1000`、`FLUSH_INTERVAL_SECONDS=60`。最近一次只读现场观察：Oracle `NEXT_OFFSET=207455460 → 207653903`；Kafka 采样 `end=207653903`；采样后位点与末端一致，积压距离 0；该观察仅代表该采样时点，不推断后续实时状态。
+- **健康检查。** 使用 `/api/health` 核对后端健康状态并验证响应内容（JSON 返回 `status=UP` 等），不能仅依据 HTTP 200；`/actuator/health` 返回 SPA 页面，不能作为健康检查证据。
+- **资源与独立运维事项。** 隔离库 `LSA03TR01` 六张表、8 个专用 Topic `cdc.a03tr01.t01`～`t08`、K1 归属记录、四份迁移备份对象，以及 R1/R2/R4/R6/R8、R1 合并验证、A60 等受限脱敏证据继续保留；临时测试资源清理列为独立后续运维事项，不作为本次功能实现接受的阻塞条件，未获另行授权前不清理。
+- **历史说明。** 下文各任务表保留当时回传与审批时点的记录；其中“待执行”“待回传”“正式判定待复核”等属于当时状态，当前状态以本节及 [ACCEPTANCE 收尾记录](ACCEPTANCE.md#flush-acceptance-closeout)为准。文末早期建档章节中已被取代的旧统计链路与页面适配说明仅作追溯，现行实现见 Kafka 专项、B 版与展示优化章节。
+
 ## 大屏展示优化（2026-12-22）
 
 **实现已接受（`IMPLEMENTED_ACCEPTED`）。** [初版](prompts/LARGE-SCREEN-DISPLAY-OPTIMIZATION-001.md) 与 [R1](prompts/LARGE-SCREEN-DISPLAY-OPTIMIZATION-001-R1.md) 合并于 `9432f74`，负责人已在开发环境目测并接受展示效果。[R2](prompts/LARGE-SCREEN-DISPLAY-OPTIMIZATION-001-R2.md) 修正分时峰值边界避让，最终代码 `7633bf82f99c9891313663461214364786a1a642` 已通过远程源码复审。此结论限前端展示，不代表生产发布。
 
 - [R47～R51](REQUIREMENTS.md#display-optimization) 涵盖中央动态单位及居中、左侧两张机构卡、双图峰值和精确悬停、七日曲线及目标库整数错误量。详见[实现入口](DESIGN.md#display-design)与[现行界面](UI.md#display-ui)。沿用 `/large-screen`、`GET /api/large-screen/dashboard`、原刷新机制及数据源，未改变接口、表结构或统计事务。
-- [A65～A70 证据与状态](ACCEPTANCE.md#display-checks) 已回写。R1 定向测试 130 项、浏览器检查 76 项及 R2 定向测试 40 项均通过。正式执行状态仍为 `NOT_RUN`，不重复累计各轮用例。既有最小布局高度 900px 限制保留。
-- Kafka 专项步骤 5 测试适配 R3 已通过源码复审，环境预检及 K1 回传复审通过。首轮真实 IT 因测试驱动误报超时停止，超时修正 R1 已通过复审。第二轮在 T01 提交后的 SID 断言处失败，R3 已修正并通过源码复审。第三轮 T01 通过，T02 在异常类型断言处停止。R5 已通过源码复审。第四轮 T01～T07 通过，T08B 在新引擎提交时触发旧回调。R7 已通过源码复审。R8 单独补测 T08 通过。事务测试证据已整理。开发环境合并验证已回传。开发后端两次异常终止恢复的回传复审通过。当前任务 [步骤 7 正式验收及基线收尾](prompts/LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001.md)，整理已有证据并提交负责人审阅。A03 历史子项仍为 `BLOCKED`，A48～A70 正式执行仍为 `NOT_RUN`，不沿用历史写入授权。
+- [A65～A70 证据与状态](ACCEPTANCE.md#display-checks) 已回写。R1 定向测试 130 项、浏览器检查 76 项及 R2 定向测试 40 项均通过。2026-12-24 负责人最终验收决定：接受现有展示实现、自动化测试、浏览器验证及此前人工目测成果，不再安排补测；正式执行状态保持 `NOT_RUN`，不记为 `PASS`，不重复累计各轮用例。既有最小布局高度 900px 限制保留。
+- Kafka 专项步骤 5 测试适配 R3 已通过源码复审，环境预检及 K1 回传复审通过。首轮真实 IT 因测试驱动误报超时停止，超时修正 R1 已通过复审。第二轮在 T01 提交后的 SID 断言处失败，R3 已修正并通过源码复审。第三轮 T01 通过，T02 在异常类型断言处停止。R5 已通过源码复审。第四轮 T01～T07 通过，T08B 在新引擎提交时触发旧回调。R7 已通过源码复审。R8 单独补测 T08 通过。事务测试证据已整理。开发环境合并验证已回传。开发后端两次异常终止恢复的回传复审通过。步骤 7 [正式验收及基线收尾](prompts/LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001.md) 已于 2026-12-24 完成验收收口：[报告](reports/LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001/REPORT.md)与 [ACCEPTANCE 收尾记录](ACCEPTANCE.md#flush-acceptance-closeout)记录 24 项证据索引与最终决定。正式状态：A50、A58、A59 为 `PASS`；其余 21 项保持 `NOT_RUN`（A03、A48、A49、A51～A57、A60、A61、A63 及 A65～A70 由负责人接受现有证据/实现及覆盖缺口、不再补测；A62 仅取消真实并发专项实测；A64 取消性能对照）；A03 历史子项 `BLOCKED` 保留为历史事实，不沿用历史写入授权。
 
 ## Kafka 跨批聚合与按时间写入（2026-12-21 修订）
 
-负责人已批准[需求 R40～R46](REQUIREMENTS.md#flush-requirements)、[验收 A48～A64](ACCEPTANCE.md#flush-acceptance)、[技术设计](DESIGN.md#timed-flush-design)及[数据库设计](DATABASE.md#timed-flush-database)。12 月 18 日原需求批准记录见 `05009fc`，设计审阅版本为 `b7a81c5277c70a130adc5cf0bf4fb555d0ff622e`。开发库已完成跨批聚合、按时间提交改造及单实例联调，17 项专项正式验收均为 `NOT_RUN`。沿用 Dashboard 接口及页面，不新增配置入口。
+负责人已批准[需求 R40～R46](REQUIREMENTS.md#flush-requirements)、[验收 A48～A64](ACCEPTANCE.md#flush-acceptance)、[技术设计](DESIGN.md#timed-flush-design)及[数据库设计](DATABASE.md#timed-flush-database)。12 月 18 日原需求批准记录见 `05009fc`，设计审阅版本为 `b7a81c5277c70a130adc5cf0bf4fb555d0ff622e`。开发库已完成跨批聚合、按时间提交改造及单实例联调；2026-12-24 最终验收：A50、A58、A59 正式 `PASS`，其余 14 项专项保持 `NOT_RUN` 并记录负责人接受决定或批准取消范围（见上节与 [ACCEPTANCE 收尾记录](ACCEPTANCE.md#flush-acceptance-closeout)）。沿用 Dashboard 接口及页面，不新增配置入口。
 
 **2026-12-21 已批准修订。** 退役 Oracle 日志扫描统计，清理其专属代码、对象和历史行。两个参数使用可空 `NUMBER(9,0)`，Java 用 Integer 接收并在启动时兜底。批量范围 100～10000，写入间隔 10～3600 秒。保留 Kafka 配置、统计结果和位点。
 
@@ -27,7 +37,7 @@
 | 3 | 清理旧链路残余代码，改造映射、启动校验、告警、跨批聚合、计时与恢复。隔离编译、测试及远程复审。 | R1 已发布，远程源码复审通过 |
 | 4 | 停旧实例，按 01 → 02 → 03 完成开发迁移并核对八列、Kafka 五表和位点。单实例启动验证续读与 SQL。 | 已完成，见[真实消费联调报告](reports/LARGE-SCREEN-KAFKA-FLUSH-DEV-RUNTIME-001/REPORT.md) |
 | 5 | 适配 A03 测试与 O2-A 五项修正，完成离线验证和复审。后续真实操作按包另批。 | 测试适配 R3 已发布并通过源码复审，O2-A 离线阶段完成 |
-| 6 | 按批准范围执行 A48～A64 和关联回归，留存故障恢复及性能对照证据。隔离资源清理另批，负责人批准后收口。 | R6 的 T01～T07 与 R8 的 T08 分轮通过，正在整理证据及验收缺口。正式验收和资源清理尚未完成。 |
+| 6 | 按批准范围执行 A48～A64 和关联回归，留存故障恢复及性能对照证据。隔离资源清理另批，负责人批准后收口。 | R6 的 T01～T07 与 R8 的 T08 分轮通过；R1 合并验证与 A60 开发强杀完成；证据与验收缺口已整理，见[收尾报告](reports/LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001/REPORT.md)。2026-12-24 负责人已批准本次功能调整验收收口；临时测试资源清理列为独立后续运维事项，另批安排。 |
 
 ### 已下发任务
 
@@ -61,11 +71,11 @@
 | 6 · T08 专项补测 R8 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R8](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R8.md) | 保留 R6 的 T01～T07 结果，单独执行 T08A、T08B 串行恢复测试并比对其他任务快照。 | 2026-12-23 `bd998bb` 回传 T08 单方法 1/1 通过。新增 6 条、累计 55 条，T08A/B 位点 9/12，合计 9 行位点、58 行汇总。T01～T07 六表差异 0。授权结束，现场保留。 |
 | 6 · 事务测试证据整理 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-CLOSEOUT-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-CLOSEOUT-001.md) | 核对 R6、R8 脱敏证据，整理综合报告和 A03、A48～A70 证据清单。 | 已发布 `b6e123e`，见[综合报告](reports/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-CLOSEOUT-001/REPORT.md)和[证据清单](reports/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-CLOSEOUT-001/EVIDENCE.md)。R6、R8 分轮取证，未改变正式验收状态。 |
 | 6 · 真实验证准备 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-VALIDATION-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-VALIDATION-001.md) | A49/A50 配置生效、A60 隔离进程异常终止恢复、A63 页面刷新。 | 2026-12-24 [准备材料](reports/LARGE-SCREEN-KAFKA-FLUSH-REAL-VALIDATION-001/APPROVAL.md) 已发布 `1910351`。只读预检完成，原执行计划不直接采用。K1 ID 来自历史记录，未实时重取。 |
-| 6 · 开发环境合并验证 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-VALIDATION-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-VALIDATION-001-R1.md) | A49 代表性边界、A50 参数与重启、A63 页面刷新。直接使用开发 CDC 一行配置及业务积压，最终恢复配置，保留正常统计进度。 | 2026-12-24 `b8479d0` 执行回传已复审。99/3601 生效 100/3600，禁用时无消费。旧、新实例首提交分别约 60.083s、120.101s，位点 169546828→177434483→186537238。配置八列恢复，五表、API、页面终态一致。隐藏暂停、恢复与失败保留已观察。A49 非全矩阵，A63 连续可见周期及跨提交证据待归档核实，未作正式判定。 |
-| 6 · 开发后端强杀恢复 | [LARGE-SCREEN-KAFKA-FLUSH-A60-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-A60-001.md) | 复用现有后端、开发 CDC 与日志 Topic，观察多批未提交和提交后两次真实异常退出及重启。 | 2026-12-24 `048c907` 回传复审通过。两次重启分别从 202755488、203500422 恢复，终止前后对应六表快照差异均为 0。开发实例自然流量，未做独立逐消息核算，正式判定待复核。 |
-| 7 · 专项验收收尾 | [LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001.md) | 复核 A03、A48～A70 共 24 项，记录服务与积压快照，按需更新功能基线及一份报告。 | 2026-12-24 已批准整理，待回传。不重复测试，不清理资源。成果发布及最终接受另批。 |
+| 6 · 开发环境合并验证 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-VALIDATION-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-VALIDATION-001-R1.md) | A49 代表性边界、A50 参数与重启、A63 页面刷新。直接使用开发 CDC 一行配置及业务积压，最终恢复配置，保留正常统计进度。 | 2026-12-24 `b8479d0` 执行回传已复审。99/3601 生效 100/3600，禁用时无消费。旧、新实例首提交分别约 60.083s、120.101s，位点 169546828→177434483→186537238。配置八列恢复，五表、API、页面终态一致。隐藏暂停、恢复与失败保留已观察。A49 非全矩阵、A63 连续可见周期及跨提交证据缺口已记录；2026-12-24 最终验收 A50 正式 `PASS`，A49、A63 保持 `NOT_RUN` 并由负责人接受现有证据及缺口、不再补测。 |
+| 6 · 开发后端强杀恢复 | [LARGE-SCREEN-KAFKA-FLUSH-A60-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-A60-001.md) | 复用现有后端、开发 CDC 与日志 Topic，观察多批未提交和提交后两次真实异常退出及重启。 | 2026-12-24 `048c907` 回传复审通过。两次重启分别从 202755488、203500422 恢复，终止前后对应六表快照差异均为 0。已完成两次开发环境真实 SIGKILL 验证；开发实例自然流量，未做独立逐消息核算，与原隔离方案及独立逐消息账本差异保留；2026-12-24 最终验收 A60 保持 `NOT_RUN`，负责人接受现有证据及缺口、不再补测。 |
+| 7 · 专项验收收尾 | [LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001.md) | 复核 A03、A48～A70 共 24 项，记录服务与积压快照，按需更新功能基线及一份报告。 | 2026-12-24 完成验收收口：[报告](reports/LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001/REPORT.md)、ACCEPTANCE 收尾记录及功能文档最终状态说明已发布。A50、A58、A59 正式 `PASS`；其余 21 项保持 `NOT_RUN` 并记录负责人接受决定或批准取消范围。未重复测试、写入或清理。 |
 
-负责人已确认不再安排离线测试，其他项目复用已有证据并保留缺口。取消 A62 真实并发专项实测，保留既有 CAS 单测证据。取消 A64 新旧版本性能对照。正式基线待统一回写，取消项不计为通过。
+2026-12-24 负责人已确认不再安排离线测试，其他项目复用已有证据并接受缺口。A62 仅取消真实 Oracle 并发竞争专项实测，保留模拟 CAS 冲突、重复提交保护及恢复测试证据，不将整个 A62 描述为取消。A64 正式取消新旧版本性能对照，保留原编号及取消原因。取消项不计为通过。正式基线已统一回写，见 [ACCEPTANCE 收尾记录](ACCEPTANCE.md#flush-acceptance-closeout)。
 
 ### 现行迁移入口（2026-12-21 负责人确认）
 
@@ -83,7 +93,7 @@
 
 **备份验证结果（登记提交 `38d939a`）。** Agent 报告身份核验 16/16，七份元数据和一份原值备份已受限保存在仓库外，正式导出解码通过，独立在线逐字段核对 24/24 一致。已留存六表一致语句快照，仅供观察。完整读取的 `CDC.MV_CDC_STATS` 未发现目标配置依赖，外部动态依赖仍未知。原配置核验不覆盖本次新增的历史行及专用对象清理，不能替代恢复演练或专项验收。
 
-**A03 接续状态。** 下文原任务及 R1、R2 行记录各自当时的结果。按负责人转交的现场报告，O1 首次段 C 失败后，R2 修订及 O1-C 单独只读复核通过，O1 整体 PASSED，保留两次证据。O2-A 的 13 个测试文件已在 `14cf7fe` 提交，复审结论为 `CHANGES_REQUIRED`。原 A03 历史子项仍为 `BLOCKED`，真实 T01～T08 未执行。旧审批窗口不沿用。
+**A03 接续状态。** 下文原任务及 R1、R2 行记录各自当时的结果。按负责人转交的现场报告，O1 首次段 C 失败后，R2 修订及 O1-C 单独只读复核通过，O1 整体 PASSED，保留两次证据。O2-A 的 13 个测试文件已在 `14cf7fe` 提交，复审结论为 `CHANGES_REQUIRED`。原 A03 历史子项仍为 `BLOCKED`，真实 T01～T08 未执行。旧审批窗口不沿用。（2026-12-24 最终验收：历史 `BLOCKED` 保留为历史事实，不再作为当前必须执行的待办；R6/R8 已取得真实事务回滚、提交后异常及恢复证据，负责人接受现有验证证据及未覆盖缺口，不再安排专项补测。）
 
 ## Kafka SASL 认证适配
 
@@ -107,7 +117,7 @@
 
 ## 当前调整 · 全息箭头版 B 视觉改版
 
-B 版整屏、R1～R4 及 R4 补充修订均已在开发服务器实现并自测，并随本任务提交。2026-12-14 经负责人在 Windows、1K 普通最大化、Chrome 环境下完成零值页面视觉验收并通过，页面名称确认为「数据同步观测中心」。2026-12-15 项目负责人完成 R5 真实非零数据页面人工目测，确认页面效果符合预期，人工视觉验收通过，当前 B 版 UI 设计冻结；12 月 17 日负责人认可 R1 阶段 A 的 1K、2K 页面效果，整体功能正式验收与基线收口尚未完成，历史 A03 子项仍为 BLOCKED。以[全息箭头版 B 原稿](evidence/design-reference/large-screen-holographic-arrow-b.html)为视觉参照，见[改版需求](REQUIREMENTS.md#全息箭头版-b-改版需求)、[专项验收](ACCEPTANCE.md#全息箭头版-b-专项验收)、[界面设计](UI.md#全息箭头版-b-界面设计)和[字段映射](DESIGN.md#全息箭头版-b-前端设计)。
+B 版整屏、R1～R4 及 R4 补充修订均已在开发服务器实现并自测，并随本任务提交。2026-12-14 经负责人在 Windows、1K 普通最大化、Chrome 环境下完成零值页面视觉验收并通过，页面名称确认为「数据同步观测中心」。2026-12-15 项目负责人完成 R5 真实非零数据页面人工目测，确认页面效果符合预期，人工视觉验收通过，当前 B 版 UI 设计冻结；12 月 17 日负责人认可 R1 阶段 A 的 1K、2K 页面效果。2026-12-24 负责人已批准本次大屏 Kafka 写入优化及展示调整的功能调整验收收口，实现状态 `IMPLEMENTED_ACCEPTED`；A03 历史子项 `BLOCKED` 保留为历史事实，不再作为当前必须执行的待办；该收口不改变本句所述其他范围或生产部署状态。以[全息箭头版 B 原稿](evidence/design-reference/large-screen-holographic-arrow-b.html)为视觉参照，见[改版需求](REQUIREMENTS.md#全息箭头版-b-改版需求)、[专项验收](ACCEPTANCE.md#全息箭头版-b-专项验收)、[界面设计](UI.md#全息箭头版-b-界面设计)和[字段映射](DESIGN.md#全息箭头版-b-前端设计)。
 
 | 步骤 | 任务 | 目的 | 状态 |
 | --- | --- | --- | --- |
@@ -116,7 +126,7 @@ B 版整屏、R1～R4 及 R4 补充修订均已在开发服务器实现并自测
 | B 版零值显示与机构清单修正（R2） | [LARGE-SCREEN-B-UI-001-R2](prompts/LARGE-SCREEN-B-UI-001-R2.md) | 按启用 SOURCE 配置生成接入机构清单与机构数（R17），统一六面板标题、微调拓扑间距并在分时图当前小时竖线直接标注时刻（R18） | 实现与真实零值自测已完成，见 [REPORT](reports/LARGE-SCREEN-B-UI-001-R2/REPORT.md)；2026-12-14 零值视觉验收通过；已随本次发布提交 |
 | B 版链路、零值与万条展示修订（R3） | [LARGE-SCREEN-B-UI-001-R3](prompts/LARGE-SCREEN-B-UI-001-R3.md) | 对照 B 原稿放大拓扑可见主体约 25%～35% 并恢复双段流光（R19/R20）；机构名称限宽、横条扩展与目标库整行截取（R21）；提亮中性环与分时零值文案（R22/R23）；四面板统一万条换算、精确悬停与 A24 临界舍入（R24） | 实现与真实零值自测已完成，见 [REPORT](reports/LARGE-SCREEN-B-UI-001-R3/REPORT.md)；2026-12-14 零值视觉验收通过；已随本次发布提交 |
 | B 版流光、零值与页头修订（R4） | [LARGE-SCREEN-B-UI-001-R4](prompts/LARGE-SCREEN-B-UI-001-R4.md) | 全息流光改为覆盖整段拓扑舞台、按节点可见净距 90% 绘制并均匀分散箭头/辅助曲线（R25）；分时零值隐藏纵轴与分割线并以不透明遮罩防止绿线穿字（R26）；七日纵轴固定整数万、峰值「…万」，分时纵轴整数万优先自适应（R27）；页头按方案 A 重排日期·星期·分隔线·时间（R28）；补充修订：趋势图单位移至左上、七日峰值标签动态避让边界 | 实现与真实零值自测已完成（含 R4 补充修订），见 [REPORT](reports/LARGE-SCREEN-B-UI-001-R4/REPORT.md)；2026-12-14 零值视觉验收通过；已随本次发布提交 |
-| B 版非零页面细节（R5） | [LARGE-SCREEN-B-UI-001-R5](prompts/LARGE-SCREEN-B-UI-001-R5.md) | [R37～R39](REQUIREMENTS.md#b-版-r5-非零页面细节)、[A45～A47](ACCEPTANCE.md#b-版-r5-专项验收)。成功率字号、机构滚动停留、今日目标库名称取 ORG。 | 已实现并合入主工作区，随 `LARGE-SCREEN-B-UI-001-R5-PUBLISH` 正式发布并完成运行环境切换（8080/5173 运行最新发布），见 [REPORT](reports/LARGE-SCREEN-B-UI-001-R5/REPORT.md)；A45～A47 自动化/浏览器验证 PASS；2026-12-15 负责人真实非零页面视觉验收通过，当前 B 版 UI 设计冻结；切换后曾从 Oracle 位点 65142029 恢复等待（WAITING_END），后续验证见上方 SASL 任务表，整体正式验收尚未收口，A03 历史子项仍 BLOCKED。 |
+| B 版非零页面细节（R5） | [LARGE-SCREEN-B-UI-001-R5](prompts/LARGE-SCREEN-B-UI-001-R5.md) | [R37～R39](REQUIREMENTS.md#b-版-r5-非零页面细节)、[A45～A47](ACCEPTANCE.md#b-版-r5-专项验收)。成功率字号、机构滚动停留、今日目标库名称取 ORG。 | 已实现并合入主工作区，随 `LARGE-SCREEN-B-UI-001-R5-PUBLISH` 正式发布并完成运行环境切换（8080/5173 运行最新发布），见 [REPORT](reports/LARGE-SCREEN-B-UI-001-R5/REPORT.md)；A45～A47 自动化/浏览器验证 PASS；2026-12-15 负责人真实非零页面视觉验收通过，当前 B 版 UI 设计冻结；切换后曾从 Oracle 位点 65142029 恢复等待（WAITING_END），后续验证见上方 SASL 任务表；2026-12-24 本次大屏 Kafka 写入优化及展示调整已由负责人批准功能调整验收收口；A03 历史子项 `BLOCKED` 保留为历史事实；整体其他范围与生产部署结论不变。 |
 
 当前状态：
 
@@ -127,7 +137,7 @@ B 版整屏、R1～R4 及 R4 补充修订均已在开发服务器实现并自测
 - B 版 R5 真实非零页面负责人视觉验收：2026-12-15 通过；当前 B 版 UI 设计冻结。
 - 真实非零数据端到端复验：R5 真实非零页面人工目测已通过；12 月 16 日实时增量已完成技术核对，12 月 17 日固定积压恢复页面截图已获认可。
 - Kafka SASL 认证适配：需求、验收标准和设计已批准；001（`572d570`）及 R1（`223c058`）已发布并复审通过。002（`e6505f3`）已通过 A30。003 已完成恢复及实时增量技术验证，R1 阶段 A 完成后已按期停机，阶段 B 未执行；R2 离线复核已完成并经负责人复审，报告与复核证据已随 `LARGE-SCREEN-KAFKA-SASL-003-R2-PUBLISH` 发布；整体正式验收尚未收口。
-- 整体功能正式验收与基线收口：尚未收口（待完成）；历史 A03 子项仍为 BLOCKED。
+- 整体功能正式验收与基线收口：2026-12-24 负责人已批准本次大屏 Kafka 写入优化及展示调整的功能调整验收收口，实现状态 `IMPLEMENTED_ACCEPTED`；本次调整单项执行状态以 [ACCEPTANCE 收尾记录](ACCEPTANCE.md#flush-acceptance-closeout)为准，A03 历史子项 `BLOCKED` 保留为历史事实，不宣称已完成生产部署。
 
 ## 当前调整 · Kafka 统计与页面内容
 
@@ -144,16 +154,16 @@ B 版整屏、R1～R4 及 R4 补充修订均已在开发服务器实现并自测
 
 ### 本轮后续步骤
 
-第 1 步开发库核验及建表已完成，R1 远端复审通过（`bb7488a`）。第 2 步 R2 远端代码复审通过（`2aacfa4`），真实 Kafka 与 Oracle 写入联调待执行。第 3 步 R2 远端复审通过（`4a6e5e7`），开发库已实测大屏查询和快照语句复用同一 Oracle 会话。第 4 步 R1 远端复审通过（`d09c36d`）。`LARGE_SCREEN_KAFKA_STATS` 配置缺项已在阶段二按授权补建。第 5 步已执行 A01～A12：`PASS` 12（A03 子项 `BLOCKED`），并完成阶段二真实开发日志端到端展示与 Oracle/API/页面三面对账；第 6 步待负责人目测确认。
+第 1 步开发库核验及建表已完成，R1 远端复审通过（`bb7488a`）。第 2 步 R2 远端代码复审通过（`2aacfa4`），真实 Kafka 与 Oracle 写入联调后续已完成。第 3 步 R2 远端复审通过（`4a6e5e7`），开发库已实测大屏查询和快照语句复用同一 Oracle 会话。第 4 步 R1 远端复审通过（`d09c36d`）。`LARGE_SCREEN_KAFKA_STATS` 配置缺项已在阶段二按授权补建。第 5 步已执行 A01～A12：`PASS` 12（A03 子项 `BLOCKED`），并完成阶段二真实开发日志端到端展示与 Oracle/API/页面三面对账；第 6 步负责人目测已确认。2026-12-24 已完成本次功能调整验收收口，现行状态见本节顶部及 [ACCEPTANCE 收尾记录](ACCEPTANCE.md#flush-acceptance-closeout)。
 
 | 顺序 | 步骤 | 完成条件 | 状态 |
 | --- | --- | --- | --- |
-| 1 | 开发库核表与建表 | 对照 [DATABASE](DATABASE.md) 核对相关表、约束与任务配置，创建并复核缺表，交付核验结果及供生产人工执行的建表 SQL。 | 开发库核验及建表已完成，R1 远端复审通过；`LARGE_SCREEN_KAFKA_STATS` 配置缺项需在启动真实消费前另行处理 |
-| 2 | Kafka 消费与汇总写入 | 按 [DESIGN](DESIGN.md) 实现配置取值、单分区消费、五表增量与进度同事务提交、异常恢复；移除 Oracle 日志大屏统计，验证日志查询仍可用。 | R2 远端代码复审通过（`2aacfa4`），真实消费与写入联调待执行；`LARGE_SCREEN_KAFKA_STATS` 配置缺项待真实消费前处理 |
+| 1 | 开发库核表与建表 | 对照 [DATABASE](DATABASE.md) 核对相关表、约束与任务配置，创建并复核缺表，交付核验结果及供生产人工执行的建表 SQL。 | 开发库核验及建表已完成，R1 远端复审通过；`LARGE_SCREEN_KAFKA_STATS` 配置缺项后续已在阶段二按授权补建。 |
+| 2 | Kafka 消费与汇总写入 | 按 [DESIGN](DESIGN.md) 实现配置取值、单分区消费、五表增量与进度同事务提交、异常恢复；移除 Oracle 日志大屏统计，验证日志查询仍可用。 | R2 远端代码复审通过（`2aacfa4`）；真实消费与写入联调后续已完成，配置缺项已补建（见本轮后续任务及上节验收状态）。 |
 | 3 | 大屏查询接口 | 按 [API](API.md) 完成单接口一致快照查询，核对全量清单、零值、小时序列及字段调整。 | R2 远端复审通过（`4a6e5e7`） |
 | 4 | 页面与菜单入口 | 按 [UI](UI.md) 完成新标签页入口、三栏展示、悬停滚动、刷新与异常状态，并完成前后端联调和自测。 | R1 远端复审通过（`d09c36d`） |
-| 5 | 实现复审与验收 | 复核实际代码差异及测试证据，按 [ACCEPTANCE](ACCEPTANCE.md) 执行 A01～A12，记录各项结果，提交 1920 × 1080 实际页面供负责人目测。 | 已执行：`PASS` 12、`FAIL` 0、`BLOCKED` 0、`NOT_RUN` 0（A03 子项 `BLOCKED`）；见 [REPORT](reports/LARGE-SCREEN-ACCEPTANCE-001/REPORT.md)；负责人目测待确认 |
-| 6 | 批准与基线收口 | 处理复审与验收发现，按实际复验结果取得负责人确认，更新功能状态及受影响的项目级基线，核对文档与实现一致性。 | 待执行 |
+| 5 | 实现复审与验收 | 复核实际代码差异及测试证据，按 [ACCEPTANCE](ACCEPTANCE.md) 执行 A01～A12，记录各项结果，提交 1920 × 1080 实际页面供负责人目测。 | 已执行：`PASS` 12、`FAIL` 0、`BLOCKED` 0、`NOT_RUN` 0（A03 子项 `BLOCKED`）；见 [REPORT](reports/LARGE-SCREEN-ACCEPTANCE-001/REPORT.md)；负责人目测已确认 |
+| 6 | 批准与基线收口 | 处理复审与验收发现，按实际复验结果取得负责人确认，更新功能状态及受影响的项目级基线，核对文档与实现一致性。 | 已完成：2026-12-24 负责人批准本次功能调整验收收口，状态与证据见 [ACCEPTANCE 收尾记录](ACCEPTANCE.md#flush-acceptance-closeout)。 |
 
 ### 实施任务登记
 
@@ -179,6 +189,8 @@ B 版整屏、R1～R4 及 R4 补充修订均已在开发服务器实现并自测
 
 后续修正任务单独登记。交付后在原任务行回写结果。
 
+2026-12-24 最终验收决定：上述 A03 专项历史 `BLOCKED` 记录保留为历史事实，不再作为当前必须执行的待办；负责人接受 R6/R8 现有证据及未覆盖缺口，不再安排补测。
+
 ## 当前功能与验收范围
 
 平台通过独立路由 `/large-screen` 展示数据同步统计，见[路由定义](../../../frontend/src/router/index.ts)和[大屏页面](../../../frontend/src/views/large-screen/LargeScreenPage.vue)。本轮已在[侧栏菜单配置](../../../frontend/src/config/menu.ts)「运行监控」下登记「数据同步统计大屏」，以新标签打开独立大屏；直接访问独立路由仍可进入。
@@ -195,15 +207,17 @@ B 版整屏、R1～R4 及 R4 补充修订均已在开发服务器实现并自测
 
 ## 当前统计链路与后续调整
 
-当前后台任务分别从 CDC_LOG_CORRECT 和 CDC_LOG_ERROR 读取日志并汇总，写入统计结果表。页面通过查询接口读取统计结果；覆盖规模还使用探针、数据源和订阅配置。
+> 以下早期建档内容包含已被取代的历史说明：Oracle 日志表扫描统计及动态批量已由 2026-12-21 批准的 Kafka 跨批聚合与按时间写入取代；页面适配自 B 版 R1 起改为 CSS 布局，展示优化 R1/R2 更新了单位、图表与目标库错误量规则。本段及“当前日志表统计实现”“现行查询与页面规则”中与现状不一致处仅作历史追溯；现行实现以本文上方 Kafka 专项、B 版与展示优化章节及 [DESIGN](DESIGN.md)、[UI](UI.md) 为准。
+
+早期方案中后台任务分别从 CDC_LOG_CORRECT 和 CDC_LOG_ERROR 读取日志并汇总，写入统计结果表。页面通过查询接口读取统计结果；覆盖规模还使用探针、数据源和订阅配置。
 
 负责人已确认后续改由后台消费 Kafka 独立日志 Topic，汇总后写入统计表，供大屏查询。此项为计划调整。新任务位点和更新时间的目标规则见本轮设计。
 
 ## 当前日志表统计实现
 
 - **统计维度。** TABLE 键由源数据源 ID、源 Schema、源表名去除首尾空白后用英文句点连接。任一项缺失时归入 `__UNIDENTIFIED_TABLE__`，组合键长度超过 256 时抛出异常。见[维度键实现](../../../backend/src/main/java/com/bsoft/cdcconfig/largescreen/stats/config/DimKeyBuilder.java)。
-- **批次与恢复。** 正确日志和错误日志分别调整批大小。有积压且本轮成功跑满批次数时，在未超时的情况下增加批大小；超时结束时，仅对仍有积压、未失败且完成过非空批次的流减少批大小。统计结果写入和水位条件更新在同一批次事务中提交，恢复从已提交的水位继续。见[批大小调整](../../../backend/src/main/java/com/bsoft/cdcconfig/largescreen/stats/lifecycle/DynamicBatchSizeManager.java)和[单批事务](../../../backend/src/main/java/com/bsoft/cdcconfig/largescreen/stats/executor/BatchTransactionExecutor.java)。
-- **调度与告警。** 正常启动时按配置的启动延迟和固定间隔调度。启动配置加载失败时记录 ERROR，统计任务不启动，60 秒后开始按 60 秒固定延迟记录 WARN。见[调度实现](../../../backend/src/main/java/com/bsoft/cdcconfig/largescreen/stats/lifecycle/StatsScheduler.java)。
+- **批次与恢复。** 正确日志和错误日志分别调整批大小。有积压且本轮成功跑满批次数时，在未超时的情况下增加批大小；超时结束时，仅对仍有积压、未失败且完成过非空批次的流减少批大小。统计结果写入和水位条件更新在同一批次事务中提交，恢复从已提交的水位继续。历史类 `DynamicBatchSizeManager`、`BatchTransactionExecutor` 已随旧统计链路退役删除，不再保留源码链接。
+- **调度与告警。** 正常启动时按配置的启动延迟和固定间隔调度。启动配置加载失败时记录 ERROR，统计任务不启动，60 秒后开始按 60 秒固定延迟记录 WARN。历史类 `StatsScheduler` 已随旧统计链路退役删除，不再保留源码链接。
 
 ## 现行查询与页面规则
 

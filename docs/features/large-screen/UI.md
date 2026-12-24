@@ -26,7 +26,7 @@
 
 ## 全息箭头版 B 界面设计
 
-状态：APPROVED。2026-12-10，负责人批准界面设计及字段映射。记录编号 LARGE-SCREEN-B-DESIGN-APPROVAL-001，审阅底本 5cf7d94dcf1d98cf433d1702d716c47d071889c5。本轮验收待执行。
+状态：APPROVED。2026-12-10，负责人批准界面设计及字段映射。记录编号 LARGE-SCREEN-B-DESIGN-APPROVAL-001，审阅底本 5cf7d94dcf1d98cf433d1702d716c47d071889c5。本轮验收待执行。2026-12-24 最终状态（`LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001`）：B 版界面及展示优化已实现，负责人已完成零值、非零页面目测及展示实现接受；上句“本轮验收待执行”为批准时点历史记录。2026-12-24 负责人最终验收决定：接受现有展示实现、自动化测试、浏览器验证及此前人工目测成果，不再安排补测；A65～A70 正式执行状态保持 `NOT_RUN`，不记为 `PASS`，实现状态为 `IMPLEMENTED_ACCEPTED`，详见 [ACCEPTANCE 收尾记录](ACCEPTANCE.md#flush-acceptance-closeout)。
 
 | 区域 | 设计 |
 | --- | --- |

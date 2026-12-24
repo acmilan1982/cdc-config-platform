@@ -76,7 +76,9 @@
 
 2026-12-21 · `APPROVED` · 负责人批准旧统计退役、统一迁移、参数精度及 Java 兜底规则。以下修订以 `38d939a` 为起点，取代此前冲突条款。实施与正式验收待执行，数据库及服务操作另批。
 
-对应 [R40～R46](REQUIREMENTS.md#flush-requirements)、[A48～A64](ACCEPTANCE.md#flush-acceptance) 和[消费设计](DESIGN.md#timed-flush-design)。需求批准基准 `05009fc664eec66e614cca82a35e485fe9b01f3d`。本节描述目标结构。开发库已完成原配置核查，新增清理范围待补核。本节替代前文仅加载启停和批量的规则。原位点表和五张结果表结构不变。
+对应 [R40～R46](REQUIREMENTS.md#flush-requirements)、[A48～A64](ACCEPTANCE.md#flush-acceptance) 和[消费设计](DESIGN.md#timed-flush-design)。需求批准基准 `05009fc664eec66e614cca82a35e485fe9b01f3d`。本节描述目标结构。开发库已完成原配置核查及统一迁移，历史清理与隔离资源事项另批。本节替代前文仅加载启停和批量的规则。原位点表和五张结果表结构不变。
+
+2026-12-24 最终状态（`LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001`）：开发库统一迁移已执行并回传配置八列、五表与位点逐值零差异，四份备份对象保留；上句“待补核”及前文“待执行”为批准时点的历史记录。最近只读核对现行开发库配置为单行 `LARGE_SCREEN_KAFKA_STATS`、`ENABLED=1`、`BATCH_SIZE=1000`、`FLUSH_INTERVAL_SECONDS=60`。2026-12-24 负责人最终验收：A50 正式 `PASS`；A48、A49 保持 `NOT_RUN`，负责人接受现有验证证据及剩余覆盖缺口，不再安排专项补测。本次功能调整实现状态记为 `IMPLEMENTED_ACCEPTED`，批准验收收口；不宣称完成生产部署。目标结构、迁移规则与清理范围另行审批的约束不变；临时测试资源清理列为独立后续运维事项，不作为本次功能实现接受的阻塞条件。
 
 ### CDC_STATS_TASK_CONFIG 目标结构（A48～A50）
 
