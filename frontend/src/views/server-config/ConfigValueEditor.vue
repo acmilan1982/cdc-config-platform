@@ -123,6 +123,12 @@
     <div v-if="editable && invalidReason" class="invalid-hint" role="alert">
       {{ invalidReason }}
     </div>
+    <!-- P01：定义正常但当前值非法时展示原始字符串；有效时不渲染 -->
+    <div v-if="showRawEcho" class="invalid-raw">
+      <span class="invalid-raw-label">原值</span>
+      <code class="invalid-raw-value" :class="{ 'is-empty': rawEchoIsEmpty }">{{ rawEchoText }}</code>
+      <span v-if="rawEchoIsWhitespaceOnly" class="invalid-raw-note">（纯空白字符）</span>
+    </div>
     <div v-if="editable && checkHint" class="invalid-hint" role="alert">
       {{ checkHint }}
     </div>
@@ -192,6 +198,19 @@ const invalidReason = computed(() => {
   }
   return `当前值无效：${validation.value.reason ?? '配置值不符合要求'}`
 })
+
+// ---- P01 非法原值回显（仅展示原始字符串，不 trim、不拆分、不反推）----
+const showRawEcho = computed(
+  () => editable.value && !validation.value.ok && controlType.value !== 'INTEGER',
+)
+const rawEchoIsEmpty = computed(() => {
+  const raw: unknown = props.value
+  return raw == null || raw === ''
+})
+const rawEchoText = computed(() => (rawEchoIsEmpty.value ? '（空值）' : String(props.value)))
+const rawEchoIsWhitespaceOnly = computed(
+  () => !rawEchoIsEmpty.value && isBlank(props.value),
+)
 
 // ---- SWITCH ----
 const switchState = computed(() => (validation.value.ok ? (validation.value.canonical as string) : null))
@@ -715,6 +734,54 @@ function onIntegerInput(event: Event) {
   line-height: 1.5;
   color: #b45309;
   overflow-wrap: anywhere;
+}
+
+.invalid-raw {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 6px;
+  min-width: 0;
+}
+
+.invalid-raw-label {
+  flex: 0 0 auto;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #64748b;
+}
+
+.invalid-raw-value {
+  display: inline-block;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px 8px;
+  box-sizing: border-box;
+  border: 1px solid #fde68a;
+  border-radius: 6px;
+  background: #fffbeb;
+  color: #92400e;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.invalid-raw-value.is-empty {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #64748b;
+  font-family: inherit;
+}
+
+.invalid-raw-note {
+  flex: 0 0 auto;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #b45309;
 }
 
 @container server-config (max-width: 640px) {

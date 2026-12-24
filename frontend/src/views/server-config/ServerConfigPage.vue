@@ -135,6 +135,11 @@
         <div v-if="saveError" class="save-error" role="alert">
           保存失败：{{ saveError }}
         </div>
+
+        <!-- 全页实际变更超过单次保存上限 -->
+        <div v-if="saveLimitExceeded" class="save-limit-warning" role="alert">
+          当前有 {{ dirtyCount }} 项配置变更，超过单次保存上限 {{ MAX_SAVE_ITEMS }} 项，请减少修改后再保存。
+        </div>
       </div>
 
       <!-- 正常空配置 -->
@@ -303,7 +308,9 @@ import type {
 import ConfigValueEditor from './ConfigValueEditor.vue'
 import SaveConfirmDialog from './SaveConfirmDialog.vue'
 import {
+  MAX_SAVE_ITEMS,
   createRequestSequence,
+  exceedsSaveLimit,
   expectedControlType,
   groupConfigItems,
   isBlank,
@@ -337,8 +344,8 @@ const definitionErrors = ref<ServerConfigLoadErrorVO[] | null>(null)
 const definitionRetryFailure = ref('')
 const savedBeforeDefinitionError = ref(false)
 
-/** 未保存输入，按 idServerConfig 索引；仅保存与原始值不等价的输入。 */
-const edits = ref<Record<string, string>>({})
+/** 未保存输入，按 idServerConfig 字符串精确索引；仅保存与原始值不等价的输入。 */
+const edits = ref<Map<string, string>>(new Map())
 const currentCategoryId = ref<string | null>(null)
 
 const saving = ref(false)
@@ -374,11 +381,11 @@ const rowStates = computed<Map<string, RowState>>(() => {
   for (const item of items.value) {
     const id = String(item.idServerConfig)
     const editable = isItemEditable(item)
+    const edit = edits.value.get(id)
     const value = editable
-      ? edits.value[id] ?? item.configValue ?? ''
+      ? edit ?? item.configValue ?? ''
       : item.configValue ?? ''
     const validation = validateAndNormalize(item.configKey, value)
-    const edit = edits.value[id]
     const dirty = editable && edit !== undefined && !sameValue(item, edit)
     const invalid = editable && !validation.ok
     map.set(id, {
@@ -480,10 +487,13 @@ const canRevert = computed(
     !loading.value,
 )
 
+const saveLimitExceeded = computed(() => exceedsSaveLimit(dirtyCount.value))
+
 const canSave = computed(
   () =>
     dirtyCount.value > 0 &&
     invalidCount.value === 0 &&
+    !saveLimitExceeded.value &&
     !saving.value &&
     !reloadFailedAfterSave.value &&
     !loading.value,
@@ -493,7 +503,7 @@ const changes = computed<SaveChange[]>(() =>
   dirtyRows.value.map((item) => {
     const id = String(item.idServerConfig)
     const state = stateFor(item)
-    const edit = edits.value[id] ?? item.configValue ?? ''
+    const edit = edits.value.get(id) ?? item.configValue ?? ''
     return {
       idServerConfig: item.idServerConfig,
       displayName: resolveDisplayName(item),
@@ -537,9 +547,9 @@ function onEdit(id: string, value: string) {
   }
   const key = String(item.idServerConfig)
   if (sameValue(item, value)) {
-    delete edits.value[key]
+    edits.value.delete(key)
   } else {
-    edits.value[key] = value
+    edits.value.set(key, value)
   }
 }
 
@@ -547,7 +557,7 @@ function revert() {
   if (!canRevert.value) {
     return
   }
-  edits.value = {}
+  edits.value.clear()
 }
 
 function openConfirm() {
@@ -572,7 +582,7 @@ function applyPageData(data: ServerConfigPageVO, preserveCategory: boolean) {
     previousId !== null &&
     nextGroups.some((group) => group.categoryId === previousId)
   page.value = data
-  edits.value = {}
+  edits.value.clear()
   loadError.value = null
   definitionErrors.value = null
   definitionRetryFailure.value = ''
@@ -586,7 +596,7 @@ function applyPageData(data: ServerConfigPageVO, preserveCategory: boolean) {
 
 function showDefinitionErrors(errors: ServerConfigLoadErrorVO[], afterSave: boolean) {
   page.value = null
-  edits.value = {}
+  edits.value.clear()
   currentCategoryId.value = null
   confirmVisible.value = false
   saveError.value = ''
@@ -600,7 +610,7 @@ function showDefinitionErrors(errors: ServerConfigLoadErrorVO[], afterSave: bool
 
 function clearLoadedState() {
   page.value = null
-  edits.value = {}
+  edits.value.clear()
   currentCategoryId.value = null
   definitionErrors.value = null
   definitionRetryFailure.value = ''
@@ -717,19 +727,23 @@ async function doSave() {
   const payload = dirtyRows.value.map((item) => {
     const state = stateFor(item)
     const id = String(item.idServerConfig)
-    const edit = edits.value[id] ?? item.configValue ?? ''
+    const edit = edits.value.get(id) ?? item.configValue ?? ''
     return {
       idServerConfig: item.idServerConfig,
       configValue: state?.canonical ?? edit,
     }
   })
+  if (payload.length === 0 || exceedsSaveLimit(payload.length)) {
+    confirmVisible.value = false
+    return
+  }
   saving.value = true
   saveError.value = ''
   try {
     const res = await saveServerConfig({ items: payload })
     if (res.code === 200) {
       ElMessage.success('保存成功')
-      edits.value = {}
+      edits.value.clear()
       confirmVisible.value = false
       await reloadAfterSave()
     } else {
@@ -1056,7 +1070,8 @@ onBeforeUnmount(() => {
 }
 
 .save-reload-error,
-.save-error {
+.save-error,
+.save-limit-warning {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1082,6 +1097,12 @@ onBeforeUnmount(() => {
   color: #b91c1c;
   background: #fef2f2;
   border: 1px solid #fecaca;
+}
+
+.save-limit-warning {
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
 }
 
 .retry-load-btn {

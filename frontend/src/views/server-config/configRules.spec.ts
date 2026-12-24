@@ -9,11 +9,13 @@ import {
   createRequestSequence,
   DB_TYPE_ORDER,
   editorMeta,
+  exceedsSaveLimit,
   expectedControlType,
   groupConfigItems,
   isBlank,
   isControlCompatible,
   isItemEditable,
+  MAX_SAVE_ITEMS,
   orderDbTypes,
   OTHER_CATEGORY_ID,
   OTHER_CATEGORY_NAME,
@@ -378,5 +380,16 @@ describe('请求序号守卫（SC-RD §5）', () => {
     expect(seq.isCurrent(second)).toBe(false)
     const third = seq.begin()
     expect(seq.isCurrent(third)).toBe(true)
+  })
+})
+
+describe('保存批量上限（SC-API-041 · R1 P02）', () => {
+  it('单次保存上限为 200，刚好 200 允许，201 起拒绝', () => {
+    expect(MAX_SAVE_ITEMS).toBe(200)
+    expect(exceedsSaveLimit(0)).toBe(false)
+    expect(exceedsSaveLimit(1)).toBe(false)
+    expect(exceedsSaveLimit(200)).toBe(false)
+    expect(exceedsSaveLimit(201)).toBe(true)
+    expect(exceedsSaveLimit(1000)).toBe(true)
   })
 })

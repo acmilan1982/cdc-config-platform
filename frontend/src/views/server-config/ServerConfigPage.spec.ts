@@ -258,6 +258,17 @@ async function setRadio(w: PageWrapper, id: string, value: string) {
   await flushPromises()
 }
 
+/** 同步触发当前可见行的 SWITCH 点击，避免大批量用例逐行等待渲染。 */
+async function toggleSwitches(w: PageWrapper, limit?: number) {
+  const buttons = w.findAll('.switch-control')
+  const count = limit === undefined ? buttons.length : Math.min(limit, buttons.length)
+  for (let i = 0; i < count; i += 1) {
+    const el = buttons[i].element as HTMLElement
+    el.click()
+  }
+  await flushPromises()
+}
+
 let successSpy: MockInstance
 let errorSpy: MockInstance
 
@@ -1692,6 +1703,806 @@ describe('非法当前值、跨组定位与修正（SC-RDAC-23）', () => {
   })
 })
 
+describe('R1 P01 非法当前值原文回显与修正（SC-RDAC-23 补充）', () => {
+  function invalidEchoPage(): ServerConfigPageVO {
+    const items: ServerConfigItemVO[] = [
+      cfg({
+        idServerConfig: '001',
+        configKey: 'auto-create-table',
+        configName: '非法布尔',
+        configValue: 'TRUE',
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 1,
+        controlType: 'SWITCH',
+      }),
+      cfg({
+        idServerConfig: '002',
+        configKey: 'raw-message-storage-strategy',
+        configName: '非法单选',
+        configValue: 'ZIP',
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 2,
+        controlType: 'RADIO',
+        controlConfig: { options: storageOptions },
+      }),
+      cfg({
+        idServerConfig: '003',
+        configKey: 'realtime-batch-enabled-database-types',
+        configName: '多选大小写与未知值',
+        configValue: 'DORIS,Postgres',
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 3,
+        controlType: 'CHECKBOX',
+        controlConfig: { options: dbOptions },
+      }),
+      cfg({
+        idServerConfig: '004',
+        configKey: 'realtime-batch-enabled-database-types',
+        configName: '多选空 token',
+        configValue: 'doris,,mysql',
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 4,
+        controlType: 'CHECKBOX',
+        controlConfig: { options: dbOptions },
+      }),
+      cfg({
+        idServerConfig: '005',
+        configKey: 'realtime-batch-enabled-database-types',
+        configName: '多选末尾逗号',
+        configValue: 'doris,oracle,',
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 5,
+        controlType: 'CHECKBOX',
+        controlConfig: { options: dbOptions },
+      }),
+      cfg({
+        idServerConfig: '006',
+        configKey: 'realtime-batch-enabled-database-types',
+        configName: '多选空值',
+        configValue: '',
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 6,
+        controlType: 'CHECKBOX',
+        controlConfig: { options: dbOptions },
+      }),
+      cfg({
+        idServerConfig: '007',
+        configKey: 'realtime-batch-enabled-database-types',
+        configName: '多选纯空白',
+        configValue: '   ',
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 7,
+        controlType: 'CHECKBOX',
+        controlConfig: { options: dbOptions },
+      }),
+      cfg({
+        idServerConfig: '008',
+        configKey: 'realtime-batch-enabled-database-types',
+        configName: '多选 HTML 字样',
+        configValue: '<b>x</b>',
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 8,
+        controlType: 'CHECKBOX',
+        controlConfig: { options: dbOptions },
+      }),
+      cfg({
+        idServerConfig: '009',
+        configKey: 'auto-create-table',
+        configName: '布尔长文本',
+        configValue: 'x'.repeat(120),
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 9,
+        controlType: 'SWITCH',
+      }),
+      cfg({
+        idServerConfig: '010',
+        configKey: 'tableRowDeleteStrategy',
+        configName: '存储合法项',
+        configValue: 'DELETE',
+        editable: true,
+        categoryId: 'STORAGE',
+        sortNo: 1,
+        controlType: 'RADIO',
+        controlConfig: { options: deleteOptions },
+      }),
+    ]
+    return {
+      serverId: 'Server001',
+      configCount: items.length,
+      categories: [cat('KAFKA', 'Kafka 配置', 1), cat('STORAGE', '存储配置', 2)],
+      items,
+    }
+  }
+
+  it('非法原值按原始字符串展示且不改写，空值/纯空白/空 token/HTML/长文本可辨识，不产生脏值', async () => {
+    mockedFetch.mockResolvedValue(success(invalidEchoPage()))
+    const w = await mountPage()
+
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.findAll('.row-tag--dirty')).toHaveLength(0)
+    expect(w.find('.revert-btn').attributes('disabled')).toBeDefined()
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+    expect(w.find('.invalid-locate').text()).toContain('共 9 项配置值无效')
+
+    const raw001 = rowById(w, '001')
+    expect(raw001.find('.switch-text').text()).toBe('未确定')
+    expect(raw001.find('.switch-control').attributes('aria-checked')).toBe('mixed')
+    expect(raw001.find('.invalid-hint').text()).toContain('当前值无效')
+    expect(raw001.find('.invalid-raw-value').text()).toBe('TRUE')
+
+    const raw002 = rowById(w, '002')
+    expect(raw002.findAll('.option-card.is-selected')).toHaveLength(0)
+    expect(raw002.find('.invalid-hint').exists()).toBe(true)
+    expect(raw002.find('.invalid-raw-value').text()).toBe('ZIP')
+
+    const raw003 = rowById(w, '003')
+    expect(raw003.find('.unknown-tokens').text()).toContain('未知类型：postgres')
+    expect((raw003.find('input[value="doris"]').element as HTMLInputElement).checked).toBe(true)
+    expect(raw003.find('.invalid-raw-value').text()).toBe('DORIS,Postgres')
+
+    const raw004 = rowById(w, '004')
+    expect((raw004.find('input[value="doris"]').element as HTMLInputElement).checked).toBe(true)
+    expect((raw004.find('input[value="mysql"]').element as HTMLInputElement).checked).toBe(true)
+    expect(raw004.find('.unknown-tokens').exists()).toBe(false)
+    expect(raw004.find('.invalid-raw-value').text()).toBe('doris,,mysql')
+
+    const raw005 = rowById(w, '005')
+    expect((raw005.find('input[value="doris"]').element as HTMLInputElement).checked).toBe(true)
+    expect((raw005.find('input[value="oracle"]').element as HTMLInputElement).checked).toBe(true)
+    expect(raw005.find('.invalid-raw-value').text()).toBe('doris,oracle,')
+
+    const raw006 = rowById(w, '006')
+    expect(raw006.find('.invalid-hint').text()).toBe('至少选择一种')
+    expect(raw006.find('.invalid-raw-value').classes()).toContain('is-empty')
+    expect(raw006.find('.invalid-raw-value').text()).toBe('（空值）')
+    expect(
+      raw006
+        .findAll('input[type="checkbox"]')
+        .every((i) => !(i.element as HTMLInputElement).checked),
+    ).toBe(true)
+
+    const raw007 = rowById(w, '007')
+    expect(raw007.find('.invalid-raw-value').classes()).not.toContain('is-empty')
+    expect(raw007.find('.invalid-raw-value').element.textContent).toBe('   ')
+    expect(raw007.find('.invalid-raw-note').text()).toBe('（纯空白字符）')
+
+    const raw008 = rowById(w, '008')
+    expect(raw008.find('.invalid-raw-value b').exists()).toBe(false)
+    expect(raw008.find('.invalid-raw-value').element.textContent).toBe('<b>x</b>')
+
+    const raw009 = rowById(w, '009')
+    expect(raw009.find('.invalid-raw-value').text()).toBe('x'.repeat(120))
+
+    // 切换分类不产生修改，返回后原文与非法状态保持不变
+    await selectCategory(w, '存储配置')
+    expect(w.find('.invalid-raw').exists()).toBe(false)
+    await selectCategory(w, 'Kafka 配置')
+    expect(rowById(w, '001').find('.switch-text').text()).toBe('未确定')
+    expect(rowById(w, '003').find('.invalid-raw-value').text()).toBe('DORIS,Postgres')
+    expect(rowById(w, '004').find('.invalid-raw-value').text()).toBe('doris,,mysql')
+    expect(rowById(w, '005').find('.invalid-raw-value').text()).toBe('doris,oracle,')
+    expect(rowById(w, '006').find('.invalid-raw-value').text()).toBe('（空值）')
+    expect(rowById(w, '007').find('.invalid-raw-value').element.textContent).toBe('   ')
+    expect(rowById(w, '008').find('.invalid-raw-value').element.textContent).toBe('<b>x</b>')
+    expect(rowById(w, '009').find('.invalid-raw-value').text()).toBe('x'.repeat(120))
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.findAll('.row-tag--dirty')).toHaveLength(0)
+    expect(w.find('.invalid-locate').text()).toContain('共 9 项配置值无效')
+  })
+
+  it('仅在用户主动修正后更新值与错误计数；确认框核对原值与规范新值；撤销恢复非法原值与错误', async () => {
+    const page = samplePage()
+    page.items[0] = { ...page.items[0], configValue: 'TRUE' }
+    page.items[3] = { ...page.items[3], configValue: 'DORIS,Postgres' }
+    mockedFetch.mockResolvedValue(success(page))
+    const w = await mountPage()
+
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.find('.invalid-locate').text()).toContain('共 2 项配置值无效')
+    expect(rowById(w, '001').find('.invalid-raw-value').text()).toBe('TRUE')
+    expect(rowById(w, '001').find('.switch-text').text()).toBe('未确定')
+
+    await rowById(w, '001').find('.switch-control').trigger('click')
+    await flushPromises()
+    expect(rowById(w, '001').find('.switch-text').text()).toBe('已开启')
+    expect(rowById(w, '001').find('.invalid-raw').exists()).toBe(false)
+    expect(rowById(w, '001').find('.invalid-hint').exists()).toBe(false)
+    expect(rowById(w, '001').find('.row-tag--dirty').exists()).toBe(true)
+    expect(w.find('.summary-dirty-pill').text()).toBe('1 项未保存')
+    expect(w.find('.invalid-locate').text()).toContain('共 1 项配置值无效')
+
+    await selectCategory(w, '性能配置')
+    expect(rowById(w, '004').find('.invalid-raw-value').text()).toBe('DORIS,Postgres')
+    await setCheckbox(w, '004', 'mysql', true)
+    expect(rowById(w, '004').find('.invalid-raw').exists()).toBe(false)
+    expect(rowById(w, '004').find('.invalid-hint').exists()).toBe(false)
+    expect(rowById(w, '004').find('.unknown-tokens').exists()).toBe(false)
+    expect(w.find('.invalid-locate').exists()).toBe(false)
+    expect(w.find('.summary-dirty-pill').text()).toBe('2 项未保存')
+    expect(w.find('.save-btn').attributes('disabled')).toBeUndefined()
+
+    await clickSaveAll(w)
+    expect(dialogOf(w).props('visible')).toBe(true)
+    const changes = w.findAll('.change-item')
+    expect(changes).toHaveLength(2)
+    expect(changes[0].find('.change-name').text()).toBe('自动建表')
+    expect(changes[0].find('.change-from').text()).toBe('TRUE')
+    expect(changes[0].find('.change-to').text()).toBe('true')
+    expect(changes[1].find('.change-name').text()).toBe('实时批量写入目标库类型')
+    expect(changes[1].find('.change-from').text()).toBe('DORIS,Postgres')
+    expect(changes[1].find('.change-to').text()).toBe('doris,mysql')
+    await dialogOf(w).find('.confirm-cancel').trigger('click')
+    await flushPromises()
+    expect(mockedSave).not.toHaveBeenCalled()
+
+    await w.find('.revert-btn').trigger('click')
+    await flushPromises()
+    expect(rowById(w, '004').find('.invalid-raw-value').text()).toBe('DORIS,Postgres')
+    expect(rowById(w, '004').find('.invalid-hint').exists()).toBe(true)
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.find('.invalid-locate').text()).toContain('共 2 项配置值无效')
+    await selectCategory(w, 'Kafka 配置')
+    expect(rowById(w, '001').find('.switch-text').text()).toBe('未确定')
+    expect(rowById(w, '001').find('.invalid-raw-value').text()).toBe('TRUE')
+    expect(rowById(w, '001').find('.row-tag--dirty').exists()).toBe(false)
+  })
+})
+
+describe('R1 P02 保存上限按全页实际变更计算（SC-API-041）', () => {
+  function bulkEditablePage(): ServerConfigPageVO {
+    const items: ServerConfigItemVO[] = []
+    for (let i = 1; i <= 101; i += 1) {
+      const id = `A-${String(i).padStart(3, '0')}`
+      items.push(
+        cfg({
+          idServerConfig: id,
+          configKey: 'auto-create-table',
+          configName: `A 开关 ${i}`,
+          configValue: 'false',
+          editable: true,
+          categoryId: 'KAFKA',
+          sortNo: i,
+          controlType: 'SWITCH',
+        }),
+      )
+    }
+    for (let i = 1; i <= 99; i += 1) {
+      const id = `P-${String(i).padStart(3, '0')}`
+      items.push(
+        cfg({
+          idServerConfig: id,
+          configKey: 'auto-create-table',
+          configName: `P 开关 ${i}`,
+          configValue: 'false',
+          editable: true,
+          categoryId: 'PERFORMANCE',
+          sortNo: i,
+          controlType: 'SWITCH',
+        }),
+      )
+    }
+    items.push(
+      cfg({
+        idServerConfig: 'P-100',
+        configKey: 'snapshotBatchSize',
+        configName: 'P 批次大小',
+        configValue: '500',
+        editable: true,
+        categoryId: 'PERFORMANCE',
+        sortNo: 100,
+        controlType: 'INTEGER',
+      }),
+    )
+    return {
+      serverId: 'Server001',
+      configCount: items.length,
+      categories: [cat('KAFKA', 'Kafka 配置', 1), cat('PERFORMANCE', '性能配置', 2)],
+      items,
+    }
+  }
+
+  it('跨组 201 项可编辑记录中 200 项实际变更允许确认，恰好一次 POST 且每项仅含主键与规范值', async () => {
+    mockedFetch.mockResolvedValue(success(bulkEditablePage()))
+    mockedSave.mockResolvedValue(okSave())
+    const w = await mountPage()
+
+    await toggleSwitches(w, 100)
+    await selectCategory(w, '性能配置')
+    await toggleSwitches(w)
+    await rowById(w, 'P-100').find('.integer-input').setValue(' 150 ')
+    await flushPromises()
+
+    expect(w.find('.summary-dirty-pill').text()).toBe('200 项未保存')
+    expect(w.find('.save-limit-warning').exists()).toBe(false)
+    expect(w.find('.save-btn').attributes('disabled')).toBeUndefined()
+
+    await clickSaveAll(w)
+    expect(dialogOf(w).props('visible')).toBe(true)
+    expect(w.findAll('.change-item')).toHaveLength(200)
+    await clickConfirm(w)
+
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+    const request = mockedSave.mock.calls[0][0]
+    expect(Object.keys(request)).toEqual(['items'])
+    expect(request.items).toHaveLength(200)
+    const ids = request.items.map((item) => item.idServerConfig)
+    expect(new Set(ids).size).toBe(200)
+    expect(ids).not.toContain('A-101')
+    for (const item of request.items) {
+      expect(Object.keys(item).sort()).toEqual(['configValue', 'idServerConfig'])
+    }
+    expect(request.items.find((item) => item.idServerConfig === 'P-100')).toEqual({
+      idServerConfig: 'P-100',
+      configValue: '150',
+    })
+    expect(
+      request.items
+        .filter((item) => item.idServerConfig !== 'P-100')
+        .every((item) => item.configValue === 'true'),
+    ).toBe(true)
+    expect(mockedFetch).toHaveBeenCalledTimes(2)
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+  }, 20000)
+
+  it('201 项实际变更明确提示当前数、上限与减少修改；不打开确认不提交；切换编辑可用，恢复一项后可提交', async () => {
+    mockedFetch.mockResolvedValue(success(bulkEditablePage()))
+    mockedSave.mockResolvedValue(okSave())
+    const w = await mountPage()
+
+    await toggleSwitches(w)
+    await selectCategory(w, '性能配置')
+    await toggleSwitches(w)
+    await rowById(w, 'P-100').find('.integer-input').setValue(' 150 ')
+    await flushPromises()
+
+    const warning = w.find('.save-limit-warning')
+    expect(warning.exists()).toBe(true)
+    expect(warning.text()).toContain('201')
+    expect(warning.text()).toContain('200')
+    expect(warning.text()).toContain('减少修改')
+    expect(w.find('.summary-dirty-pill').text()).toBe('201 项未保存')
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+    expect(w.find('.revert-btn').attributes('disabled')).toBeUndefined()
+    expect(w.findAllComponents({ name: 'ConfigValueEditor' })[0].props('disabled')).toBe(false)
+
+    const saveEl = w.find('.save-btn').element as HTMLButtonElement
+    saveEl.click()
+    await flushPromises()
+    expect(dialogOf(w).props('visible')).toBe(false)
+    await dialogOf(w).vm.$emit('confirm')
+    await flushPromises()
+    expect(mockedSave).not.toHaveBeenCalled()
+    expect(w.find('.save-btn').text()).toBe('保存全部')
+
+    await selectCategory(w, 'Kafka 配置')
+    expect(w.find('.category-title').text()).toBe('Kafka 配置')
+    expect(w.find('.save-limit-warning').exists()).toBe(true)
+    await selectCategory(w, '性能配置')
+    expect(w.find('.category-title').text()).toBe('性能配置')
+
+    await rowById(w, 'P-001').find('.switch-control').trigger('click')
+    await flushPromises()
+    expect(w.find('.save-limit-warning').exists()).toBe(false)
+    expect(w.find('.summary-dirty-pill').text()).toBe('200 项未保存')
+    expect(w.find('.save-btn').attributes('disabled')).toBeUndefined()
+
+    await clickSaveAll(w)
+    expect(dialogOf(w).props('visible')).toBe(true)
+    await clickConfirm(w)
+
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+    const request = mockedSave.mock.calls[0][0]
+    expect(request.items).toHaveLength(200)
+    const ids = request.items.map((item) => item.idServerConfig)
+    expect(new Set(ids).size).toBe(200)
+    expect(ids).not.toContain('P-001')
+    expect(ids).toContain('A-101')
+    expect(request.items.find((item) => item.idServerConfig === 'P-100')).toEqual({
+      idServerConfig: 'P-100',
+      configValue: '150',
+    })
+    expect(mockedFetch).toHaveBeenCalledTimes(2)
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+  }, 20000)
+
+  it('上限只按实际变更计算：总行数 205 含只读、未改与规范等价项时仍允许提交 3 项', async () => {
+    const items: ServerConfigItemVO[] = [
+      cfg({
+        idServerConfig: 'D-1',
+        configKey: 'auto-create-table',
+        configName: '变更一',
+        configValue: 'false',
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 1,
+        controlType: 'SWITCH',
+      }),
+      cfg({
+        idServerConfig: 'D-2',
+        configKey: 'auto-create-table',
+        configName: '变更二',
+        configValue: 'false',
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 2,
+        controlType: 'SWITCH',
+      }),
+      cfg({
+        idServerConfig: 'D-3',
+        configKey: 'auto-create-table',
+        configName: '变更三',
+        configValue: 'false',
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 3,
+        controlType: 'SWITCH',
+      }),
+      cfg({
+        idServerConfig: 'I-1',
+        configKey: 'snapshotBatchSize',
+        configName: '规范等价整数',
+        configValue: '150',
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 4,
+        controlType: 'INTEGER',
+      }),
+      cfg({
+        idServerConfig: 'C-1',
+        configKey: 'realtime-batch-enabled-database-types',
+        configName: '规范等价多选',
+        configValue: 'mysql,doris',
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 5,
+        controlType: 'CHECKBOX',
+        controlConfig: { options: dbOptions },
+      }),
+    ]
+    for (let i = 1; i <= 200; i += 1) {
+      items.push(
+        cfg({
+          idServerConfig: `R-${String(i).padStart(3, '0')}`,
+          configKey: 'monitor-metric-topic-name',
+          configName: `只读 ${i}`,
+          configValue: `read-${i}`,
+          editable: false,
+          categoryId: 'KAFKA',
+          sortNo: 100 + i,
+          controlType: 'TEXT',
+        }),
+      )
+    }
+    mockedFetch.mockResolvedValue(success(singleGroupPage(items)))
+    mockedSave.mockResolvedValue(okSave())
+    const w = await mountPage()
+
+    await toggleSwitches(w)
+    await rowById(w, 'I-1').find('.integer-input').setValue(' 150 ')
+    await flushPromises()
+    expect(w.find('.summary-dirty-pill').text()).toBe('3 项未保存')
+    expect(rowById(w, 'I-1').classes()).not.toContain('is-dirty')
+    expect(rowById(w, 'I-1').find('.invalid-hint').exists()).toBe(false)
+
+    await setCheckbox(w, 'C-1', 'mysql', false)
+    expect(w.find('.summary-dirty-pill').text()).toBe('4 项未保存')
+    await setCheckbox(w, 'C-1', 'mysql', true)
+    expect(w.find('.summary-dirty-pill').text()).toBe('3 项未保存')
+    expect(rowById(w, 'C-1').classes()).not.toContain('is-dirty')
+
+    expect(w.find('.summary-meta').text()).toContain('共 205 项')
+    expect(w.find('.save-limit-warning').exists()).toBe(false)
+    expect(w.find('.save-btn').attributes('disabled')).toBeUndefined()
+
+    await clickSaveAll(w)
+    expect(w.findAll('.change-item')).toHaveLength(3)
+    await clickConfirm(w)
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+    expect(mockedSave.mock.calls[0][0].items).toEqual([
+      { idServerConfig: 'D-1', configValue: 'true' },
+      { idServerConfig: 'D-2', configValue: 'true' },
+      { idServerConfig: 'D-3', configValue: 'true' },
+    ])
+  }, 20000)
+})
+
+describe('R1 P03 主键按普通字符串处理（响应式 Map）', () => {
+  function specialKeyPage(): ServerConfigPageVO {
+    const items: ServerConfigItemVO[] = [
+      cfg({
+        idServerConfig: 'constructor',
+        configKey: 'auto-create-table',
+        configName: '主键 constructor',
+        configValue: 'false',
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 1,
+        controlType: 'SWITCH',
+      }),
+      cfg({
+        idServerConfig: 'toString',
+        configKey: 'auto-create-table',
+        configName: '主键 toString',
+        configValue: 'true',
+        editable: true,
+        categoryId: 'KAFKA',
+        sortNo: 2,
+        controlType: 'SWITCH',
+      }),
+      cfg({
+        idServerConfig: '__proto__',
+        configKey: 'snapshotBatchSize',
+        configName: '主键 __proto__',
+        configValue: '300',
+        editable: true,
+        categoryId: 'STORAGE',
+        sortNo: 1,
+        controlType: 'INTEGER',
+      }),
+      cfg({
+        idServerConfig: '007',
+        configKey: 'auto-expand-column-length',
+        configName: '前导零 007',
+        configValue: 'false',
+        editable: true,
+        categoryId: 'STORAGE',
+        sortNo: 2,
+        controlType: 'SWITCH',
+      }),
+      cfg({
+        idServerConfig: '7',
+        configKey: 'auto-expand-column-length',
+        configName: '普通 7',
+        configValue: 'false',
+        editable: true,
+        categoryId: 'STORAGE',
+        sortNo: 3,
+        controlType: 'SWITCH',
+      }),
+    ]
+    return {
+      serverId: 'Server001',
+      configCount: items.length,
+      categories: [cat('KAFKA', 'A 组', 1), cat('STORAGE', 'B 组', 2)],
+      items,
+    }
+  }
+
+  it('特殊主键、前导零与重复 Key 混合：首次加载无脏无异常，跨分类独立编辑、清空输入、恢复单项、错误定位及撤销全部', async () => {
+    mockedFetch.mockResolvedValue(success(specialKeyPage()))
+    const w = await mountPage()
+
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.findAll('.row-tag--dirty')).toHaveLength(0)
+    expect(w.find('.invalid-locate').exists()).toBe(false)
+    expect(w.find('.summary-meta').text()).toContain('共 5 项')
+    expect(rows(w).map((r) => r.attributes('data-row-id'))).toEqual([
+      'constructor',
+      'toString',
+    ])
+    expect(rowById(w, 'constructor').find('.switch-text').text()).toBe('已关闭')
+    expect(rowById(w, 'toString').find('.switch-text').text()).toBe('已开启')
+
+    await rowById(w, 'constructor').find('.switch-control').trigger('click')
+    await flushPromises()
+    expect(w.find('.summary-dirty-pill').text()).toBe('1 项未保存')
+    expect(rowById(w, 'toString').find('.switch-text').text()).toBe('已开启')
+    expect(rowById(w, 'toString').classes()).not.toContain('is-dirty')
+    await rowById(w, 'constructor').find('.switch-control').trigger('click')
+    await flushPromises()
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(rowById(w, 'constructor').find('.switch-text').text()).toBe('已关闭')
+    expect(rowById(w, 'constructor').classes()).not.toContain('is-dirty')
+
+    await rowById(w, 'constructor').find('.switch-control').trigger('click')
+    await flushPromises()
+    await rowById(w, 'toString').find('.switch-control').trigger('click')
+    await flushPromises()
+    expect(w.find('.summary-dirty-pill').text()).toBe('2 项未保存')
+
+    await selectCategory(w, 'B 组')
+    expect(rows(w).map((r) => r.attributes('data-row-id'))).toEqual([
+      '__proto__',
+      '007',
+      '7',
+    ])
+    expect(
+      (rowById(w, '__proto__').find('.integer-input').element as HTMLInputElement).value,
+    ).toBe('300')
+    expect(rowById(w, '007').find('.switch-text').text()).toBe('已关闭')
+    expect(rowById(w, '7').find('.switch-text').text()).toBe('已关闭')
+    expect(navByName(w, 'A 组').find('.nav-dirty').text()).toBe('2 项未保存')
+
+    await rowById(w, '__proto__').find('.integer-input').setValue('')
+    await flushPromises()
+    expect(
+      (rowById(w, '__proto__').find('.integer-input').element as HTMLInputElement).value,
+    ).toBe('')
+    expect(rowById(w, '__proto__').find('.invalid-hint').exists()).toBe(true)
+    expect(rowById(w, '__proto__').classes()).toContain('is-dirty')
+    expect(w.find('.summary-dirty-pill').text()).toBe('3 项未保存')
+
+    await selectCategory(w, 'A 组')
+    expect(w.find('.invalid-locate').text()).toContain('共 1 项配置值无效')
+    await w.find('.invalid-locate').trigger('click')
+    await flushPromises()
+    expect(w.find('.category-title').text()).toBe('B 组')
+    expect(document.activeElement).toBe(
+      rowById(w, '__proto__').find('.integer-input').element,
+    )
+    expect(scrollIntoViewMock).toHaveBeenCalled()
+
+    await rowById(w, '__proto__').find('.integer-input').setValue('300')
+    await flushPromises()
+    expect(rowById(w, '__proto__').find('.invalid-hint').exists()).toBe(false)
+    expect(rowById(w, '__proto__').classes()).not.toContain('is-dirty')
+    expect(w.find('.summary-dirty-pill').text()).toBe('2 项未保存')
+    expect(w.find('.invalid-locate').exists()).toBe(false)
+
+    await rowById(w, '007').find('.switch-control').trigger('click')
+    await flushPromises()
+    expect(rowById(w, '007').find('.switch-text').text()).toBe('已开启')
+    expect(rowById(w, '7').find('.switch-text').text()).toBe('已关闭')
+    expect(rowById(w, '7').classes()).not.toContain('is-dirty')
+    expect(navByName(w, 'A 组').find('.nav-dirty').text()).toBe('2 项未保存')
+    expect(navByName(w, 'B 组').find('.nav-dirty').text()).toBe('1 项未保存')
+    expect(w.find('.summary-dirty-pill').text()).toBe('3 项未保存')
+
+    await w.find('.revert-btn').trigger('click')
+    await flushPromises()
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.findAll('.row-tag--dirty')).toHaveLength(0)
+    expect(rowById(w, '007').find('.switch-text').text()).toBe('已关闭')
+    expect(rowById(w, '7').find('.switch-text').text()).toBe('已关闭')
+    await selectCategory(w, 'A 组')
+    expect(rowById(w, 'constructor').find('.switch-text').text()).toBe('已关闭')
+    expect(rowById(w, 'toString').find('.switch-text').text()).toBe('已开启')
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+  })
+
+  it('确认明细与 POST 使用同一字符串主键原样返回，保存重载后清除旧编辑且不残留空格编辑', async () => {
+    const initial = specialKeyPage()
+    const reloaded: ServerConfigPageVO = {
+      ...initial,
+      items: initial.items.map((item) => {
+        if (item.idServerConfig === 'constructor') {
+          return { ...item, configValue: 'true' }
+        }
+        if (item.idServerConfig === '__proto__') {
+          return { ...item, configValue: '150' }
+        }
+        if (item.idServerConfig === '007') {
+          return { ...item, configValue: 'true' }
+        }
+        return item
+      }),
+    }
+    mockedFetch.mockResolvedValueOnce(success(initial))
+    mockedFetch.mockResolvedValueOnce(success(reloaded))
+    mockedSave.mockResolvedValue(okSave())
+    const w = await mountPage()
+
+    await rowById(w, 'constructor').find('.switch-control').trigger('click')
+    await flushPromises()
+    await selectCategory(w, 'B 组')
+    await rowById(w, '__proto__').find('.integer-input').setValue(' 150 ')
+    await flushPromises()
+    await rowById(w, '007').find('.switch-control').trigger('click')
+    await flushPromises()
+
+    expect(w.find('.summary-dirty-pill').text()).toBe('3 项未保存')
+    await clickSaveAll(w)
+    const changes = w.findAll('.change-item')
+    expect(changes).toHaveLength(3)
+    expect(changes.map((c) => c.find('.change-name').text())).toEqual([
+      '主键 constructor',
+      '主键 __proto__',
+      '前导零 007',
+    ])
+    expect(changes.map((c) => c.find('.change-from').text())).toEqual([
+      'false',
+      '300',
+      'false',
+    ])
+    expect(changes.map((c) => c.find('.change-to').text())).toEqual([
+      'true',
+      '150',
+      'true',
+    ])
+
+    await clickConfirm(w)
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+    const request = mockedSave.mock.calls[0][0]
+    expect(Object.keys(request)).toEqual(['items'])
+    expect(request).toEqual({
+      items: [
+        { idServerConfig: 'constructor', configValue: 'true' },
+        { idServerConfig: '__proto__', configValue: '150' },
+        { idServerConfig: '007', configValue: 'true' },
+      ],
+    })
+    for (const item of request.items) {
+      expect(Object.keys(item).sort()).toEqual(['configValue', 'idServerConfig'])
+    }
+
+    expect(mockedFetch).toHaveBeenCalledTimes(2)
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+    expect(
+      (rowById(w, '__proto__').find('.integer-input').element as HTMLInputElement).value,
+    ).toBe('150')
+    expect(rowById(w, '007').find('.switch-text').text()).toBe('已开启')
+    expect(rowById(w, '7').find('.switch-text').text()).toBe('已关闭')
+    expect(w.findAll('.row-tag--dirty')).toHaveLength(0)
+    await selectCategory(w, 'A 组')
+    expect(rowById(w, 'constructor').find('.switch-text').text()).toBe('已开启')
+    expect(rowById(w, 'toString').find('.switch-text').text()).toBe('已开启')
+    expect(w.findAll('.row-tag--dirty')).toHaveLength(0)
+  })
+
+  it('保存后重载返回 40212 时整页阻断并清空旧编辑，重试恢复正常页无残留', async () => {
+    const initial = specialKeyPage()
+    const reloaded: ServerConfigPageVO = {
+      ...initial,
+      items: initial.items.map((item) =>
+        item.idServerConfig === 'constructor'
+          ? { ...item, configValue: 'true' }
+          : item,
+      ),
+    }
+    mockedFetch.mockResolvedValueOnce(success(initial))
+    mockedSave.mockResolvedValue(okSave())
+    const w = await mountPage()
+
+    await rowById(w, 'constructor').find('.switch-control').trigger('click')
+    await flushPromises()
+    await clickSaveAll(w)
+
+    mockedFetch.mockResolvedValueOnce(
+      controlInvalid([
+        {
+          idServerConfig: 'constructor',
+          displayName: '主键 constructor',
+          reasons: ['控件定义异常'],
+        },
+      ]),
+    )
+    await clickConfirm(w)
+
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+    expect(mockedFetch).toHaveBeenCalledTimes(2)
+    expect(w.find('.definition-error-page').exists()).toBe(true)
+    expect(w.find('.summary-card').exists()).toBe(false)
+    expect(w.find('.config-row').exists()).toBe(false)
+    expect(w.find('.save-limit-warning').exists()).toBe(false)
+    expect(w.findAll('.definition-error-item')).toHaveLength(1)
+    expect(w.find('.definition-error-item').text()).toContain('constructor')
+    expect(w.find('.definition-saved-notice').text()).toBe('修改已保存，最新配置加载失败。')
+
+    mockedFetch.mockResolvedValueOnce(success(reloaded))
+    await w.find('.retry-load-btn').trigger('click')
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(3)
+    expect(w.find('.definition-error-page').exists()).toBe(false)
+    expect(w.find('.summary-card').exists()).toBe(true)
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(rowById(w, 'constructor').find('.switch-text').text()).toBe('已开启')
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+  })
+})
+
 describe('样式结构与安全静态约束', () => {
   const pageSrc = readFileSync(
     resolve(process.cwd(), 'src/views/server-config/ServerConfigPage.vue'),
@@ -1767,5 +2578,33 @@ describe('样式结构与安全静态约束', () => {
     expect(dialogSrc).toMatch(/overflow-wrap:\s*anywhere/)
     expect(dialogSrc).toMatch(/close-on-click-modal="!saving"/)
     expect(dialogSrc).toMatch(/:disabled="saving"/)
+  })
+
+  it('R1 P01：非法原值回显使用纯文本插值、长文本折行且不输出日志', () => {
+    expect(editorSrc).toMatch(/class="invalid-raw"/)
+    expect(editorSrc).toContain('{{ rawEchoText }}')
+    expect(editorSrc).not.toMatch(/v-html/)
+    expect(editorSrc).toMatch(
+      /\.invalid-raw-value\s*\{[^}]*white-space:\s*pre-wrap;[^}]*overflow-wrap:\s*anywhere;[^}]*word-break:\s*break-word;/s,
+    )
+    for (const src of [pageSrc, editorSrc, dialogSrc]) {
+      expect(src).not.toMatch(/\bconsole\./)
+    }
+  })
+
+  it('R1 P02：保存上限提示样式与统一判定常量存在', () => {
+    expect(pageSrc).toMatch(/\.save-limit-warning\s*\{/)
+    expect(pageSrc).toMatch(/exceedsSaveLimit\(dirtyCount\.value\)/)
+    expect(pageSrc).toMatch(/exceedsSaveLimit\(payload\.length\)/)
+  })
+
+  it('R1 P03：页面编辑缓存使用响应式 Map 并按字符串主键读写', () => {
+    expect(pageSrc).toContain('ref<Map<string, string>>(new Map())')
+    expect(pageSrc).not.toMatch(/\bedits\.value\s*=/)
+    expect(pageSrc).not.toMatch(/\bedits\.value\[/)
+    expect(pageSrc).toMatch(/edits\.value\.get\(/)
+    expect(pageSrc).toMatch(/edits\.value\.set\(/)
+    expect(pageSrc).toMatch(/edits\.value\.delete\(/)
+    expect(pageSrc).toMatch(/edits\.value\.clear\(/)
   })
 })

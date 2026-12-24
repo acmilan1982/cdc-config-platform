@@ -48,6 +48,14 @@ export const OTHER_CATEGORY_ID = 'OTHER'
 export const OTHER_CATEGORY_NAME = '其他配置'
 export const OTHER_CATEGORY_SORT_NO = 90
 
+/** 单次保存批量上限（与后端 MAX_BATCH_SIZE 一致，SC-API-041）。 */
+export const MAX_SAVE_ITEMS = 200
+
+/** 全页实际变更数是否超过保存上限；刚好 200 允许，201 起拒绝。 */
+export function exceedsSaveLimit(count: number): boolean {
+  return count > MAX_SAVE_ITEMS
+}
+
 export const DB_TYPE_ORDER: readonly string[] = ['doris', 'oracle', 'mysql']
 const RAW_MESSAGE_STRATEGIES: readonly string[] = ['NONE', 'PLAIN', 'COMPRESS']
 const TABLE_DELETE_STRATEGIES: readonly string[] = ['DELETE', 'DELETE_FLAG']
