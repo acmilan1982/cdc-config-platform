@@ -14,13 +14,13 @@
 - 本轮需求包括增加分类表及五个展示字段，调整 003 上限和 008 配置键。任一控件配置异常时整页显示错误，禁止弹窗和部分展示。
 - 2026-12-24，项目负责人批准提交 [a51e19eb](https://github.com/acmilan1982/cdc-config-platform/commit/a51e19eb53bfc62a679e505b0e3e730590cc4beb)（`a51e19eb53bfc62a679e505b0e3e730590cc4beb`）中的需求 §21 和验收标准 §7。批准任务为 `SERVER-CONFIG-REDESIGN-BASELINE-APPROVAL-001`。本次批准仅覆盖需求与验收标准，详细设计待审，实施未开始，24 项专项验收均为 `NOT_RUN`。
 - 2026-12-24，项目负责人批准[详细设计版本 429140a6](https://github.com/acmilan1982/cdc-config-platform/commit/429140a6b7005783ff353d12982bcf6269cb3aca)（`429140a6b7005783ff353d12982bcf6269cb3aca`）。批准任务为 `SERVER-CONFIG-REDESIGN-DESIGN-APPROVAL-001`。批准范围（`APPROVED`）包括[总体设计 §20](./DESIGN.md#sc4-design)、[数据库 §19](./DATABASE.md#sc4-database)、[接口 §12](./API.md#sc4-api)和[界面 §21](./UI.md#sc4-ui)。项目级基线影响见数据库 §19.5，尚未改写物理现状。
-- 当前在第 1 步，R1 修订材料已准备完成，待复审与发布授权；尚未发布，未执行任何数据库写入。任务登记和材料发布均不授权数据库写入。各步骤按实际交付、复审和负责人确认更新。
+- 第 1 步材料已通过静态复审。下一步准备开发库迁移审批，尚未执行任何数据库写入。24 项专项验收均为 NOT_RUN。
 
 #### 本轮实施计划
 
 | 步骤 | 范围 | 完成条件 | 状态 |
 |---|---|---|---|
-| 1 | 存量兼容、受限备份与迁移脚本 | 只读核验和备份范围可追溯，完整脚本经复审，明确执行前置条件 | R1 材料已准备，待复审与发布授权 |
+| 1 | 存量兼容、受限备份与迁移脚本 | 只读核验和备份范围可追溯，完整脚本经复审，明确执行前置条件 | 材料静态复审通过，执行待单独批准 |
 | 2 | 开发库迁移与初始化 | 单独批准后先完成开发库 CTAS 全表备份并核对，再完成结构、文案、JSON、003 定向修正及其余原值未变复核 | 未开始 |
 | 3 | 后端查询、编辑校验与保存 | 40212 汇总、003 范围、008 键、事务及接口测试通过并复审 | 未开始 |
 | 4 | 前端分类卡片改造 | 页面、跨组编辑、异常阻断与重载完成，构建测试通过并复审 | 未开始 |
@@ -33,7 +33,8 @@
 | 所属步骤 | 任务 | 当前结果 |
 |---|---|---|
 | 1 | [SERVER-CONFIG-REDESIGN-DB-PREPARE-001](./prompts/SERVER-CONFIG-REDESIGN-DB-PREPARE-001.md) | [首版报告](./reports/SERVER-CONFIG-REDESIGN-DB-PREPARE-001/REPORT.md)已发布（[9563a920](https://github.com/acmilan1982/cdc-config-platform/commit/9563a920d6acf834fab10f5d902b90b52d70d6bb)）。静态复审 CHANGES_REQUIRED，详见 R1 §2。未执行迁移。 |
-| 1 | [SERVER-CONFIG-REDESIGN-DB-PREPARE-001-R1](./prompts/SERVER-CONFIG-REDESIGN-DB-PREPARE-001-R1.md) | R1 修订材料已准备（含 `verify_post_readonly.sql`、`R1-REPORT.md`），待复审与发布授权。仅准备材料，未执行数据库写入；CTAS 与 003 改值仍为后续单独审批事项。 |
+| 1 | [SERVER-CONFIG-REDESIGN-DB-PREPARE-001-R1](./prompts/SERVER-CONFIG-REDESIGN-DB-PREPARE-001-R1.md) | [R1 报告](./reports/SERVER-CONFIG-REDESIGN-DB-PREPARE-001/R1-REPORT.md)已发布（[ce554449](https://github.com/acmilan1982/cdc-config-platform/commit/ce554449fd54a47d460ea6f399084a2f2447c750)）。恢复脚本数字前缀误匹配已由 R2 修正。 |
+| 1 | [SERVER-CONFIG-REDESIGN-DB-PREPARE-001-R2 · 直接修订与复核](./reports/SERVER-CONFIG-REDESIGN-DB-PREPARE-001/R2-REPORT.md) | 负责人授权直接修正恢复脚本 5 处，未下发独立 Agent 任务。静态复核通过，未运行迁移、后检或恢复。 |
 | 建立功能入口 | [SERVER-CONFIG-README-001 · 补建功能 README](./prompts/SERVER-CONFIG-README-001.md) | 已补建功能入口并更新总索引，相对链接已核对。 |
 
 ## 当前行为与边界

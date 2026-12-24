@@ -215,7 +215,7 @@ BEGIN
      AND CONFIG_KEY = 'snapshotBatchSize'
      AND IS_EDITABLE = '1'
      AND CONFIG_VALUE IS NOT NULL
-     AND REGEXP_LIKE(CONFIG_VALUE, '^[0-9]+')
+     AND REGEXP_LIKE(CONFIG_VALUE, '^[0-9]+))
      AND (LENGTH(NVL(LTRIM(CONFIG_VALUE, '0'), '0')) <> 3
           OR NVL(LTRIM(CONFIG_VALUE, '0'), '0') < '100'
           OR NVL(LTRIM(CONFIG_VALUE, '0'), '0') > '500');
@@ -389,7 +389,7 @@ DECLARE
 
     IF p_is_003 = 1 THEN
       IF v_orig_val IS NULL OR TRIM(v_orig_val) IS NULL
-         OR NOT REGEXP_LIKE(v_orig_val, '^[0-9]+') THEN
+         OR NOT REGEXP_LIKE(v_orig_val, '^[0-9]+) THEN) THEN
         fail('CTAS 备份中 003 原值不是纯整数，停止');
       END IF;
       v_norm := NVL(LTRIM(v_orig_val, '0'), '0');
@@ -546,7 +546,7 @@ BEGIN
      AND CONFIG_KEY = 'snapshotBatchSize'
      AND IS_EDITABLE = '1'
      AND CONFIG_VALUE IS NOT NULL
-     AND REGEXP_LIKE(CONFIG_VALUE, '^[0-9]+')
+     AND REGEXP_LIKE(CONFIG_VALUE, '^[0-9]+))
      AND (LENGTH(NVL(LTRIM(CONFIG_VALUE, '0'), '0')) <> 3
           OR NVL(LTRIM(CONFIG_VALUE, '0'), '0') < '100'
           OR NVL(LTRIM(CONFIG_VALUE, '0'), '0') > '500');
@@ -793,7 +793,7 @@ BEGIN
      AND CONFIG_KEY = 'snapshotBatchSize'
      AND IS_EDITABLE = '1'
      AND CONFIG_VALUE IS NOT NULL
-     AND REGEXP_LIKE(CONFIG_VALUE, '^[0-9]+')
+     AND REGEXP_LIKE(CONFIG_VALUE, '^[0-9]+))
      AND (LENGTH(NVL(LTRIM(CONFIG_VALUE, '0'), '0')) <> 3
           OR NVL(LTRIM(CONFIG_VALUE, '0'), '0') < '100'
           OR NVL(LTRIM(CONFIG_VALUE, '0'), '0') > '500');
@@ -900,7 +900,7 @@ BEGIN
      AND CONFIG_KEY = 'snapshotBatchSize'
      AND IS_EDITABLE = '1'
      AND CONFIG_VALUE IS NOT NULL
-     AND REGEXP_LIKE(CONFIG_VALUE, '^[0-9]+')
+     AND REGEXP_LIKE(CONFIG_VALUE, '^[0-9]+))
      AND (LENGTH(NVL(LTRIM(CONFIG_VALUE, '0'), '0')) <> 3
           OR NVL(LTRIM(CONFIG_VALUE, '0'), '0') < '100'
           OR NVL(LTRIM(CONFIG_VALUE, '0'), '0') > '500');
