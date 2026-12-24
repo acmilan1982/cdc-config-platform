@@ -3,7 +3,10 @@ package com.bsoft.cdcconfig.serverconfig.controller;
 import com.bsoft.cdcconfig.common.api.ApiResponse;
 import com.bsoft.cdcconfig.serverconfig.dto.ServerConfigRequestParser;
 import com.bsoft.cdcconfig.serverconfig.dto.ServerConfigSaveRequest;
+import com.bsoft.cdcconfig.serverconfig.exception.ServerConfigControlConfigInvalidException;
+import com.bsoft.cdcconfig.serverconfig.exception.ServerConfigErrorCode;
 import com.bsoft.cdcconfig.serverconfig.service.ServerConfigService;
+import com.bsoft.cdcconfig.serverconfig.vo.ServerConfigLoadErrorDataVO;
 import com.bsoft.cdcconfig.serverconfig.vo.ServerConfigPageVO;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,10 +33,18 @@ public class ServerConfigController {
     }
 
     @Operation(summary = "查询中心端配置页面数据",
-            description = "返回唯一中心端 SERVER_ID、配置项总数与全部配置（CONFIG_KEY ASC NULLS LAST 稳定排序）")
+            description = "返回唯一中心端 SERVER_ID、分类字典、配置项总数与全部配置（ID_SERVER_CONFIG ASC 稳定顺序）；控件定义异常返回 40212 结构化错误")
     @GetMapping
-    public ApiResponse<ServerConfigPageVO> page() {
-        return ApiResponse.success(serverConfigService.getPage());
+    public ApiResponse<?> page() {
+        try {
+            return ApiResponse.success(serverConfigService.getPage());
+        } catch (ServerConfigControlConfigInvalidException e) {
+            ApiResponse<Object> response = ApiResponse.fail(
+                    ServerConfigErrorCode.CONTROL_CONFIG_INVALID,
+                    ServerConfigErrorCode.CONTROL_CONFIG_INVALID_MESSAGE);
+            response.setData(new ServerConfigLoadErrorDataVO(e.getErrors()));
+            return response;
+        }
     }
 
     @Operation(summary = "批量保存配置值",

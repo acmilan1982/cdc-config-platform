@@ -11,6 +11,8 @@ public class ServerConfigPageVO {
 
     private int configCount;
 
+    private List<ServerConfigCategoryVO> categories;
+
     private List<ServerConfigItemVO> items;
 
     public String getServerId() {
@@ -27,6 +29,14 @@ public class ServerConfigPageVO {
 
     public void setConfigCount(int configCount) {
         this.configCount = configCount;
+    }
+
+    public List<ServerConfigCategoryVO> getCategories() {
+        return categories;
+    }
+
+    public void setCategories(List<ServerConfigCategoryVO> categories) {
+        this.categories = categories;
     }
 
     public List<ServerConfigItemVO> getItems() {

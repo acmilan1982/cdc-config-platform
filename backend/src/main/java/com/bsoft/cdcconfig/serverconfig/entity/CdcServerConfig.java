@@ -29,6 +29,21 @@ public class CdcServerConfig {
     @TableField("IS_EDITABLE")
     private String isEditable;
 
+    @TableField("CATEGORY_ID")
+    private String categoryId;
+
+    @TableField("CONFIG_NAME")
+    private String configName;
+
+    @TableField("SORT_NO")
+    private Integer sortNo;
+
+    @TableField("CONTROL_TYPE")
+    private String controlType;
+
+    @TableField("CONTROL_CONFIG")
+    private String controlConfig;
+
     public String getIdServerConfig() {
         return idServerConfig;
     }
@@ -75,5 +90,45 @@ public class CdcServerConfig {
 
     public void setIsEditable(String isEditable) {
         this.isEditable = isEditable;
+    }
+
+    public String getCategoryId() {
+        return categoryId;
+    }
+
+    public void setCategoryId(String categoryId) {
+        this.categoryId = categoryId;
+    }
+
+    public String getConfigName() {
+        return configName;
+    }
+
+    public void setConfigName(String configName) {
+        this.configName = configName;
+    }
+
+    public Integer getSortNo() {
+        return sortNo;
+    }
+
+    public void setSortNo(Integer sortNo) {
+        this.sortNo = sortNo;
+    }
+
+    public String getControlType() {
+        return controlType;
+    }
+
+    public void setControlType(String controlType) {
+        this.controlType = controlType;
+    }
+
+    public String getControlConfig() {
+        return controlConfig;
+    }
+
+    public void setControlConfig(String controlConfig) {
+        this.controlConfig = controlConfig;
     }
 }

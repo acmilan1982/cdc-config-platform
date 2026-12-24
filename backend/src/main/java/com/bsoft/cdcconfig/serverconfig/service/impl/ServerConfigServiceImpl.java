@@ -8,13 +8,19 @@ import com.bsoft.cdcconfig.serverconfig.dto.ServerConfigSaveItem;
 import com.bsoft.cdcconfig.serverconfig.dto.ServerConfigSaveRequest;
 import com.bsoft.cdcconfig.serverconfig.entity.CdcServer;
 import com.bsoft.cdcconfig.serverconfig.entity.CdcServerConfig;
+import com.bsoft.cdcconfig.serverconfig.entity.CdcServerConfigCategory;
 import com.bsoft.cdcconfig.serverconfig.enums.ServerConfigEditableKey;
+import com.bsoft.cdcconfig.serverconfig.exception.ServerConfigControlConfigInvalidException;
 import com.bsoft.cdcconfig.serverconfig.exception.ServerConfigErrorCode;
+import com.bsoft.cdcconfig.serverconfig.mapper.CdcServerConfigCategoryMapper;
 import com.bsoft.cdcconfig.serverconfig.mapper.CdcServerConfigMapper;
 import com.bsoft.cdcconfig.serverconfig.mapper.CdcServerMapper;
 import com.bsoft.cdcconfig.serverconfig.service.ServerConfigService;
+import com.bsoft.cdcconfig.serverconfig.validator.ServerConfigControlConfigValidator;
 import com.bsoft.cdcconfig.serverconfig.validator.ServerConfigValueValidator;
+import com.bsoft.cdcconfig.serverconfig.vo.ServerConfigCategoryVO;
 import com.bsoft.cdcconfig.serverconfig.vo.ServerConfigItemVO;
+import com.bsoft.cdcconfig.serverconfig.vo.ServerConfigLoadErrorVO;
 import com.bsoft.cdcconfig.serverconfig.vo.ServerConfigPageVO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,12 +28,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
 /**
- * 中心端配置服务实现（SC-DESIGN-022）。
- * 查询为单次只读；批量保存在一个事务内完成唯一中心端识别、逐条重查、校验与逐条更新。
+ * 中心端配置服务实现（SC-DESIGN-022、设计 §20）。
+ * 查询为单次只读并全量校验控件定义；批量保存在一个事务内完成唯一中心端识别、逐条重查、校验与逐条更新。
  */
 @Service
 public class ServerConfigServiceImpl implements ServerConfigService {
@@ -39,11 +46,14 @@ public class ServerConfigServiceImpl implements ServerConfigService {
 
     private final CdcServerMapper cdcServerMapper;
     private final CdcServerConfigMapper cdcServerConfigMapper;
+    private final CdcServerConfigCategoryMapper cdcServerConfigCategoryMapper;
 
     public ServerConfigServiceImpl(CdcServerMapper cdcServerMapper,
-                                   CdcServerConfigMapper cdcServerConfigMapper) {
+                                   CdcServerConfigMapper cdcServerConfigMapper,
+                                   CdcServerConfigCategoryMapper cdcServerConfigCategoryMapper) {
         this.cdcServerMapper = cdcServerMapper;
         this.cdcServerConfigMapper = cdcServerConfigMapper;
+        this.cdcServerConfigCategoryMapper = cdcServerConfigCategoryMapper;
     }
 
     @Override
@@ -53,15 +63,45 @@ public class ServerConfigServiceImpl implements ServerConfigService {
                 new LambdaQueryWrapper<CdcServerConfig>()
                         .eq(CdcServerConfig::getServerId, serverId)
                         .last(ORDER_BY_SQL));
+        List<CdcServerConfigCategory> categories = cdcServerConfigCategoryMapper.selectList(
+                new LambdaQueryWrapper<CdcServerConfigCategory>());
+
+        List<ServerConfigControlConfigValidator.Result> validations = new ArrayList<>(configs.size());
+        List<ServerConfigLoadErrorVO> errors = new ArrayList<>();
+        for (CdcServerConfig config : configs) {
+            ServerConfigControlConfigValidator.Result validation =
+                    ServerConfigControlConfigValidator.validate(config);
+            validations.add(validation);
+            if (validation.hasReasons()) {
+                errors.add(new ServerConfigLoadErrorVO(
+                        config.getIdServerConfig(),
+                        ServerConfigConverter.resolveDisplayName(config),
+                        new ArrayList<>(validation.getReasons())));
+            }
+        }
+        if (!errors.isEmpty()) {
+            errors.sort(Comparator.comparing(
+                    ServerConfigLoadErrorVO::getIdServerConfig,
+                    Comparator.nullsLast(String::compareTo)));
+            throw new ServerConfigControlConfigInvalidException(errors);
+        }
 
         List<ServerConfigItemVO> items = new ArrayList<>(configs.size());
-        for (CdcServerConfig config : configs) {
-            items.add(ServerConfigConverter.toItemVO(config));
+        for (int i = 0; i < configs.size(); i++) {
+            items.add(ServerConfigConverter.toItemVO(
+                    configs.get(i), validations.get(i).getControlConfig()));
+        }
+        List<ServerConfigCategoryVO> categoryVos = new ArrayList<>(categories.size());
+        for (CdcServerConfigCategory category : categories) {
+            if (category != null) {
+                categoryVos.add(ServerConfigConverter.toCategoryVO(category));
+            }
         }
 
         ServerConfigPageVO vo = new ServerConfigPageVO();
         vo.setServerId(serverId);
         vo.setConfigCount(items.size());
+        vo.setCategories(categoryVos);
         vo.setItems(items);
         return vo;
     }
@@ -82,8 +122,12 @@ public class ServerConfigServiceImpl implements ServerConfigService {
                 if (record.getIsEditable() == null || !"1".equals(record.getIsEditable().trim())) {
                     throw ServerConfigErrorCode.configNotEditable();
                 }
-                if (ServerConfigEditableKey.fromValue(record.getConfigKey()) == null) {
+                ServerConfigEditableKey key = ServerConfigEditableKey.fromValue(record.getConfigKey());
+                if (key == null) {
                     throw ServerConfigErrorCode.configKeyNotSupported();
+                }
+                if (!key.isControlCompatible(record.getControlType())) {
+                    throw ServerConfigErrorCode.configNotEditable();
                 }
                 String canonical = ServerConfigValueValidator.validateAndNormalize(
                         record.getConfigKey(), item.getConfigValue());

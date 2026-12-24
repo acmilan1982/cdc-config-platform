@@ -3,7 +3,7 @@ package com.bsoft.cdcconfig.serverconfig.exception;
 import com.bsoft.cdcconfig.common.exception.BusinessException;
 
 /**
- * 中心端配置错误码常量与 BusinessException 静态工厂（API.md §7，共 15 个专用错误码）。
+ * 中心端配置错误码常量与 BusinessException 静态工厂（API.md §7、§12，共 16 个专用错误码）。
  * 风格同 DataSourceErrorCode / LogQueryErrorCode / JobFailureErrorCode。
  */
 public final class ServerConfigErrorCode {
@@ -13,6 +13,8 @@ public final class ServerConfigErrorCode {
 
     public static final int SERVER_NOT_REGISTERED = 40210;
     public static final int SERVER_MULTIPLE_FOUND = 40211;
+    public static final int CONTROL_CONFIG_INVALID = 40212;
+    public static final String CONTROL_CONFIG_INVALID_MESSAGE = "中心端配置加载失败";
     public static final int BATCH_EMPTY = 40220;
     public static final int ITEM_COUNT_EXCEEDED = 40221;
     public static final int DUPLICATE_ID = 40222;

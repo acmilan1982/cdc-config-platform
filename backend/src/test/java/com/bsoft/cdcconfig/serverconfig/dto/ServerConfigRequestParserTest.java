@@ -81,6 +81,23 @@ class ServerConfigRequestParserTest {
                 ServerConfigErrorCode.REQUEST_FIELD_NOT_ALLOWED);
     }
 
+    @Test
+    void parse_itemDisplayFields_shouldRejectWholeBatch() {
+        String[] fields = {
+                "\"categoryId\":\"C1\"",
+                "\"configName\":\"名称\"",
+                "\"sortNo\":1",
+                "\"controlType\":\"TEXT\"",
+                "\"controlConfig\":{\"options\":[]}",
+                "\"editable\":true",
+                "\"configDesc\":\"说明\""
+        };
+        for (String field : fields) {
+            assertParseFailure("{\"items\": [{\"idServerConfig\": \"1\", \"configValue\": \"true\", " + field + "}]}",
+                    ServerConfigErrorCode.REQUEST_FIELD_NOT_ALLOWED);
+        }
+    }
+
     // ---- 批量级错误 ----
 
     @Test
@@ -159,6 +176,19 @@ class ServerConfigRequestParserTest {
         assertEquals("false", items.get(0).getConfigValue());
         assertEquals("0002", items.get(1).getIdServerConfig());
         assertEquals("doris,mysql", items.get(1).getConfigValue());
+    }
+
+    @Test
+    void parse_maxBatchSize200_shouldSucceed() {
+        StringBuilder sb = new StringBuilder("{\"items\": [");
+        for (int i = 1; i <= 200; i++) {
+            if (i > 1) {
+                sb.append(',');
+            }
+            sb.append("{\"idServerConfig\": \"I").append(i).append("\", \"configValue\": \"true\"}");
+        }
+        sb.append("]}");
+        assertEquals(200, parse(sb.toString()).getItems().size());
     }
 
     private static String repeat(String s, int n) {

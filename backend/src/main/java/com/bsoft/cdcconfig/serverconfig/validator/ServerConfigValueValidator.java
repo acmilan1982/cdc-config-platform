@@ -9,8 +9,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 六类已支持 Key 的专门校验与规范化（SC-DESIGN-081~086、SC-API-052）。
- * 与前端 configRules.ts 维护完全一致的规则（SC-EDIT-04）；后端保存时独立重新执行。
+ * 六类已支持 Key 的专门校验与规范化（SC-DESIGN-081~086、SC-API-052、需求 §21.3）。
+ * 后端保存时独立重新执行，不依赖控件 JSON 或客户端选项。
  * 校验顺序固定：trim 非空 → 原样提交长度 ≤64 → Key 专门规则 → 规范化后非空且 ≤64。
  */
 public final class ServerConfigValueValidator {
@@ -53,7 +53,7 @@ public final class ServerConfigValueValidator {
                 return normalizeBool(value);
             case RAW_MESSAGE_STORAGE_STRATEGY:
                 return normalizeEnum(value, RAW_MESSAGE_STRATEGIES);
-            case REALTIME_INSERT_BATCH_ENABLED_DATABASE_TYPES:
+            case REALTIME_BATCH_ENABLED_DATABASE_TYPES:
                 return normalizeDbTypes(value);
             case SNAPSHOT_BATCH_SIZE:
                 return normalizeInteger(value);
@@ -121,7 +121,7 @@ public final class ServerConfigValueValidator {
         } catch (NumberFormatException e) {
             throw ServerConfigErrorCode.valueFormatInvalid();
         }
-        if (num < 100 || num > 10000) {
+        if (num < 100 || num > 500) {
             throw ServerConfigErrorCode.valueFormatInvalid();
         }
         return String.valueOf(num);

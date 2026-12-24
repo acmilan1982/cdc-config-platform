@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ServerConfigValueValidatorTest {
 
+    private static final String DB_TYPES_KEY = "realtime-batch-enabled-database-types";
+    private static final String OLD_DB_TYPES_KEY = "realtime-insert-batch-enabled-database-types";
+
     // ---- boolean：auto-create-table / auto-expand-column-length ----
 
     @Test
@@ -16,6 +19,7 @@ class ServerConfigValueValidatorTest {
         assertEquals("true", ServerConfigValueValidator.validateAndNormalize("auto-create-table", "true"));
         assertEquals("false", ServerConfigValueValidator.validateAndNormalize("auto-create-table", "false"));
         assertEquals("true", ServerConfigValueValidator.validateAndNormalize("auto-expand-column-length", " true "));
+        assertEquals("false", ServerConfigValueValidator.validateAndNormalize("auto-expand-column-length", " false "));
     }
 
     @Test
@@ -42,34 +46,41 @@ class ServerConfigValueValidatorTest {
         assertValueFormatInvalid("raw-message-storage-strategy", "none");
         assertValueFormatInvalid("raw-message-storage-strategy", "Plain");
         assertValueFormatInvalid("raw-message-storage-strategy", "X");
+        // label 不得作为保存值
+        assertValueFormatInvalid("raw-message-storage-strategy", "不存储原始消息。");
     }
 
-    // ---- realtime-insert-batch-enabled-database-types ----
+    // ---- realtime-batch-enabled-database-types ----
 
     @Test
-    void dbTypes_normalizesToFixedOrderAndDedupe() {
-        assertEquals("doris,mysql", ServerConfigValueValidator.validateAndNormalize(
-                "realtime-insert-batch-enabled-database-types", "doris,mysql"));
-        assertEquals("doris,mysql", ServerConfigValueValidator.validateAndNormalize(
-                "realtime-insert-batch-enabled-database-types", "mysql,doris"));
-        assertEquals("doris,mysql", ServerConfigValueValidator.validateAndNormalize(
-                "realtime-insert-batch-enabled-database-types", "doris, MYSQL ,doris"));
-        assertEquals("oracle", ServerConfigValueValidator.validateAndNormalize(
-                "realtime-insert-batch-enabled-database-types", " ORACLE "));
-        assertEquals("doris,oracle,mysql", ServerConfigValueValidator.validateAndNormalize(
-                "realtime-insert-batch-enabled-database-types", "doris,oracle,mysql"));
-    }
-
-    @Test
-    void dbTypes_invalidOrEmpty_rejected() {
-        assertValueFormatInvalid("realtime-insert-batch-enabled-database-types", "postgres");
-        assertValueFormatInvalid("realtime-insert-batch-enabled-database-types", "doris,postgres");
-        assertValueFormatInvalid("realtime-insert-batch-enabled-database-types", "doris,,");
+    void dbTypes_newKey_normalizesToFixedOrderAndDedupe() {
+        assertEquals("doris,mysql", ServerConfigValueValidator.validateAndNormalize(DB_TYPES_KEY, "doris,mysql"));
+        assertEquals("doris,mysql", ServerConfigValueValidator.validateAndNormalize(DB_TYPES_KEY, "mysql,doris"));
+        assertEquals("doris,mysql", ServerConfigValueValidator.validateAndNormalize(DB_TYPES_KEY, "doris, MYSQL ,doris"));
+        assertEquals("oracle", ServerConfigValueValidator.validateAndNormalize(DB_TYPES_KEY, " ORACLE "));
+        assertEquals("doris", ServerConfigValueValidator.validateAndNormalize(DB_TYPES_KEY, "DORIS"));
+        assertEquals("doris,oracle,mysql", ServerConfigValueValidator.validateAndNormalize(DB_TYPES_KEY, "doris,oracle,mysql"));
+        assertEquals("doris,oracle,mysql", ServerConfigValueValidator.validateAndNormalize(DB_TYPES_KEY, "mysql,oracle,doris"));
+        assertEquals("doris,oracle", ServerConfigValueValidator.validateAndNormalize(DB_TYPES_KEY, "oracle,doris,oracle"));
+        assertEquals("oracle,mysql", ServerConfigValueValidator.validateAndNormalize(DB_TYPES_KEY, " MYSQL , ORACLE "));
     }
 
     @Test
-    void dbTypes_emptyValue_rejectedAsValueEmpty() {
-        assertValueEmpty("realtime-insert-batch-enabled-database-types", "");
+    void dbTypes_newKey_invalidOrEmpty_rejected() {
+        assertValueFormatInvalid(DB_TYPES_KEY, "postgres");
+        assertValueFormatInvalid(DB_TYPES_KEY, "doris,postgres");
+        assertValueFormatInvalid(DB_TYPES_KEY, "doris,,");
+        assertValueFormatInvalid(DB_TYPES_KEY, ",");
+        assertValueFormatInvalid(DB_TYPES_KEY, " , ");
+        assertValueEmpty(DB_TYPES_KEY, "");
+        assertValueEmpty(DB_TYPES_KEY, "   ");
+    }
+
+    @Test
+    void dbTypes_oldKey_noLongerSupported() {
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> ServerConfigValueValidator.validateAndNormalize(OLD_DB_TYPES_KEY, "doris"));
+        assertEquals(ServerConfigErrorCode.CONFIG_KEY_NOT_SUPPORTED, ex.getCode());
     }
 
     // ---- snapshotBatchSize ----
@@ -77,26 +88,44 @@ class ServerConfigValueValidatorTest {
     @Test
     void snapshotBatchSize_validValues_normalized() {
         assertEquals("100", ServerConfigValueValidator.validateAndNormalize("snapshotBatchSize", "100"));
-        assertEquals("10000", ServerConfigValueValidator.validateAndNormalize("snapshotBatchSize", "10000"));
-        assertEquals("1000", ServerConfigValueValidator.validateAndNormalize("snapshotBatchSize", "1000"));
+        assertEquals("150", ServerConfigValueValidator.validateAndNormalize("snapshotBatchSize", "150"));
+        assertEquals("399", ServerConfigValueValidator.validateAndNormalize("snapshotBatchSize", "399"));
+        assertEquals("500", ServerConfigValueValidator.validateAndNormalize("snapshotBatchSize", "500"));
         assertEquals("100", ServerConfigValueValidator.validateAndNormalize("snapshotBatchSize", "0100"));
-        assertEquals("1000", ServerConfigValueValidator.validateAndNormalize("snapshotBatchSize", " 1000 "));
+        assertEquals("150", ServerConfigValueValidator.validateAndNormalize("snapshotBatchSize", " 150 "));
+        assertEquals("500", ServerConfigValueValidator.validateAndNormalize("snapshotBatchSize", "0500"));
     }
 
     @Test
     void snapshotBatchSize_invalidValues_rejected() {
         assertValueFormatInvalid("snapshotBatchSize", "99");
-        assertValueFormatInvalid("snapshotBatchSize", "10001");
+        assertValueFormatInvalid("snapshotBatchSize", "501");
+        assertValueFormatInvalid("snapshotBatchSize", "10000");
         assertValueFormatInvalid("snapshotBatchSize", "0");
         assertValueFormatInvalid("snapshotBatchSize", "-5");
-        assertValueFormatInvalid("snapshotBatchSize", "1e3");
+        assertValueFormatInvalid("snapshotBatchSize", "+100");
+        assertValueFormatInvalid("snapshotBatchSize", "1e2");
+        assertValueFormatInvalid("snapshotBatchSize", "1E2");
+        assertValueFormatInvalid("snapshotBatchSize", "100.5");
         assertValueFormatInvalid("snapshotBatchSize", "100.0");
         assertValueFormatInvalid("snapshotBatchSize", "abc");
+        assertValueFormatInvalid("snapshotBatchSize", "100f");
+        assertValueFormatInvalid("snapshotBatchSize", "2147483648");
+        assertValueFormatInvalid("snapshotBatchSize", "9999999999999999999999999999999999999999");
     }
 
     @Test
     void snapshotBatchSize_emptyValue_rejectedAsValueEmpty() {
         assertValueEmpty("snapshotBatchSize", "");
+        assertValueEmpty("snapshotBatchSize", "   ");
+    }
+
+    @Test
+    void snapshotBatchSize_longerThan64_rejectedAsLengthExceeded() {
+        String longValue = repeat("9", 65);
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> ServerConfigValueValidator.validateAndNormalize("snapshotBatchSize", longValue));
+        assertEquals(ServerConfigErrorCode.VALUE_LENGTH_EXCEEDED, ex.getCode());
     }
 
     // ---- tableRowDeleteStrategy ----
@@ -112,6 +141,7 @@ class ServerConfigValueValidatorTest {
         assertValueFormatInvalid("tableRowDeleteStrategy", "delete");
         assertValueFormatInvalid("tableRowDeleteStrategy", "Delete_Flag");
         assertValueFormatInvalid("tableRowDeleteStrategy", "FLAG");
+        assertValueFormatInvalid("tableRowDeleteStrategy", "慎用");
     }
 
     // ---- unknown key / generic rules ----
