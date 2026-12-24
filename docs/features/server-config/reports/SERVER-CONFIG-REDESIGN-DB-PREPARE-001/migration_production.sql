@@ -1,5 +1,5 @@
 -- ============================================================================
--- 任务：SERVER-CONFIG-REDESIGN-DB-PREPARE-001
+-- 任务：SERVER-CONFIG-REDESIGN-DB-PREPARE-001-R1（基于 -001 修订的生产模板）
 -- 文件：migration_production.sql（生产环境人工审阅模板，仅生成未执行）
 -- 状态：模板 / 待人工审阅；未接入生产库；本文件不构成任何执行授权。
 -- 目标：按目标环境实际身份和现场映射执行，不硬编码开发库 ID_SERVER_CONFIG。
@@ -8,21 +8,28 @@
 --       EXPECTED_SCHEMA 一致）。不包含连接命令、密码或任何开发库凭据。
 -- 参数：执行前人工输入 EXPECTED_USER、EXPECTED_SCHEMA、EXPECTED_DB_NAME、
 --       EXPECTED_SERVICE_NAME、EXPECTED_INSTANCE_NAME、EXPECTED_CON_NAME；
---       任一为空或与现场不符即失败。中心端 SERVER_ID 从唯一 CDC_SERVER 行
---       读取，不预设 Server001。八个配置项按实际 CONFIG_KEY 唯一匹配，
---       不预设开发库主键值。
+--       以及 EXPECTED_DESC_SHA_001～008（逻辑项 001～008 旧 CONFIG_DESC
+--       的 SHA-256，须由生产现场基于独立镜像逐行计算后输入；任一缺失、
+--       空白或非 64 位十六进制即失败，禁止预置开发库摘要或原文）。
+--       身份任一为空或与现场不符即失败。中心端 SERVER_ID 从唯一
+--       CDC_SERVER 行读取，不预设 Server001。八个配置项按实际 CONFIG_KEY
+--       唯一匹配，不预设开发库主键值。
 -- 范围：新建分类表、为 CDC_SERVER_CONFIG 增加五列、补新表/新列中文注释；
 --       单事务初始化五类及八项展示元数据（含 CONFIG_DESC 内容调整）。
 -- 禁止：不修改 CONFIG_VALUE、CONFIG_KEY、IS_EDITABLE、SERVER_ID 或
---       ID_SERVER_CONFIG；不删表删列；不建选项表、物理外键、JSON 检查约束
---       或额外业务索引；不得在未完成生产备份、漂移复核和审批前执行。
+--       ID_SERVER_CONFIG；不自动将生产 003 改为 500；不套用开发库备份或
+--       开发数据；不删表删列；不建选项表、物理外键、JSON 检查约束或额外
+--       业务索引；不得在未完成生产备份、漂移复核和审批前执行。
 -- 前置：生产环境须另行完成任务授权的受限备份，并在停写窗口重新比对镜像
 --       无漂移；003 存量值须为 100～500 合法十进制整数，008 实际键须为
 --       realtime-batch-enabled-database-types 且值合法；旧键
 --       realtime-insert-batch-enabled-database-types 不得存在。本模板不
---       预置任何环境的旧 CONFIG_DESC 原文或摘要，旧说明漂移以生产镜像
---       离线复核为准；003/008 兼容性在 STEP 0 与 STEP 4 事务内复查。
---       SQL*Plus 出错即停、未提交 DML 回滚；DDL 隐式提交，部分完成时停止。
+--       预置任何环境的旧 CONFIG_DESC 原文或摘要；旧说明漂移以生产现场
+--       输入的逐行摘要比对为准，缺失或不符即停。003/008 兼容性在 STEP 0
+--       与 STEP 4 事务内复查；生产恢复方案尚未核实，外部 sync-server
+--       兼容性尚未核实，均须另行人工确认与审批。SQL*Plus 出错即停、
+--       未提交 DML 回滚；DDL 隐式提交，部分完成时停止；SET EXITCOMMIT OFF
+--       防止正常退出顺带提交，成功标识仅在后置核对通过后输出。
 -- ============================================================================
 SET ECHO OFF
 SET VERIFY OFF
@@ -32,6 +39,7 @@ SET LINESIZE 300
 SET PAGESIZE 100
 SET TRIMSPOOL ON
 SET AUTOCOMMIT OFF
+SET EXITCOMMIT OFF
 WHENEVER OSERROR EXIT 2 ROLLBACK
 WHENEVER SQLERROR EXIT 3 ROLLBACK
 
@@ -42,6 +50,14 @@ ACCEPT EXPECTED_DB_NAME CHAR DEFAULT ' ' PROMPT '目标环境 DB_NAME（精确�
 ACCEPT EXPECTED_SERVICE_NAME CHAR DEFAULT ' ' PROMPT '目标环境 SERVICE_NAME（精确）：'
 ACCEPT EXPECTED_INSTANCE_NAME CHAR DEFAULT ' ' PROMPT '目标环境 INSTANCE_NAME（精确）：'
 ACCEPT EXPECTED_CON_NAME CHAR DEFAULT ' ' PROMPT '目标环境 CON_NAME（精确）：'
+ACCEPT EXPECTED_DESC_SHA_001 CHAR DEFAULT ' ' PROMPT '独立镜像 001 server-log-topic-name 旧 CONFIG_DESC SHA-256（64 hex）：'
+ACCEPT EXPECTED_DESC_SHA_002 CHAR DEFAULT ' ' PROMPT '独立镜像 002 monitor-metric-topic-name 旧 CONFIG_DESC SHA-256（64 hex）：'
+ACCEPT EXPECTED_DESC_SHA_003 CHAR DEFAULT ' ' PROMPT '独立镜像 003 snapshotBatchSize 旧 CONFIG_DESC SHA-256（64 hex）：'
+ACCEPT EXPECTED_DESC_SHA_004 CHAR DEFAULT ' ' PROMPT '独立镜像 004 raw-message-storage-strategy 旧 CONFIG_DESC SHA-256（64 hex）：'
+ACCEPT EXPECTED_DESC_SHA_005 CHAR DEFAULT ' ' PROMPT '独立镜像 005 tableRowDeleteStrategy 旧 CONFIG_DESC SHA-256（64 hex）：'
+ACCEPT EXPECTED_DESC_SHA_006 CHAR DEFAULT ' ' PROMPT '独立镜像 006 auto-create-table 旧 CONFIG_DESC SHA-256（64 hex）：'
+ACCEPT EXPECTED_DESC_SHA_007 CHAR DEFAULT ' ' PROMPT '独立镜像 007 auto-expand-column-length 旧 CONFIG_DESC SHA-256（64 hex）：'
+ACCEPT EXPECTED_DESC_SHA_008 CHAR DEFAULT ' ' PROMPT '独立镜像 008 realtime-batch-enabled-database-types 旧 CONFIG_DESC SHA-256（64 hex）：'
 
 VARIABLE P_EXP_USER VARCHAR2(128)
 VARIABLE P_EXP_SCHEMA VARCHAR2(128)
@@ -49,6 +65,14 @@ VARIABLE P_EXP_DB_NAME VARCHAR2(128)
 VARIABLE P_EXP_SERVICE_NAME VARCHAR2(128)
 VARIABLE P_EXP_INSTANCE_NAME VARCHAR2(128)
 VARIABLE P_EXP_CON_NAME VARCHAR2(128)
+VARIABLE P_EXPECTED_DESC_SHA_001 VARCHAR2(128)
+VARIABLE P_EXPECTED_DESC_SHA_002 VARCHAR2(128)
+VARIABLE P_EXPECTED_DESC_SHA_003 VARCHAR2(128)
+VARIABLE P_EXPECTED_DESC_SHA_004 VARCHAR2(128)
+VARIABLE P_EXPECTED_DESC_SHA_005 VARCHAR2(128)
+VARIABLE P_EXPECTED_DESC_SHA_006 VARCHAR2(128)
+VARIABLE P_EXPECTED_DESC_SHA_007 VARCHAR2(128)
+VARIABLE P_EXPECTED_DESC_SHA_008 VARCHAR2(128)
 BEGIN
   :P_EXP_USER := '&EXPECTED_USER';
   :P_EXP_SCHEMA := '&EXPECTED_SCHEMA';
@@ -56,6 +80,14 @@ BEGIN
   :P_EXP_SERVICE_NAME := '&EXPECTED_SERVICE_NAME';
   :P_EXP_INSTANCE_NAME := '&EXPECTED_INSTANCE_NAME';
   :P_EXP_CON_NAME := '&EXPECTED_CON_NAME';
+  :P_EXPECTED_DESC_SHA_001 := '&EXPECTED_DESC_SHA_001';
+  :P_EXPECTED_DESC_SHA_002 := '&EXPECTED_DESC_SHA_002';
+  :P_EXPECTED_DESC_SHA_003 := '&EXPECTED_DESC_SHA_003';
+  :P_EXPECTED_DESC_SHA_004 := '&EXPECTED_DESC_SHA_004';
+  :P_EXPECTED_DESC_SHA_005 := '&EXPECTED_DESC_SHA_005';
+  :P_EXPECTED_DESC_SHA_006 := '&EXPECTED_DESC_SHA_006';
+  :P_EXPECTED_DESC_SHA_007 := '&EXPECTED_DESC_SHA_007';
+  :P_EXPECTED_DESC_SHA_008 := '&EXPECTED_DESC_SHA_008';
 END;
 /
 SET DEFINE OFF
@@ -79,10 +111,28 @@ DECLARE
   v_val VARCHAR2(4000);
   v_reason_003 VARCHAR2(64);
   v_reason_008 VARCHAR2(64);
+  v_sha_001 VARCHAR2(128);
+  v_sha_002 VARCHAR2(128);
+  v_sha_003 VARCHAR2(128);
+  v_sha_004 VARCHAR2(128);
+  v_sha_005 VARCHAR2(128);
+  v_sha_006 VARCHAR2(128);
+  v_sha_007 VARCHAR2(128);
+  v_sha_008 VARCHAR2(128);
 
   PROCEDURE fail(p_msg IN VARCHAR2) IS
   BEGIN
     RAISE_APPLICATION_ERROR(-20101, '[SC-REDESIGN-PROD-PRE] ' || p_msg);
+  END;
+
+  FUNCTION expect_sha(p_label IN VARCHAR2, p_sha IN VARCHAR2) RETURN VARCHAR2 IS
+    v_sha VARCHAR2(128);
+  BEGIN
+    v_sha := UPPER(TRIM(p_sha));
+    IF v_sha IS NULL OR NOT REGEXP_LIKE(v_sha, '^[0-9A-F]{64}$') THEN
+      fail('缺少或格式无效的独立镜像 CONFIG_DESC SHA-256: ' || p_label);
+    END IF;
+    RETURN v_sha;
   END;
 
   FUNCTION trim_ws(p_txt IN VARCHAR2) RETURN VARCHAR2 IS
@@ -226,14 +276,19 @@ DECLARE
 
   PROCEDURE check_key_baseline(
     p_key IN VARCHAR2,
-    p_edit IN VARCHAR2
+    p_edit IN VARCHAR2,
+    p_desc_sha IN VARCHAR2
   ) IS
     v_cnt INTEGER;
     v_bad INTEGER;
+    v_sha_mismatch INTEGER;
   BEGIN
     SELECT COUNT(*),
-           NVL(SUM(CASE WHEN CONFIG_DESC IS NULL OR TRIM(CONFIG_DESC) IS NULL THEN 1 ELSE 0 END), 0)
-      INTO v_cnt, v_bad
+           NVL(SUM(CASE WHEN CONFIG_DESC IS NULL OR TRIM(CONFIG_DESC) IS NULL THEN 1 ELSE 0 END), 0),
+           NVL(SUM(CASE WHEN CONFIG_DESC IS NOT NULL AND TRIM(CONFIG_DESC) IS NOT NULL
+                          AND RAWTOHEX(STANDARD_HASH(CONFIG_DESC, 'SHA256')) = p_desc_sha
+                        THEN 1 ELSE 0 END), 0)
+      INTO v_cnt, v_bad, v_sha_mismatch
       FROM CDC_SERVER_CONFIG
      WHERE CONFIG_KEY = p_key;
     IF v_cnt <> 1 THEN
@@ -241,6 +296,9 @@ DECLARE
     END IF;
     IF v_bad <> 0 THEN
       fail('目标行 CONFIG_DESC 为空或空白: ' || p_key);
+    END IF;
+    IF v_sha_mismatch <> 1 THEN
+      fail('目标行 CONFIG_DESC 与独立镜像预期摘要不符: ' || p_key);
     END IF;
     SELECT COUNT(*) INTO v_cnt
       FROM CDC_SERVER_CONFIG
@@ -281,6 +339,14 @@ BEGIN
   IF SYS_CONTEXT('USERENV', 'CON_NAME') <> v_exp_con THEN
     fail('CON_NAME 与 EXPECTED_CON_NAME 不符');
   END IF;
+  v_sha_001 := expect_sha('001 server-log-topic-name', :P_EXPECTED_DESC_SHA_001);
+  v_sha_002 := expect_sha('002 monitor-metric-topic-name', :P_EXPECTED_DESC_SHA_002);
+  v_sha_003 := expect_sha('003 snapshotBatchSize', :P_EXPECTED_DESC_SHA_003);
+  v_sha_004 := expect_sha('004 raw-message-storage-strategy', :P_EXPECTED_DESC_SHA_004);
+  v_sha_005 := expect_sha('005 tableRowDeleteStrategy', :P_EXPECTED_DESC_SHA_005);
+  v_sha_006 := expect_sha('006 auto-create-table', :P_EXPECTED_DESC_SHA_006);
+  v_sha_007 := expect_sha('007 auto-expand-column-length', :P_EXPECTED_DESC_SHA_007);
+  v_sha_008 := expect_sha('008 realtime-batch-enabled-database-types', :P_EXPECTED_DESC_SHA_008);
   v_owner := v_exp_schema;
 
   SELECT COUNT(*) INTO v_cnt
@@ -331,8 +397,9 @@ BEGIN
   ) LOOP
     v_def := r.DATA_DEFAULT;
     IF r.COLUMN_NAME = 'IS_EDITABLE' THEN
-      IF v_def IS NULL OR
-         TRIM(REPLACE(REPLACE(v_def, CHR(10), ''), CHR(13), '')) <> '1' THEN
+      -- 开发库字典只读核实：DATA_DEFAULT 实际为无引号单字符 1；这里精确匹配，
+      -- 不剥离引号、不忽略换行、不无条件放宽；若目标字典表示不同则停止复核。
+      IF v_def IS NULL OR v_def <> '1' THEN
         fail('IS_EDITABLE 默认值与基线不符');
       END IF;
     ELSE
@@ -441,14 +508,14 @@ BEGIN
     fail('存在旧 008 键，环境映射与基线不符，停止');
   END IF;
 
-  check_key_baseline('server-log-topic-name', '0');
-  check_key_baseline('monitor-metric-topic-name', '0');
-  check_key_baseline('snapshotBatchSize', '1');
-  check_key_baseline('raw-message-storage-strategy', '1');
-  check_key_baseline('tableRowDeleteStrategy', '1');
-  check_key_baseline('auto-create-table', '1');
-  check_key_baseline('auto-expand-column-length', '1');
-  check_key_baseline('realtime-batch-enabled-database-types', '1');
+  check_key_baseline('server-log-topic-name', '0', v_sha_001);
+  check_key_baseline('monitor-metric-topic-name', '0', v_sha_002);
+  check_key_baseline('snapshotBatchSize', '1', v_sha_003);
+  check_key_baseline('raw-message-storage-strategy', '1', v_sha_004);
+  check_key_baseline('tableRowDeleteStrategy', '1', v_sha_005);
+  check_key_baseline('auto-create-table', '1', v_sha_006);
+  check_key_baseline('auto-expand-column-length', '1', v_sha_007);
+  check_key_baseline('realtime-batch-enabled-database-types', '1', v_sha_008);
 
   SELECT COUNT(*), MAX(CONFIG_VALUE)
     INTO v_cnt, v_val
@@ -490,6 +557,8 @@ CREATE TABLE CDC_SERVER_CONFIG_CATEGORY (
 
 DECLARE
   c_owner VARCHAR2(128) := SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA');
+  v_cnt INTEGER;
+  v_def VARCHAR2(4000);
   PROCEDURE fail(p_msg IN VARCHAR2) IS
   BEGIN
     RAISE_APPLICATION_ERROR(-20102, '[SC-REDESIGN-PROD-S1] ' || p_msg);
@@ -518,8 +587,6 @@ DECLARE
       fail('新表列定义不符: ' || p_name);
     END IF;
   END;
-  v_cnt INTEGER;
-  v_def VARCHAR2(4000);
 BEGIN
   IF :P_EXP_USER IS NULL OR TRIM(:P_EXP_USER) IS NULL
      OR USER <> TRIM(:P_EXP_USER)
@@ -611,6 +678,8 @@ ALTER TABLE CDC_SERVER_CONFIG ADD (
 DECLARE
   c_owner VARCHAR2(128) := SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA');
   c_table CONSTANT VARCHAR2(128) := 'CDC_SERVER_CONFIG';
+  v_cnt INTEGER;
+  v_def VARCHAR2(4000);
   PROCEDURE fail(p_msg IN VARCHAR2) IS
   BEGIN
     RAISE_APPLICATION_ERROR(-20103, '[SC-REDESIGN-PROD-S2] ' || p_msg);
@@ -639,8 +708,6 @@ DECLARE
       fail('列定义不符: ' || p_name);
     END IF;
   END;
-  v_cnt INTEGER;
-  v_def VARCHAR2(4000);
 BEGIN
   IF :P_EXP_USER IS NULL OR TRIM(:P_EXP_USER) IS NULL
      OR USER <> TRIM(:P_EXP_USER)
@@ -731,6 +798,7 @@ COMMENT ON COLUMN CDC_SERVER_CONFIG.CONTROL_CONFIG IS '控件配置（JSON）';
 
 DECLARE
   c_owner VARCHAR2(128) := SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA');
+  v_cnt INTEGER;
   PROCEDURE fail(p_msg IN VARCHAR2) IS
   BEGIN
     RAISE_APPLICATION_ERROR(-20104, '[SC-REDESIGN-PROD-S3] ' || p_msg);
@@ -756,7 +824,6 @@ DECLARE
       fail('列注释不符: ' || p_table || '.' || p_col);
     END IF;
   END;
-  v_cnt INTEGER;
 BEGIN
   IF :P_EXP_USER IS NULL OR TRIM(:P_EXP_USER) IS NULL
      OR USER <> TRIM(:P_EXP_USER)
@@ -802,10 +869,28 @@ DECLARE
   v_val VARCHAR2(4000);
   v_reason VARCHAR2(64);
   v_bad INTEGER;
+  v_sha_001 VARCHAR2(128);
+  v_sha_002 VARCHAR2(128);
+  v_sha_003 VARCHAR2(128);
+  v_sha_004 VARCHAR2(128);
+  v_sha_005 VARCHAR2(128);
+  v_sha_006 VARCHAR2(128);
+  v_sha_007 VARCHAR2(128);
+  v_sha_008 VARCHAR2(128);
 
   PROCEDURE fail(p_msg IN VARCHAR2) IS
   BEGIN
     RAISE_APPLICATION_ERROR(-20105, '[SC-REDESIGN-PROD-S4] ' || p_msg);
+  END;
+
+  FUNCTION expect_sha(p_label IN VARCHAR2, p_sha IN VARCHAR2) RETURN VARCHAR2 IS
+    v_sha VARCHAR2(128);
+  BEGIN
+    v_sha := UPPER(TRIM(p_sha));
+    IF v_sha IS NULL OR NOT REGEXP_LIKE(v_sha, '^[0-9A-F]{64}$') THEN
+      fail('缺少或格式无效的独立镜像 CONFIG_DESC SHA-256: ' || p_label);
+    END IF;
+    RETURN v_sha;
   END;
 
   FUNCTION trim_ws(p_txt IN VARCHAR2) RETURN VARCHAR2 IS
@@ -883,6 +968,7 @@ DECLARE
   PROCEDURE resolve_target(
     p_key IN VARCHAR2,
     p_edit IN VARCHAR2,
+    p_desc_sha IN VARCHAR2,
     p_id OUT VARCHAR2
   ) IS
     v_cnt INTEGER;
@@ -903,19 +989,21 @@ DECLARE
        AND IS_EDITABLE = p_edit
        AND CONFIG_DESC IS NOT NULL
        AND TRIM(CONFIG_DESC) IS NOT NULL
+       AND RAWTOHEX(STANDARD_HASH(CONFIG_DESC, 'SHA256')) = p_desc_sha
        AND CATEGORY_ID IS NULL
        AND CONFIG_NAME IS NULL
        AND SORT_NO IS NULL
        AND CONTROL_TYPE IS NULL
        AND CONTROL_CONFIG IS NULL;
     IF v_cnt <> 1 THEN
-      fail('目标行前置状态与基线不符: ' || p_key);
+      fail('目标行前置状态或旧说明摘要与基线不符: ' || p_key);
     END IF;
   END;
 
   PROCEDURE update_target(
     p_key IN VARCHAR2,
     p_edit IN VARCHAR2,
+    p_desc_sha IN VARCHAR2,
     p_cat IN VARCHAR2,
     p_name IN VARCHAR2,
     p_sort IN NUMBER,
@@ -925,7 +1013,7 @@ DECLARE
   ) IS
     v_id VARCHAR2(32);
   BEGIN
-    resolve_target(p_key, p_edit, v_id);
+    resolve_target(p_key, p_edit, p_desc_sha, v_id);
     UPDATE CDC_SERVER_CONFIG
        SET CATEGORY_ID = p_cat,
            CONFIG_NAME = p_name,
@@ -939,6 +1027,7 @@ DECLARE
        AND IS_EDITABLE = p_edit
        AND CONFIG_DESC IS NOT NULL
        AND TRIM(CONFIG_DESC) IS NOT NULL
+       AND RAWTOHEX(STANDARD_HASH(CONFIG_DESC, 'SHA256')) = p_desc_sha
        AND CATEGORY_ID IS NULL
        AND CONFIG_NAME IS NULL
        AND SORT_NO IS NULL
@@ -959,6 +1048,14 @@ BEGIN
      OR SYS_CONTEXT('USERENV', 'CON_NAME') <> TRIM(:P_EXP_CON_NAME) THEN
     fail('执行身份核验失败');
   END IF;
+  v_sha_001 := expect_sha('001 server-log-topic-name', :P_EXPECTED_DESC_SHA_001);
+  v_sha_002 := expect_sha('002 monitor-metric-topic-name', :P_EXPECTED_DESC_SHA_002);
+  v_sha_003 := expect_sha('003 snapshotBatchSize', :P_EXPECTED_DESC_SHA_003);
+  v_sha_004 := expect_sha('004 raw-message-storage-strategy', :P_EXPECTED_DESC_SHA_004);
+  v_sha_005 := expect_sha('005 tableRowDeleteStrategy', :P_EXPECTED_DESC_SHA_005);
+  v_sha_006 := expect_sha('006 auto-create-table', :P_EXPECTED_DESC_SHA_006);
+  v_sha_007 := expect_sha('007 auto-expand-column-length', :P_EXPECTED_DESC_SHA_007);
+  v_sha_008 := expect_sha('008 realtime-batch-enabled-database-types', :P_EXPECTED_DESC_SHA_008);
   v_owner := SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA');
 
   SELECT COUNT(*) INTO v_cnt FROM CDC_SERVER_CONFIG_CATEGORY;
@@ -976,6 +1073,10 @@ BEGIN
   SELECT COUNT(*) INTO v_cnt FROM CDC_SERVER_CONFIG;
   IF v_cnt <> 8 THEN
     fail('事务前配置总行数不是 8');
+  END IF;
+  SELECT COUNT(DISTINCT CONFIG_KEY) INTO v_cnt FROM CDC_SERVER_CONFIG;
+  IF v_cnt <> 8 THEN
+    fail('事务前配置键去重数量不是 8');
   END IF;
   SELECT COUNT(*) INTO v_cnt
     FROM CDC_SERVER_CONFIG
@@ -1016,37 +1117,62 @@ BEGIN
     fail('事务前 008 存量值不兼容: ' || v_reason);
   END IF;
 
+  WITH expsha(key, edit, sha) AS (
+    SELECT 'server-log-topic-name', '0', v_sha_001 FROM dual
+    UNION ALL SELECT 'monitor-metric-topic-name', '0', v_sha_002 FROM dual
+    UNION ALL SELECT 'snapshotBatchSize', '1', v_sha_003 FROM dual
+    UNION ALL SELECT 'realtime-batch-enabled-database-types', '1', v_sha_008 FROM dual
+    UNION ALL SELECT 'raw-message-storage-strategy', '1', v_sha_004 FROM dual
+    UNION ALL SELECT 'tableRowDeleteStrategy', '1', v_sha_005 FROM dual
+    UNION ALL SELECT 'auto-create-table', '1', v_sha_006 FROM dual
+    UNION ALL SELECT 'auto-expand-column-length', '1', v_sha_007 FROM dual
+  )
+  SELECT COUNT(*) INTO v_bad
+    FROM expsha e
+    LEFT JOIN CDC_SERVER_CONFIG c ON c.CONFIG_KEY = e.key
+   WHERE c.CONFIG_KEY IS NULL
+      OR c.SERVER_ID IS NULL
+      OR c.SERVER_ID <> v_server
+      OR c.IS_EDITABLE IS NULL
+      OR c.IS_EDITABLE <> e.edit
+      OR c.CONFIG_DESC IS NULL
+      OR TRIM(c.CONFIG_DESC) IS NULL
+      OR RAWTOHEX(STANDARD_HASH(c.CONFIG_DESC, 'SHA256')) <> e.sha;
+  IF v_bad <> 0 THEN
+    fail('事务前 CONFIG_DESC 摘要与独立镜像预期不一致，异常行数=' || v_bad);
+  END IF;
+
   insert_category('KAFKA', 'Kafka 通道配置', 10);
   insert_category('PERFORMANCE', '快照与写入性能', 20);
   insert_category('STORAGE', '数据存储与删除策略', 30);
   insert_category('DDL', '表结构自动化', 40);
   insert_category('OTHER', '其他配置', 90);
 
-  update_target('server-log-topic-name', '0',
+  update_target('server-log-topic-name', '0', v_sha_001,
                 'KAFKA', '日志 Topic 名称', 10, 'TEXT', NULL,
                 '用于上报中心端服务运行日志的 Kafka Topic。');
-  update_target('monitor-metric-topic-name', '0',
+  update_target('monitor-metric-topic-name', '0', v_sha_002,
                 'KAFKA', '监控指标 Topic 名称', 20, 'TEXT', NULL,
                 '用于上报中心端服务监控指标的 Kafka Topic。');
-  update_target('snapshotBatchSize', '1',
+  update_target('snapshotBatchSize', '1', v_sha_003,
                 'PERFORMANCE', '全量快照每批次处理的记录数', 10, 'INTEGER', NULL,
                 '关系型数据库取值范围为 100～500 条，默认 500 条。非关系型数据库不受此限制，系统将自动调整。');
-  update_target('realtime-batch-enabled-database-types', '1',
+  update_target('realtime-batch-enabled-database-types', '1', v_sha_008,
                 'PERFORMANCE', '实时批量写入目标库类型', 20, 'CHECKBOX',
                 q'!{"options":[{"value":"doris","label":"doris","description":"使用 HTTP Stream Load 批量写入数据。"},{"value":"oracle","label":"oracle","description":"使用 JDBC Batch 批量写入数据。"},{"value":"mysql","label":"mysql","description":"使用 JDBC Batch 批量写入数据。"}]}!',
                 '指定实时新增数据时启用批量写入的目标数据库类型，至少选择一种。');
-  update_target('raw-message-storage-strategy', '1',
+  update_target('raw-message-storage-strategy', '1', v_sha_004,
                 'STORAGE', 'Kafka 原始消息存储策略', 10, 'RADIO',
                 q'!{"options":[{"value":"NONE","label":"NONE","description":"不存储原始消息。"},{"value":"PLAIN","label":"PLAIN","description":"不压缩，直接存储原始文本。"},{"value":"COMPRESS","label":"COMPRESS","description":"压缩后存储，节省存储空间。","tag":"推荐","tagType":"success"}]}!',
                 '指定 CDC_LOG_CORRECT 表中 Kafka 原始消息的存储方式。');
-  update_target('tableRowDeleteStrategy', '1',
+  update_target('tableRowDeleteStrategy', '1', v_sha_005,
                 'STORAGE', '目标表数据删除策略', 20, 'RADIO',
                 q'!{"options":[{"value":"DELETE","label":"DELETE","description":"删除目标表中的对应记录。"},{"value":"DELETE_FLAG","label":"DELETE_FLAG","description":"保留目标表中的对应记录，仅更新删除标志位。删除后重新插入相同数据可能严重影响性能。","tag":"慎用","tagType":"warning"}]}!',
                 '指定源表发生数据删除操作时，目标表对应数据的处理方式。');
-  update_target('auto-create-table', '1',
+  update_target('auto-create-table', '1', v_sha_006,
                 'DDL', '自动创建目标表', 10, 'SWITCH', NULL,
                 '目标表不存在时，是否自动创建目标表。默认开启。');
-  update_target('auto-expand-column-length', '1',
+  update_target('auto-expand-column-length', '1', v_sha_007,
                 'DDL', '自动扩充字段长度', 20, 'SWITCH', NULL,
                 '多表合并时，是否自动扩充目标表字段长度。默认开启。');
 
@@ -1087,6 +1213,18 @@ BEGIN
    WHERE CONTROL_CONFIG IS NOT NULL AND CONTROL_CONFIG IS NOT JSON;
   IF v_cnt <> 0 THEN
     fail('事务内存在非法 JSON 的 CONTROL_CONFIG');
+  END IF;
+  SELECT COUNT(*) INTO v_cnt
+    FROM CDC_SERVER_CONFIG
+   WHERE CONTROL_CONFIG IS NOT NULL AND CONTROL_CONFIG IS JSON;
+  IF v_cnt <> 3 THEN
+    fail('事务内合法 JSON 组数不是 3');
+  END IF;
+  SELECT NVL(SUM(REGEXP_COUNT(CONTROL_CONFIG, '"value":')), 0) INTO v_bad
+    FROM CDC_SERVER_CONFIG
+   WHERE CONTROL_CONFIG IS NOT NULL;
+  IF v_bad <> 8 THEN
+    fail('事务内选项总数不是 8: ' || v_bad);
   END IF;
   SELECT COUNT(*) INTO v_cnt
     FROM CDC_SERVER_CONFIG
@@ -1136,13 +1274,23 @@ BEGIN
     LEFT JOIN CDC_SERVER_CONFIG c
       ON c.CONFIG_KEY = e.key
    WHERE c.CONFIG_KEY IS NULL
+      OR c.SERVER_ID IS NULL
       OR c.SERVER_ID <> v_server
+      OR c.IS_EDITABLE IS NULL
       OR c.IS_EDITABLE <> e.edit
+      OR c.CATEGORY_ID IS NULL
       OR c.CATEGORY_ID <> e.cat
+      OR c.CONFIG_NAME IS NULL
       OR c.CONFIG_NAME <> e.name
+      OR c.SORT_NO IS NULL
       OR c.SORT_NO <> e.sort_no
+      OR c.CONTROL_TYPE IS NULL
       OR c.CONTROL_TYPE <> e.ctype
-      OR NVL(c.CONTROL_CONFIG, '~') <> NVL(e.cconfig, '~')
+      OR (c.CONTROL_CONFIG IS NULL AND e.cconfig IS NOT NULL)
+      OR (c.CONTROL_CONFIG IS NOT NULL AND e.cconfig IS NULL)
+      OR (c.CONTROL_CONFIG IS NOT NULL AND e.cconfig IS NOT NULL
+          AND c.CONTROL_CONFIG <> e.cconfig)
+      OR c.CONFIG_DESC IS NULL
       OR c.CONFIG_DESC <> e.descr
       OR LENGTHB(c.CONFIG_NAME) <> LENGTHB(e.name)
       OR LENGTHB(c.CONFIG_DESC) <> LENGTHB(e.descr)
@@ -1164,7 +1312,9 @@ BEGIN
     FROM expcat e
     LEFT JOIN CDC_SERVER_CONFIG_CATEGORY c ON c.CATEGORY_ID = e.id
    WHERE c.CATEGORY_ID IS NULL
+      OR c.CATEGORY_NAME IS NULL
       OR c.CATEGORY_NAME <> e.name
+      OR c.SORT_NO IS NULL
       OR c.SORT_NO <> e.sort_no
       OR LENGTHB(c.CATEGORY_NAME) > 128;
   IF v_bad <> 0 THEN
@@ -1195,13 +1345,13 @@ PROMPT ============================================================
 PROMPT STEP 6 - POST-COMMIT READ-ONLY VERIFICATION
 PROMPT ============================================================
 DECLARE
+  v_cnt INTEGER;
+  v_bad INTEGER;
+  v_server VARCHAR2(128);
   PROCEDURE fail(p_msg IN VARCHAR2) IS
   BEGIN
     RAISE_APPLICATION_ERROR(-20106, '[SC-REDESIGN-PROD-S6] ' || p_msg);
   END;
-  v_cnt INTEGER;
-  v_bad INTEGER;
-  v_server VARCHAR2(128);
 BEGIN
   IF :P_EXP_USER IS NULL OR TRIM(:P_EXP_USER) IS NULL
      OR USER <> TRIM(:P_EXP_USER)
@@ -1235,6 +1385,14 @@ BEGIN
     FROM CDC_SERVER_CONFIG
    WHERE CONTROL_CONFIG IS NOT NULL AND CONTROL_CONFIG IS NOT JSON;
   IF v_cnt <> 0 THEN fail('提交后存在非法 JSON'); END IF;
+  SELECT COUNT(*) INTO v_cnt
+    FROM CDC_SERVER_CONFIG
+   WHERE CONTROL_CONFIG IS NOT NULL AND CONTROL_CONFIG IS JSON;
+  IF v_cnt <> 3 THEN fail('提交后合法 JSON 组数不是 3'); END IF;
+  SELECT NVL(SUM(REGEXP_COUNT(CONTROL_CONFIG, '"value":')), 0) INTO v_bad
+    FROM CDC_SERVER_CONFIG
+   WHERE CONTROL_CONFIG IS NOT NULL;
+  IF v_bad <> 8 THEN fail('提交后选项总数不是 8: ' || v_bad); END IF;
   SELECT COUNT(*) INTO v_cnt
     FROM CDC_SERVER_CONFIG
    WHERE LENGTHB(CONFIG_NAME) > 128 OR LENGTHB(CONFIG_DESC) > 1024
@@ -1279,13 +1437,23 @@ BEGIN
     LEFT JOIN CDC_SERVER_CONFIG c
       ON c.CONFIG_KEY = e.key
    WHERE c.CONFIG_KEY IS NULL
+      OR c.SERVER_ID IS NULL
       OR c.SERVER_ID <> v_server
+      OR c.IS_EDITABLE IS NULL
       OR c.IS_EDITABLE <> e.edit
+      OR c.CATEGORY_ID IS NULL
       OR c.CATEGORY_ID <> e.cat
+      OR c.CONFIG_NAME IS NULL
       OR c.CONFIG_NAME <> e.name
+      OR c.SORT_NO IS NULL
       OR c.SORT_NO <> e.sort_no
+      OR c.CONTROL_TYPE IS NULL
       OR c.CONTROL_TYPE <> e.ctype
-      OR NVL(c.CONTROL_CONFIG, '~') <> NVL(e.cconfig, '~')
+      OR (c.CONTROL_CONFIG IS NULL AND e.cconfig IS NOT NULL)
+      OR (c.CONTROL_CONFIG IS NOT NULL AND e.cconfig IS NULL)
+      OR (c.CONTROL_CONFIG IS NOT NULL AND e.cconfig IS NOT NULL
+          AND c.CONTROL_CONFIG <> e.cconfig)
+      OR c.CONFIG_DESC IS NULL
       OR c.CONFIG_DESC <> e.descr
       OR LENGTHB(c.CONFIG_NAME) <> LENGTHB(e.name)
       OR LENGTHB(c.CONFIG_DESC) <> LENGTHB(e.descr)
@@ -1307,7 +1475,9 @@ BEGIN
     FROM expcat e
     LEFT JOIN CDC_SERVER_CONFIG_CATEGORY c ON c.CATEGORY_ID = e.id
    WHERE c.CATEGORY_ID IS NULL
+      OR c.CATEGORY_NAME IS NULL
       OR c.CATEGORY_NAME <> e.name
+      OR c.SORT_NO IS NULL
       OR c.SORT_NO <> e.sort_no
       OR LENGTHB(c.CATEGORY_NAME) > 128;
   IF v_bad <> 0 THEN

@@ -1,16 +1,15 @@
 -- ============================================================================
--- 任务：SERVER-CONFIG-REDESIGN-DB-PREPARE-001
--- 文件：verify_readonly.sql
--- 用途：迁移前后可独立复核的只读查询（无 DDL/DML/匿名块/写操作）。
--- 阶段：
---   阶段 0：身份、Schema、对象存在性与字典视图（迁移前后均可执行）。
---   阶段 1：迁移前只读核验（不引用尚未创建的分类表和五个新列）。
---   阶段 2：迁移后只读核验（仅在新建分类表及五列完成后执行；严禁在结构
---            未建时提前运行本阶段）。
--- 约束：绝不查询或输出 CONFIG_VALUE；003、008 仅在查询内部引用 CONFIG_VALUE
---       并只返回计数与原因类别。不输出 CONFIG_DESC 原文，仅输出长度/空值等
---       结构统计。禁止使用 SELECT *。脚本不含连接命令或密码。
--- 说明：本文件只读，不改变数据库状态；执行前仍须取得对应轮次的数据库访问授权。
+-- 任务：SERVER-CONFIG-REDESIGN-DB-PREPARE-001-R1
+-- 文件：verify_readonly.sql（迁移前只读检查独立入口）
+-- 用途：仅在迁移前执行阶段 0 与阶段 1 只读查询；不引用尚未创建的
+--       CDC_SERVER_CONFIG_CATEGORY、五个新列或备份表。
+-- 约束：绝不输出 CONFIG_VALUE 或 CONFIG_DESC 原文；003、008 仅在查询内部
+--       聚合判断合法性并只返回计数与原因类别。禁止使用 SELECT *。
+--       脚本不含连接命令或密码。
+-- 执行边界：本文件只读；不执行 DDL/DML/CTAS/匿名块/过程调用。
+--       迁移后检查使用独立文件 verify_post_readonly.sql，本文件不会落入后检。
+--       正常退出不提交（SET AUTOCOMMIT OFF + SET EXITCOMMIT OFF），任何
+--       SQL/OS 错误非零退出，末尾断言失败时不打印成功标志。
 -- ============================================================================
 SET ECHO OFF
 SET DEFINE OFF
@@ -22,6 +21,10 @@ SET LONG 4000
 SET LONGCHUNKSIZE 4000
 SET TRIMSPOOL ON
 SET COLSEP '|'
+SET AUTOCOMMIT OFF
+SET EXITCOMMIT OFF
+WHENEVER OSERROR EXIT 2 ROLLBACK
+WHENEVER SQLERROR EXIT 3 ROLLBACK
 
 PROMPT ============================================================
 PROMPT PHASE 0 - IDENTITY / ENVIRONMENT / OBJECT PRESENCE
@@ -31,13 +34,17 @@ SELECT USER AS SESSION_USER,
        SYS_CONTEXT('USERENV','DB_NAME') AS DB_NAME,
        SYS_CONTEXT('USERENV','SERVICE_NAME') AS SERVICE_NAME,
        SYS_CONTEXT('USERENV','INSTANCE_NAME') AS INSTANCE_NAME,
-       SYS_CONTEXT('USERENV','CON_NAME') AS CON_NAME
+       SYS_CONTEXT('USERENV','CON_NAME') AS CON_NAME,
+       SYS_CONTEXT('USERENV','SERVER_HOST') AS SERVER_HOST
   FROM dual;
 
 SELECT o.OWNER, o.OBJECT_NAME, o.OBJECT_TYPE, o.STATUS
   FROM ALL_OBJECTS o
  WHERE o.OWNER = 'CDC'
-   AND o.OBJECT_NAME IN ('CDC_SERVER','CDC_SERVER_CONFIG','CDC_SERVER_CONFIG_CATEGORY')
+   AND o.OBJECT_NAME IN ('CDC_SERVER',
+                         'CDC_SERVER_CONFIG',
+                         'CDC_SERVER_CONFIG_CATEGORY',
+                         'CDC_SERVER_CONFIG_BAK_R1')
  ORDER BY o.OBJECT_NAME, o.OBJECT_TYPE;
 
 SELECT 'CDC_SERVER_TABLE' AS CHECK_NAME, COUNT(*) AS CNT
@@ -51,6 +58,10 @@ UNION ALL
 SELECT 'CDC_SERVER_CONFIG_CATEGORY_TABLE', COUNT(*)
   FROM ALL_TABLES
  WHERE OWNER = 'CDC' AND TABLE_NAME = 'CDC_SERVER_CONFIG_CATEGORY'
+UNION ALL
+SELECT 'CDC_SERVER_CONFIG_BAK_R1_TABLE', COUNT(*)
+  FROM ALL_TABLES
+ WHERE OWNER = 'CDC' AND TABLE_NAME = 'CDC_SERVER_CONFIG_BAK_R1'
 UNION ALL
 SELECT 'TARGET_CATEGORY_COLUMN_COUNT', COUNT(*)
   FROM ALL_TAB_COLS
@@ -160,7 +171,8 @@ SELECT ID_SERVER_CONFIG, SERVER_ID, CONFIG_KEY, IS_EDITABLE,
        CASE WHEN CONFIG_DESC IS NOT NULL AND TRIM(CONFIG_DESC) IS NULL THEN 1 ELSE 0 END AS DESC_IS_BLANK,
        LENGTHB(CONFIG_DESC) AS DESC_BYTES,
        (LENGTH(CONFIG_DESC) - LENGTH(REPLACE(CONFIG_DESC, CHR(10), ''))) AS LF_COUNT,
-       (LENGTH(CONFIG_DESC) - LENGTH(REPLACE(CONFIG_DESC, CHR(13), ''))) AS CR_COUNT
+       (LENGTH(CONFIG_DESC) - LENGTH(REPLACE(CONFIG_DESC, CHR(13), ''))) AS CR_COUNT,
+       RAWTOHEX(STANDARD_HASH(CONFIG_DESC, 'SHA256')) AS DESC_SHA256
   FROM CDC_SERVER_CONFIG
  ORDER BY ID_SERVER_CONFIG;
 
@@ -170,33 +182,33 @@ WITH src AS (
            WHEN CONFIG_VALUE IS NULL THEN NULL
            ELSE REGEXP_REPLACE(CONFIG_VALUE, '^[[:space:]]+|[[:space:]]+$', '')
          END AS tv,
-         CONFIG_VALUE AS raw
+         CONFIG_VALUE AS raw_value
     FROM CDC_SERVER_CONFIG
    WHERE CONFIG_KEY = 'snapshotBatchSize'
 ),
 t2 AS (
-  SELECT raw, tv,
+  SELECT raw_value, tv,
          CASE WHEN tv IS NOT NULL AND REGEXP_LIKE(tv, '^[0-9]+$') THEN 1 ELSE 0 END AS is_digits,
          LTRIM(NVL(tv, ''), '0') AS raw_sig
     FROM src
 ),
 t3 AS (
-  SELECT raw, tv, is_digits,
-         CASE WHEN raw_sig IS NULL OR raw_sig = '' THEN '0' ELSE raw_sig END AS sig
+  SELECT raw_value, tv, is_digits,
+         CASE WHEN raw_sig IS NULL THEN '0' ELSE raw_sig END AS sig
     FROM t2
 ),
 t4 AS (
-  SELECT raw, tv, is_digits, sig,
+  SELECT raw_value, tv, is_digits, sig,
          CASE
-           WHEN raw IS NULL OR tv IS NULL OR tv = '' THEN 'NULL_OR_BLANK'
+           WHEN raw_value IS NULL OR tv IS NULL THEN 'NULL_OR_BLANK'
            WHEN is_digits = 0 THEN 'FORMAT_ERROR'
            WHEN LENGTH(sig) <> 3 THEN 'OUT_OF_RANGE'
            WHEN sig < '100' OR sig > '500' THEN 'OUT_OF_RANGE'
-           WHEN raw <> tv OR tv <> sig THEN 'VALID_NORMALIZABLE'
+           WHEN raw_value <> tv OR tv <> sig THEN 'VALID_NORMALIZABLE'
            ELSE 'VALID_CANONICAL'
          END AS class_code,
-         CASE WHEN raw IS NOT NULL AND raw <> tv THEN 1 ELSE 0 END AS ws_pad,
-         CASE WHEN is_digits = 1 AND tv <> sig THEN 1 ELSE 0 END AS leading_zero
+         CASE WHEN raw_value IS NOT NULL AND tv IS NOT NULL AND raw_value <> tv THEN 1 ELSE 0 END AS ws_pad,
+         CASE WHEN is_digits = 1 AND tv IS NOT NULL AND tv <> sig THEN 1 ELSE 0 END AS leading_zero
     FROM t3
 )
 SELECT 'SNAPSHOT_BATCH_SIZE_003' AS CHECK_NAME,
@@ -213,32 +225,32 @@ SELECT 'SNAPSHOT_BATCH_SIZE_003' AS CHECK_NAME,
 
 PROMPT -- 1.8 008 兼容性：保留首尾/连续空 token；只输出计数与原因类别
 WITH src AS (
-  SELECT ID_SERVER_CONFIG AS rid, CONFIG_VALUE AS raw
+  SELECT ID_SERVER_CONFIG AS rid, CONFIG_VALUE AS raw_value
     FROM CDC_SERVER_CONFIG
    WHERE CONFIG_KEY = 'realtime-batch-enabled-database-types'
 ),
 base AS (
-  SELECT rid, raw,
-         CASE WHEN raw IS NULL OR TRIM(raw) IS NULL THEN 1 ELSE 0 END AS blank_raw
+  SELECT rid, raw_value,
+         CASE WHEN raw_value IS NULL OR TRIM(raw_value) IS NULL THEN 1 ELSE 0 END AS blank_raw
     FROM src
 ),
 bounds AS (
-  SELECT rid, raw,
-         LENGTH(raw) AS raw_len,
-         LENGTH(raw) - LENGTH(REPLACE(raw, ',', '')) + 1 AS token_cnt
+  SELECT rid, raw_value,
+         LENGTH(raw_value) AS raw_len,
+         LENGTH(raw_value) - LENGTH(REPLACE(raw_value, ',', '')) + 1 AS token_cnt
     FROM base
    WHERE blank_raw = 0
 ),
 tok AS (
-  SELECT b.rid, b.raw,
+  SELECT b.rid, b.raw_value,
          SUBSTR(
-           b.raw,
-           CASE WHEN LEVEL = 1 THEN 1 ELSE INSTR(b.raw, ',', 1, LEVEL - 1) + 1 END,
-           CASE WHEN INSTR(b.raw, ',', 1, LEVEL) = 0
-                THEN LENGTH(b.raw) + 1
-                ELSE INSTR(b.raw, ',', 1, LEVEL)
+           b.raw_value,
+           CASE WHEN LEVEL = 1 THEN 1 ELSE INSTR(b.raw_value, ',', 1, LEVEL - 1) + 1 END,
+           CASE WHEN INSTR(b.raw_value, ',', 1, LEVEL) = 0
+                THEN LENGTH(b.raw_value) + 1
+                ELSE INSTR(b.raw_value, ',', 1, LEVEL)
            END
-           - CASE WHEN LEVEL = 1 THEN 1 ELSE INSTR(b.raw, ',', 1, LEVEL - 1) + 1 END
+           - CASE WHEN LEVEL = 1 THEN 1 ELSE INSTR(b.raw_value, ',', 1, LEVEL - 1) + 1 END
          ) AS token
     FROM bounds b
   CONNECT BY LEVEL <= b.token_cnt
@@ -246,29 +258,29 @@ tok AS (
          AND PRIOR SYS_GUID() IS NOT NULL
 ),
 tnorm AS (
-  SELECT rid, raw, token,
+  SELECT rid, raw_value, token,
          CASE WHEN token IS NULL OR TRIM(token) IS NULL THEN NULL ELSE LOWER(TRIM(token)) END AS nt
     FROM tok
 ),
 flags AS (
-  SELECT rid, raw, token, nt,
+  SELECT rid, raw_value, token, nt,
          CASE WHEN token IS NULL OR TRIM(token) IS NULL THEN 1 ELSE 0 END AS empty_tok,
          CASE WHEN token IS NOT NULL AND TRIM(token) IS NOT NULL
                    AND LOWER(TRIM(token)) NOT IN ('doris','oracle','mysql') THEN 1 ELSE 0 END AS unknown_tok
     FROM tnorm
 ),
 per_row AS (
-  SELECT rid, raw,
+  SELECT rid, raw_value,
          MAX(empty_tok) AS has_empty,
          MAX(unknown_tok) AS has_unknown,
          MAX(CASE WHEN nt = 'doris' THEN 1 ELSE 0 END) AS has_doris,
          MAX(CASE WHEN nt = 'oracle' THEN 1 ELSE 0 END) AS has_oracle,
          MAX(CASE WHEN nt = 'mysql' THEN 1 ELSE 0 END) AS has_mysql
     FROM flags
-   GROUP BY rid, raw
+   GROUP BY rid, raw_value
 ),
 canon AS (
-  SELECT p.rid, p.raw, p.has_empty, p.has_unknown,
+  SELECT p.rid, p.raw_value, p.has_empty, p.has_unknown,
          RTRIM(
            CASE WHEN p.has_doris = 1 THEN 'doris,' ELSE '' END ||
            CASE WHEN p.has_oracle = 1 THEN 'oracle,' ELSE '' END ||
@@ -283,7 +295,7 @@ row_class AS (
            WHEN b.blank_raw = 1 THEN 'NULL_OR_BLANK'
            WHEN NVL(c.has_empty, 0) = 1 THEN 'INVALID_EMPTY_TOKEN'
            WHEN NVL(c.has_unknown, 0) = 1 THEN 'INVALID_UNKNOWN_TYPE'
-           WHEN b.raw = c.canon_str THEN 'VALID_CANONICAL'
+           WHEN b.raw_value = c.canon_str THEN 'VALID_CANONICAL'
            ELSE 'VALID_NORMALIZABLE'
          END AS class_code,
          NVL(c.has_empty, 0) AS has_empty,
@@ -304,141 +316,53 @@ SELECT 'REALTIME_BATCH_DATABASE_TYPES_008' AS CHECK_NAME,
   FROM row_class;
 
 PROMPT ============================================================
-PROMPT PHASE 2 - POST-MIGRATION READ-ONLY CHECKS
-PROMPT 仅当 CDC_SERVER_CONFIG_CATEGORY 与五个新列均已创建后执行以下查询。
-PROMPT 结构未完成时，请停止，不要运行本阶段。
+PROMPT PRE-CHECK ASSERTION (FAILS WITH SQL ERROR BEFORE MARKER)
+PROMPT 预期：8 行/8 键/唯一 Server001；003 唯一纯整数 OUT_OF_RANGE；
+PROMPT 008 实际 Key 唯一且为 VALID_CANONICAL 或 VALID_NORMALIZABLE。
 PROMPT ============================================================
-PROMPT -- 2.1 新表结构、注释、约束、索引
-SELECT COLUMN_ID, COLUMN_NAME, DATA_TYPE, DATA_LENGTH, DATA_PRECISION, DATA_SCALE,
-       CHAR_LENGTH, CHAR_USED, NULLABLE
-  FROM ALL_TAB_COLUMNS
- WHERE OWNER = 'CDC' AND TABLE_NAME = 'CDC_SERVER_CONFIG_CATEGORY'
- ORDER BY COLUMN_ID;
+WITH c AS (
+  SELECT (SELECT COUNT(*) FROM CDC_SERVER) AS server_rows,
+         (SELECT COUNT(*) FROM CDC_SERVER WHERE SERVER_ID = 'Server001') AS server001_entity_rows,
+         (SELECT COUNT(*) FROM CDC_SERVER_CONFIG) AS config_rows,
+         (SELECT COUNT(*) FROM CDC_SERVER_CONFIG WHERE SERVER_ID = 'Server001') AS server001_rows,
+         (SELECT COUNT(DISTINCT ID_SERVER_CONFIG) FROM CDC_SERVER_CONFIG) AS distinct_pks,
+         (SELECT COUNT(DISTINCT CONFIG_KEY) FROM CDC_SERVER_CONFIG) AS distinct_keys,
+         (SELECT COUNT(*) FROM CDC_SERVER_CONFIG WHERE CONFIG_KEY = 'realtime-insert-batch-enabled-database-types') AS legacy_008,
+         (SELECT COUNT(*) FROM CDC_SERVER_CONFIG WHERE CONFIG_KEY = 'snapshotBatchSize') AS k003_rows,
+         (SELECT COUNT(*) FROM CDC_SERVER_CONFIG
+           WHERE CONFIG_KEY = 'snapshotBatchSize'
+             AND CONFIG_VALUE IS NOT NULL
+             AND REGEXP_LIKE(CONFIG_VALUE, '^[0-9]+$')
+             AND (LENGTH(NVL(LTRIM(CONFIG_VALUE, '0'), '0')) <> 3
+                  OR NVL(LTRIM(CONFIG_VALUE, '0'), '0') < '100'
+                  OR NVL(LTRIM(CONFIG_VALUE, '0'), '0') > '500')) AS k003_pure_out_of_range,
+         (SELECT COUNT(*) FROM CDC_SERVER_CONFIG WHERE CONFIG_KEY = 'realtime-batch-enabled-database-types') AS k008_rows,
+         (SELECT COUNT(*) FROM CDC_SERVER_CONFIG
+           WHERE CONFIG_KEY = 'realtime-batch-enabled-database-types'
+             AND CONFIG_VALUE IS NOT NULL
+             AND REGEXP_LIKE(CONFIG_VALUE,
+                   '^[[:space:]]*(doris|oracle|mysql)[[:space:]]*(,[[:space:]]*(doris|oracle|mysql)[[:space:]]*)*$',
+                   'i')) AS k008_valid
+    FROM dual
+)
+SELECT CASE
+         WHEN 1 / CASE
+                WHEN c.server_rows = 1
+                 AND c.server001_entity_rows = 1
+                 AND c.config_rows = 8
+                 AND c.server001_rows = 8
+                 AND c.distinct_pks = 8
+                 AND c.distinct_keys = 8
+                 AND c.legacy_008 = 0
+                 AND c.k003_rows = 1
+                 AND c.k003_pure_out_of_range = 1
+                 AND c.k008_rows = 1
+                 AND c.k008_valid = 1
+                THEN 1 ELSE 0 END = 1
+         THEN 'PRE_CHECK_ASSERT_OK'
+         ELSE 'UNEXPECTED'
+       END AS ASSERT_RESULT
+  FROM c;
 
-SELECT TABLE_NAME, COMMENTS
-  FROM ALL_TAB_COMMENTS
- WHERE OWNER = 'CDC' AND TABLE_NAME IN ('CDC_SERVER_CONFIG_CATEGORY','CDC_SERVER_CONFIG')
- ORDER BY TABLE_NAME;
-
-SELECT TABLE_NAME, COLUMN_NAME, COMMENTS
-  FROM ALL_COL_COMMENTS
- WHERE OWNER = 'CDC' AND TABLE_NAME IN ('CDC_SERVER_CONFIG_CATEGORY','CDC_SERVER_CONFIG')
- ORDER BY TABLE_NAME, COLUMN_NAME;
-
-SELECT c.CONSTRAINT_NAME, c.CONSTRAINT_TYPE, c.GENERATED, c.STATUS, c.VALIDATED,
-       c.SEARCH_CONDITION_VC, cc.POSITION, cc.COLUMN_NAME
-  FROM ALL_CONSTRAINTS c
-  LEFT JOIN ALL_CONS_COLUMNS cc
-    ON cc.OWNER = c.OWNER
-   AND cc.TABLE_NAME = c.TABLE_NAME
-   AND cc.CONSTRAINT_NAME = c.CONSTRAINT_NAME
- WHERE c.OWNER = 'CDC'
-   AND c.TABLE_NAME IN ('CDC_SERVER_CONFIG_CATEGORY','CDC_SERVER_CONFIG')
- ORDER BY c.TABLE_NAME, c.CONSTRAINT_NAME, cc.POSITION;
-
-SELECT i.TABLE_NAME, i.INDEX_NAME, i.UNIQUENESS, i.INDEX_TYPE, i.STATUS,
-       ic.COLUMN_NAME, ic.COLUMN_POSITION
-  FROM ALL_INDEXES i
-  LEFT JOIN ALL_IND_COLUMNS ic
-    ON ic.INDEX_OWNER = i.OWNER
-   AND ic.INDEX_NAME = i.INDEX_NAME
- WHERE i.OWNER = 'CDC'
-   AND i.TABLE_NAME IN ('CDC_SERVER_CONFIG_CATEGORY','CDC_SERVER_CONFIG')
- ORDER BY i.TABLE_NAME, i.INDEX_NAME, ic.COLUMN_POSITION;
-
-PROMPT -- 2.2 分类数据
-SELECT CATEGORY_ID, CATEGORY_NAME, SORT_NO,
-       LENGTHB(CATEGORY_ID) AS ID_BYTES,
-       LENGTHB(CATEGORY_NAME) AS NAME_BYTES,
-       CASE WHEN CATEGORY_NAME IS NULL OR TRIM(CATEGORY_NAME) IS NULL THEN 0 ELSE 1 END AS NAME_NONBLANK
-  FROM CDC_SERVER_CONFIG_CATEGORY
- ORDER BY SORT_NO, CATEGORY_ID;
-
-PROMPT -- 2.3 配置项展示元数据（不输出 CONFIG_VALUE/CONFIG_DESC 原文）
-SELECT ID_SERVER_CONFIG, SERVER_ID, CONFIG_KEY, IS_EDITABLE,
-       CATEGORY_ID, CONFIG_NAME, SORT_NO, CONTROL_TYPE,
-       CASE WHEN CONTROL_CONFIG IS NULL THEN 'NULL'
-            WHEN CONTROL_CONFIG IS JSON THEN 'VALID_JSON'
-            ELSE 'INVALID_JSON' END AS CONTROL_CONFIG_STATUS,
-       LENGTHB(CONTROL_CONFIG) AS CONTROL_CONFIG_BYTES,
-       CONTROL_CONFIG,
-       CASE WHEN CONFIG_DESC IS NULL OR TRIM(CONFIG_DESC) IS NULL
-            THEN 0 ELSE 1 END AS CONFIG_DESC_NONBLANK,
-       LENGTHB(CONFIG_NAME) AS CONFIG_NAME_BYTES,
-       LENGTHB(CONFIG_DESC) AS CONFIG_DESC_BYTES
-  FROM CDC_SERVER_CONFIG
- ORDER BY ID_SERVER_CONFIG;
-
-PROMPT -- 2.4 结构与初始化核对汇总（只返回计数）
-SELECT 'CATEGORY_ROW_COUNT' AS CHECK_NAME, COUNT(*) AS CNT
-  FROM CDC_SERVER_CONFIG_CATEGORY
-UNION ALL
-SELECT 'CATEGORY_DISTINCT_IDS', COUNT(DISTINCT CATEGORY_ID)
-  FROM CDC_SERVER_CONFIG_CATEGORY
-UNION ALL
-SELECT 'CATEGORY_ID_LENGTH_VIOLATION', COUNT(*)
-  FROM CDC_SERVER_CONFIG_CATEGORY WHERE LENGTHB(CATEGORY_ID) > 32
-UNION ALL
-SELECT 'CATEGORY_NAME_LENGTH_VIOLATION', COUNT(*)
-  FROM CDC_SERVER_CONFIG_CATEGORY WHERE LENGTHB(CATEGORY_NAME) > 128
-UNION ALL
-SELECT 'CATEGORY_NAME_NULL_OR_BLANK', COUNT(*)
-  FROM CDC_SERVER_CONFIG_CATEGORY WHERE CATEGORY_NAME IS NULL OR TRIM(CATEGORY_NAME) IS NULL
-UNION ALL
-SELECT 'CONFIG_ROW_COUNT', COUNT(*)
-  FROM CDC_SERVER_CONFIG
-UNION ALL
-SELECT 'CONFIG_ROWS_WITHOUT_VALID_CATEGORY', COUNT(*)
-  FROM CDC_SERVER_CONFIG c
- WHERE c.CATEGORY_ID IS NULL
-    OR NOT EXISTS (SELECT 1 FROM CDC_SERVER_CONFIG_CATEGORY k WHERE k.CATEGORY_ID = c.CATEGORY_ID)
-UNION ALL
-SELECT 'CONFIG_NAME_NULL_OR_BLANK', COUNT(*)
-  FROM CDC_SERVER_CONFIG WHERE CONFIG_NAME IS NULL OR TRIM(CONFIG_NAME) IS NULL
-UNION ALL
-SELECT 'CONFIG_NAME_LENGTH_VIOLATION', COUNT(*)
-  FROM CDC_SERVER_CONFIG WHERE LENGTHB(CONFIG_NAME) > 128
-UNION ALL
-SELECT 'CONTROL_TYPE_NULL_OR_BLANK', COUNT(*)
-  FROM CDC_SERVER_CONFIG WHERE CONTROL_TYPE IS NULL OR TRIM(CONTROL_TYPE) IS NULL
-UNION ALL
-SELECT 'CONTROL_TYPE_LENGTH_VIOLATION', COUNT(*)
-  FROM CDC_SERVER_CONFIG WHERE LENGTHB(CONTROL_TYPE) > 32
-UNION ALL
-SELECT 'CONFIG_DESC_NULL_OR_BLANK', COUNT(*)
-  FROM CDC_SERVER_CONFIG WHERE CONFIG_DESC IS NULL OR TRIM(CONFIG_DESC) IS NULL
-UNION ALL
-SELECT 'CONFIG_DESC_LENGTH_VIOLATION', COUNT(*)
-  FROM CDC_SERVER_CONFIG WHERE LENGTHB(CONFIG_DESC) > 1024
-UNION ALL
-SELECT 'CONTROL_CONFIG_NON_NULL_ROWS', COUNT(*)
-  FROM CDC_SERVER_CONFIG WHERE CONTROL_CONFIG IS NOT NULL
-UNION ALL
-SELECT 'CONTROL_CONFIG_NULL_ROWS', COUNT(*)
-  FROM CDC_SERVER_CONFIG WHERE CONTROL_CONFIG IS NULL
-UNION ALL
-SELECT 'CONTROL_CONFIG_INVALID_JSON_ROWS', COUNT(*)
-  FROM CDC_SERVER_CONFIG WHERE CONTROL_CONFIG IS NOT NULL AND CONTROL_CONFIG IS NOT JSON
-UNION ALL
-SELECT 'CONTROL_CONFIG_LENGTH_VIOLATION', COUNT(*)
-  FROM CDC_SERVER_CONFIG WHERE CONTROL_CONFIG IS NOT NULL AND LENGTHB(CONTROL_CONFIG) > 4000
-UNION ALL
-SELECT 'SORT_NO_NULL_ROWS', COUNT(*)
-  FROM CDC_SERVER_CONFIG WHERE SORT_NO IS NULL
-UNION ALL
-SELECT 'EDITABLE_FLAG_DISTRIBUTION_0', COUNT(*)
-  FROM CDC_SERVER_CONFIG WHERE IS_EDITABLE = '0'
-UNION ALL
-SELECT 'EDITABLE_FLAG_DISTRIBUTION_1', COUNT(*)
-  FROM CDC_SERVER_CONFIG WHERE IS_EDITABLE = '1';
-
-PROMPT -- 2.5 迁移后 003/008 复核
-PROMPT 迁移前阶段 1.7（snapshotBatchSize）与 1.8（realtime-batch-enabled-database-types）
-PROMPT 仅引用原有列，不依赖新建结构与新列；迁移完成后请原样重新执行阶段 1.7 与
-PROMPT 阶段 1.8，并核对匹配数、合法分类（VALID_CANONICAL / VALID_NORMALIZABLE）与
-PROMPT 原因类别计数与迁移前一致。此处不重复简化的合法性判断，避免漏检越界等情形。
-PROMPT 任何不合法分类、缺失行或多匹配都应在复核中如实记录并停止。重新执行 1.7/1.8
-PROMPT 同样只输出计数与原因类别，不输出实际配置值或规范化结果。
-
-PROMPT === VERIFY_READONLY COMPLETE (stage selected by operator; see markers above) ===
+PROMPT === VERIFY_READONLY_PRE_SUCCESS_MARKER ===
 EXIT 0

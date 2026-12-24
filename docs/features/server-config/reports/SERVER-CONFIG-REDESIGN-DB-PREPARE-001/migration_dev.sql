@@ -1,19 +1,27 @@
 -- ============================================================================
--- 任务：SERVER-CONFIG-REDESIGN-DB-PREPARE-001
+-- 任务：SERVER-CONFIG-REDESIGN-DB-PREPARE-001-R1
 -- 文件：migration_dev.sql（开发库完整分段审批 SQL，仅生成未执行）
 -- 状态：待复审 / 待第 2 步单独授权；本文件不构成数据库写权限。
 -- 目标：开发库 192.168.174.65:1521/prod.enmotech.com，实例/DB_NAME=prod，
---       会话用户/Schema=CDC；对象 CDC.CDC_SERVER_CONFIG 与新建
---       CDC.CDC_SERVER_CONFIG_CATEGORY。
--- 范围：新建分类表、为 CDC_SERVER_CONFIG 增加五列、补新表/新列中文注释；
---       单事务初始化五类及八项展示元数据（含 CONFIG_DESC 内容调整）。
--- 禁止：不执行任何其他 DDL/DML/授权；不修改 CONFIG_VALUE、CONFIG_KEY、
---       IS_EDITABLE、SERVER_ID 或 ID_SERVER_CONFIG；不删表删列；不建选项表、
---       物理外键、JSON 检查约束或额外业务索引；不包含连接命令或密码。
--- 前置：已核对本任务备份镜像与现场无漂移；003 存量值须为 100～500 合法
---       十进制整数（当前第 1 步只读结果为 OUT_OF_RANGE，属第 2 步阻断）。
---       DML 以 CONFIG_DESC 变更前 SHA-256（仅摘要、不含原文）做前置状态保护。
---       SQL*Plus 出错即停、未提交 DML 回滚；DDL 隐式提交，部分完成时停止。
+--       会话用户/Schema=CDC；对象 CDC.CDC_SERVER_CONFIG、新建
+--       CDC.CDC_SERVER_CONFIG_CATEGORY、CTAS 备份表 CDC.CDC_SERVER_CONFIG_BAK_R1。
+-- 范围：在任何原表变更前 CTAS 全表备份原六列全部数据（含 CONFIG_VALUE）；
+--       新建分类表、为 CDC_SERVER_CONFIG 增加五列、补新表/新列中文注释；
+--       单事务初始化五类及八项展示元数据（含 CONFIG_DESC 内容调整），并在
+--       同一初始化事务内将仍越界的 003 snapshotBatchSize 由原纯整数越界值
+--       定向修正为字符串 '500'；提交后独立复查并保留备份表。
+-- 禁止：不执行任何其他 DDL/DML/授权；除批准的单次 003 修正外不修改其余
+--       七个 CONFIG_VALUE，不修改 CONFIG_KEY、IS_EDITABLE、SERVER_ID 或
+--       ID_SERVER_CONFIG；不删表删列；不建选项表、物理外键、JSON 检查约束
+--       或额外业务索引；不包含连接命令或密码；不得整脚本盲重跑。
+-- 前置：已核对本任务备份镜像与现场无漂移；仅接受 003 唯一匹配且原值为
+--       纯整数且越界（100～500 之外）的本次修正路径；若已合法或变为其他
+--       异常则停止并报告，不得覆盖。008 按实际 Key 检查且值保持不变。
+--       CTAS 备份表名 CDC_SERVER_CONFIG_BAK_R1 必须不存在，同名即停，禁止
+--       覆盖、删表或自动复用。DML 以 CONFIG_DESC 变更前 SHA-256（仅摘要、
+--       不含原文）与备份表保护状态；SQL*Plus 出错即停、未提交 DML 回滚；
+--       DDL/CTAS 隐式提交，部分完成时停止并人工评估，不得盲重跑。
+--       CTAS 全表备份与 003 改值均为未来单独审批事项。
 -- ============================================================================
 SET ECHO OFF
 SET VERIFY OFF
@@ -24,10 +32,11 @@ SET PAGESIZE 100
 SET TRIMSPOOL ON
 SET DEFINE OFF
 SET AUTOCOMMIT OFF
+SET EXITCOMMIT OFF
 WHENEVER OSERROR EXIT 2 ROLLBACK
 WHENEVER SQLERROR EXIT 3 ROLLBACK
 -- 成功判定：独立新会话、退出码 0、无 ORA-/PLS-/SP2- 错误，且末尾唯一成功标识
--- 恰好出现一次；中间输出不代表完成。DDL 已隐式提交部分无法靠 ROLLBACK 撤销。
+-- 恰好出现一次；中间输出不代表完成。DDL/CTAS 已隐式提交部分无法靠 ROLLBACK 撤销。
 
 PROMPT ============================================================
 PROMPT STEP 0 - READ-ONLY PRECHECK (NO OBJECT CREATED, NO DML)
@@ -36,6 +45,14 @@ DECLARE
   c_owner CONSTANT VARCHAR2(128) := 'CDC';
   c_table CONSTANT VARCHAR2(128) := 'CDC_SERVER_CONFIG';
   c_server CONSTANT VARCHAR2(64) := 'Server001';
+  c_bak CONSTANT VARCHAR2(128) := 'CDC_SERVER_CONFIG_BAK_R1';
+
+  v_cnt INTEGER;
+  v_def VARCHAR2(4000);
+  v_val VARCHAR2(4000);
+  v_reason VARCHAR2(64);
+  v_reason_003 VARCHAR2(64);
+  v_reason_008 VARCHAR2(64);
 
   PROCEDURE fail(p_msg IN VARCHAR2) IS
   BEGIN
@@ -205,12 +222,6 @@ DECLARE
     END IF;
   END;
 
-  v_cnt INTEGER;
-  v_def VARCHAR2(4000);
-  v_val VARCHAR2(4000);
-  v_reason VARCHAR2(64);
-  v_reason_003 VARCHAR2(64);
-  v_reason_008 VARCHAR2(64);
 BEGIN
   IF USER <> 'CDC' THEN
     fail('会话用户不是 CDC');
@@ -246,6 +257,18 @@ BEGIN
     fail('CDC_SERVER_CONFIG_CATEGORY 同名对象已存在，停止，不盲目套用');
   END IF;
   SELECT COUNT(*) INTO v_cnt
+    FROM ALL_OBJECTS
+   WHERE OWNER = c_owner AND OBJECT_NAME = c_bak;
+  IF v_cnt <> 0 THEN
+    fail('备份表名 CDC_SERVER_CONFIG_BAK_R1 已存在同名对象，停止，禁止覆盖、删表或自动复用');
+  END IF;
+  SELECT COUNT(*) INTO v_cnt
+    FROM ALL_TABLES
+   WHERE OWNER = c_owner AND TABLE_NAME = c_bak;
+  IF v_cnt <> 0 THEN
+    fail('备份表名 CDC_SERVER_CONFIG_BAK_R1 已存在同名表，停止，禁止覆盖、删表或自动复用');
+  END IF;
+  SELECT COUNT(*) INTO v_cnt
     FROM ALL_TAB_COLS
    WHERE OWNER = c_owner
      AND TABLE_NAME = c_table
@@ -274,9 +297,10 @@ BEGIN
   ) LOOP
     v_def := r.DATA_DEFAULT;
     IF r.COLUMN_NAME = 'IS_EDITABLE' THEN
-      IF v_def IS NULL OR
-         TRIM(REPLACE(REPLACE(v_def, CHR(10), ''), CHR(13), '')) <> '1' THEN
-        fail('IS_EDITABLE 默认值与基线不符');
+      -- 开发库字典只读核实：DATA_DEFAULT 实际为无引号 '1'（长度 1）；
+      -- 必须精确匹配，禁止剥离引号或无条件放宽。
+      IF v_def IS NULL OR v_def <> '1' THEN
+        fail('IS_EDITABLE 默认值与基线不符（要求精确无引号 1）');
       END IF;
     ELSE
       IF v_def IS NOT NULL THEN
@@ -406,8 +430,10 @@ BEGIN
     fail('003 snapshotBatchSize 记录不是唯一匹配');
   END IF;
   v_reason_003 := check_003(v_val);
-  IF v_reason_003 NOT IN ('VALID_CANONICAL', 'VALID_NORMALIZABLE') THEN
-    fail('003 存量值不兼容: ' || v_reason_003);
+  IF v_reason_003 <> 'OUT_OF_RANGE'
+     OR v_val IS NULL
+     OR NOT REGEXP_LIKE(v_val, '^[0-9]+$') THEN
+    fail('003 存量值不是预期的纯整数越界修正路径: ' || NVL(v_reason_003, 'NULL'));
   END IF;
 
   SELECT COUNT(*), MAX(CONFIG_VALUE)
@@ -422,7 +448,105 @@ BEGIN
     fail('008 存量值不兼容: ' || v_reason_008);
   END IF;
 
-  DBMS_OUTPUT.PUT_LINE('STEP0_PRECHECK_OK: 8 rows, 003=' || v_reason_003 || ', 008=' || v_reason_008);
+  DBMS_OUTPUT.PUT_LINE('STEP0_PRECHECK_OK: 8 rows, backup_name_free=1, 003=OUT_OF_RANGE_FIX_PATH, 008=' || v_reason_008);
+END;
+/
+
+PROMPT ============================================================
+PROMPT STEP 0B - CTAS FULL-TABLE BACKUP (DDL, IMPLICIT COMMIT)
+PROMPT 备份表：CDC.CDC_SERVER_CONFIG_BAK_R1，原六列全部数据（含 CONFIG_VALUE）
+PROMPT 同名即停；禁止覆盖、删表或自动复用；备份表保留且后续恢复按授权使用。
+PROMPT ============================================================
+CREATE TABLE CDC_SERVER_CONFIG_BAK_R1 AS
+SELECT ID_SERVER_CONFIG, SERVER_ID, CONFIG_DESC, CONFIG_KEY, CONFIG_VALUE, IS_EDITABLE
+  FROM CDC_SERVER_CONFIG;
+
+DECLARE
+  c_owner CONSTANT VARCHAR2(128) := 'CDC';
+  c_table CONSTANT VARCHAR2(128) := 'CDC_SERVER_CONFIG';
+  c_bak CONSTANT VARCHAR2(128) := 'CDC_SERVER_CONFIG_BAK_R1';
+  v_cnt INTEGER;
+  v_bad_ab INTEGER;
+  v_bad_ba INTEGER;
+  v_orig_cnt INTEGER;
+  v_bak_cnt INTEGER;
+  v_orig_pk INTEGER;
+  v_bak_pk INTEGER;
+
+  PROCEDURE fail(p_msg IN VARCHAR2) IS
+  BEGIN
+    RAISE_APPLICATION_ERROR(-20007, '[SC-REDESIGN-DEV-BAK] ' || p_msg);
+  END;
+BEGIN
+  IF USER <> 'CDC'
+     OR SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') <> 'CDC'
+     OR SYS_CONTEXT('USERENV', 'DB_NAME') <> 'prod'
+     OR SYS_CONTEXT('USERENV', 'SERVICE_NAME') <> 'prod.enmotech.com'
+     OR SYS_CONTEXT('USERENV', 'INSTANCE_NAME') <> 'prod'
+     OR SYS_CONTEXT('USERENV', 'CON_NAME') <> 'prod' THEN
+    fail('备份校验身份核验失败');
+  END IF;
+  SELECT COUNT(*) INTO v_cnt
+    FROM ALL_TABLES
+   WHERE OWNER = c_owner AND TABLE_NAME = c_bak;
+  IF v_cnt <> 1 THEN
+    fail('备份表未按预期创建');
+  END IF;
+  SELECT COUNT(*) INTO v_cnt
+    FROM ALL_TAB_COLS
+   WHERE OWNER = c_owner AND TABLE_NAME = c_bak AND HIDDEN_COLUMN = 'NO';
+  IF v_cnt <> 6 THEN
+    fail('备份表可见列数不是 6');
+  END IF;
+  SELECT COUNT(*) INTO v_orig_cnt FROM CDC_SERVER_CONFIG;
+  SELECT COUNT(*) INTO v_bak_cnt FROM CDC_SERVER_CONFIG_BAK_R1;
+  SELECT COUNT(*) INTO v_orig_pk FROM CDC_SERVER_CONFIG WHERE ID_SERVER_CONFIG IS NOT NULL;
+  SELECT COUNT(*) INTO v_bak_pk FROM CDC_SERVER_CONFIG_BAK_R1 WHERE ID_SERVER_CONFIG IS NOT NULL;
+  IF v_orig_cnt <> 8 OR v_bak_cnt <> 8 THEN
+    fail('备份行数与基线不符');
+  END IF;
+  IF v_orig_pk <> 8 OR v_bak_pk <> 8 THEN
+    fail('备份主键非空计数与基线不符');
+  END IF;
+  SELECT COUNT(DISTINCT ID_SERVER_CONFIG) INTO v_cnt FROM CDC_SERVER_CONFIG_BAK_R1;
+  IF v_cnt <> 8 THEN
+    fail('备份表主键不唯一');
+  END IF;
+  SELECT COUNT(*) INTO v_bad_ab
+    FROM (SELECT ID_SERVER_CONFIG, SERVER_ID, CONFIG_DESC, CONFIG_KEY, CONFIG_VALUE, IS_EDITABLE
+            FROM CDC_SERVER_CONFIG
+          MINUS
+          SELECT ID_SERVER_CONFIG, SERVER_ID, CONFIG_DESC, CONFIG_KEY, CONFIG_VALUE, IS_EDITABLE
+            FROM CDC_SERVER_CONFIG_BAK_R1);
+  SELECT COUNT(*) INTO v_bad_ba
+    FROM (SELECT ID_SERVER_CONFIG, SERVER_ID, CONFIG_DESC, CONFIG_KEY, CONFIG_VALUE, IS_EDITABLE
+            FROM CDC_SERVER_CONFIG_BAK_R1
+          MINUS
+          SELECT ID_SERVER_CONFIG, SERVER_ID, CONFIG_DESC, CONFIG_KEY, CONFIG_VALUE, IS_EDITABLE
+            FROM CDC_SERVER_CONFIG);
+  IF v_bad_ab <> 0 OR v_bad_ba <> 0 THEN
+    fail('备份六列双向一致性核验失败: ab=' || v_bad_ab || ', ba=' || v_bad_ba);
+  END IF;
+  -- 原结构、默认、索引与注释已按 STEP 0 结构记录核对，CTAS 未改变原表。
+  SELECT COUNT(*) INTO v_cnt
+    FROM ALL_TAB_COLS
+   WHERE OWNER = c_owner AND TABLE_NAME = c_table AND HIDDEN_COLUMN = 'NO';
+  IF v_cnt <> 6 THEN
+    fail('CTAS 后原表可见列数变化');
+  END IF;
+  SELECT COUNT(*) INTO v_cnt
+    FROM ALL_CONSTRAINTS
+   WHERE OWNER = c_owner AND TABLE_NAME = c_table;
+  IF v_cnt <> 2 THEN
+    fail('CTAS 后原表约束数量变化');
+  END IF;
+  SELECT COUNT(*) INTO v_cnt
+    FROM ALL_INDEXES
+   WHERE OWNER = c_owner AND TABLE_NAME = c_table;
+  IF v_cnt <> 1 THEN
+    fail('CTAS 后原表索引数量变化');
+  END IF;
+  DBMS_OUTPUT.PUT_LINE('STEP0B_CTAS_BACKUP_VERIFY_OK: rows=8, distinct_pks=8, mismatch_ab=0, mismatch_ba=0');
 END;
 /
 
@@ -438,6 +562,9 @@ CREATE TABLE CDC_SERVER_CONFIG_CATEGORY (
 
 DECLARE
   c_owner CONSTANT VARCHAR2(128) := 'CDC';
+  v_cnt INTEGER;
+  v_def VARCHAR2(4000);
+
   PROCEDURE fail(p_msg IN VARCHAR2) IS
   BEGIN
     RAISE_APPLICATION_ERROR(-20002, '[SC-REDESIGN-DEV-S1] ' || p_msg);
@@ -466,8 +593,6 @@ DECLARE
       fail('新表列定义不符: ' || p_name);
     END IF;
   END;
-  v_cnt INTEGER;
-  v_def VARCHAR2(4000);
 BEGIN
   SELECT COUNT(*) INTO v_cnt
     FROM ALL_TABLES
@@ -550,6 +675,9 @@ ALTER TABLE CDC_SERVER_CONFIG ADD (
 DECLARE
   c_owner CONSTANT VARCHAR2(128) := 'CDC';
   c_table CONSTANT VARCHAR2(128) := 'CDC_SERVER_CONFIG';
+  v_cnt INTEGER;
+  v_def VARCHAR2(4000);
+
   PROCEDURE fail(p_msg IN VARCHAR2) IS
   BEGIN
     RAISE_APPLICATION_ERROR(-20003, '[SC-REDESIGN-DEV-S2] ' || p_msg);
@@ -578,8 +706,6 @@ DECLARE
       fail('列定义不符: ' || p_name);
     END IF;
   END;
-  v_cnt INTEGER;
-  v_def VARCHAR2(4000);
 BEGIN
   SELECT COUNT(*) INTO v_cnt
     FROM ALL_TAB_COLS
@@ -657,6 +783,8 @@ COMMENT ON COLUMN CDC_SERVER_CONFIG.CONTROL_CONFIG IS '控件配置（JSON）';
 
 DECLARE
   c_owner CONSTANT VARCHAR2(128) := 'CDC';
+  v_cnt INTEGER;
+
   PROCEDURE fail(p_msg IN VARCHAR2) IS
   BEGIN
     RAISE_APPLICATION_ERROR(-20004, '[SC-REDESIGN-DEV-S3] ' || p_msg);
@@ -682,7 +810,6 @@ DECLARE
       fail('列注释不符: ' || p_table || '.' || p_col);
     END IF;
   END;
-  v_cnt INTEGER;
 BEGIN
   expect_tab_comment('CDC_SERVER_CONFIG_CATEGORY', '中心端配置分类');
   expect_col_comment('CDC_SERVER_CONFIG_CATEGORY', 'CATEGORY_ID', '分类编码');
@@ -715,6 +842,13 @@ PROMPT ============================================================
 DECLARE
   c_owner CONSTANT VARCHAR2(128) := 'CDC';
   c_server CONSTANT VARCHAR2(64) := 'Server001';
+  v_cnt INTEGER;
+  v_val VARCHAR2(4000);
+  v_orig VARCHAR2(4000);
+  v_reason VARCHAR2(64);
+  v_bad INTEGER;
+  v_bak_mismatch INTEGER;
+  v_bak_rows INTEGER;
 
   PROCEDURE fail(p_msg IN VARCHAR2) IS
   BEGIN
@@ -830,10 +964,80 @@ DECLARE
     END IF;
   END;
 
-  v_cnt INTEGER;
-  v_val VARCHAR2(4000);
-  v_reason VARCHAR2(64);
-  v_bad INTEGER;
+  PROCEDURE correct_003_value(
+    p_id IN VARCHAR2,
+    p_key IN VARCHAR2,
+    p_edit IN VARCHAR2,
+    p_orig IN VARCHAR2
+  ) IS
+    v_bak_cnt INTEGER;
+    v_bak_val VARCHAR2(4000);
+    v_cur_cnt INTEGER;
+    v_cur_val VARCHAR2(4000);
+    v_rc INTEGER;
+    v_orig_reason VARCHAR2(64);
+  BEGIN
+    IF p_orig IS NULL OR TRIM(p_orig) IS NULL
+       OR NOT REGEXP_LIKE(p_orig, '^[0-9]+$') THEN
+      fail('备份中 003 原值不是纯整数');
+    END IF;
+    v_orig_reason := check_003(p_orig);
+    IF v_orig_reason <> 'OUT_OF_RANGE' THEN
+      fail('备份中 003 原值不是越界值: ' || v_orig_reason);
+    END IF;
+
+    SELECT COUNT(*), MAX(CONFIG_VALUE)
+      INTO v_bak_cnt, v_bak_val
+      FROM CDC_SERVER_CONFIG_BAK_R1
+     WHERE ID_SERVER_CONFIG = p_id
+       AND SERVER_ID = c_server
+       AND CONFIG_KEY = p_key
+       AND IS_EDITABLE = p_edit;
+    IF v_bak_cnt <> 1 OR v_bak_val IS NULL OR v_bak_val <> p_orig THEN
+      fail('备份中 003 行不唯一或原值不一致');
+    END IF;
+
+    SELECT COUNT(*), MAX(CONFIG_VALUE)
+      INTO v_cur_cnt, v_cur_val
+      FROM CDC_SERVER_CONFIG
+     WHERE ID_SERVER_CONFIG = p_id
+       AND SERVER_ID = c_server
+       AND CONFIG_KEY = p_key
+       AND IS_EDITABLE = p_edit;
+    IF v_cur_cnt <> 1 OR v_cur_val IS NULL OR v_cur_val <> p_orig THEN
+      fail('当前 003 行不唯一或原值与备份不一致');
+    END IF;
+    v_orig_reason := check_003(v_cur_val);
+    IF v_orig_reason <> 'OUT_OF_RANGE' THEN
+      fail('当前 003 已不处于纯整数越界修正路径: ' || v_orig_reason);
+    END IF;
+
+    UPDATE CDC_SERVER_CONFIG t
+       SET CONFIG_VALUE = '500'
+     WHERE t.ID_SERVER_CONFIG = p_id
+       AND t.SERVER_ID = c_server
+       AND t.CONFIG_KEY = p_key
+       AND t.IS_EDITABLE = p_edit
+       AND t.CONFIG_VALUE = p_orig
+       AND REGEXP_LIKE(t.CONFIG_VALUE, '^[0-9]+$')
+       AND (LENGTH(NVL(LTRIM(t.CONFIG_VALUE, '0'), '0')) <> 3
+            OR NVL(LTRIM(t.CONFIG_VALUE, '0'), '0') < '100'
+            OR NVL(LTRIM(t.CONFIG_VALUE, '0'), '0') > '500')
+       AND EXISTS (
+         SELECT 1
+           FROM CDC_SERVER_CONFIG_BAK_R1 b
+          WHERE b.ID_SERVER_CONFIG = t.ID_SERVER_CONFIG
+            AND b.SERVER_ID = t.SERVER_ID
+            AND b.CONFIG_KEY = t.CONFIG_KEY
+            AND b.IS_EDITABLE = t.IS_EDITABLE
+            AND b.CONFIG_VALUE = t.CONFIG_VALUE
+       );
+    v_rc := SQL%ROWCOUNT;
+    IF v_rc <> 1 THEN
+      fail('003 越界值修正未恰好命中一行');
+    END IF;
+  END;
+
 BEGIN
   IF USER <> 'CDC'
      OR SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') <> 'CDC'
@@ -869,6 +1073,54 @@ BEGIN
     fail('事务前存在非 Server001 或新列已非空的目标行');
   END IF;
 
+  SELECT COUNT(*) INTO v_cnt
+    FROM ALL_TABLES
+   WHERE OWNER = c_owner AND TABLE_NAME = 'CDC_SERVER_CONFIG_BAK_R1';
+  IF v_cnt <> 1 THEN
+    fail('事务前备份表不存在');
+  END IF;
+  SELECT COUNT(*) INTO v_cnt
+    FROM ALL_TAB_COLS
+   WHERE OWNER = c_owner AND TABLE_NAME = 'CDC_SERVER_CONFIG_BAK_R1'
+     AND HIDDEN_COLUMN = 'NO';
+  IF v_cnt <> 6 THEN
+    fail('事务前备份表可见列数不是 6');
+  END IF;
+  SELECT COUNT(*) INTO v_cnt
+    FROM ALL_TAB_COLS
+   WHERE OWNER = c_owner AND TABLE_NAME = 'CDC_SERVER_CONFIG_BAK_R1'
+     AND COLUMN_NAME IN ('ID_SERVER_CONFIG','SERVER_ID','CONFIG_DESC',
+                         'CONFIG_KEY','CONFIG_VALUE','IS_EDITABLE');
+  IF v_cnt <> 6 THEN
+    fail('事务前备份表列名与预期不一致');
+  END IF;
+  SELECT COUNT(*) INTO v_cnt FROM CDC_SERVER_CONFIG_BAK_R1;
+  IF v_cnt <> 8 THEN
+    fail('事务前备份行数不是 8');
+  END IF;
+  SELECT COUNT(DISTINCT ID_SERVER_CONFIG) INTO v_cnt FROM CDC_SERVER_CONFIG_BAK_R1;
+  IF v_cnt <> 8 THEN
+    fail('事务前备份主键不唯一');
+  END IF;
+  SELECT COUNT(*) INTO v_bad
+    FROM (SELECT ID_SERVER_CONFIG, SERVER_ID, CONFIG_DESC, CONFIG_KEY, CONFIG_VALUE, IS_EDITABLE
+            FROM CDC_SERVER_CONFIG
+          MINUS
+          SELECT ID_SERVER_CONFIG, SERVER_ID, CONFIG_DESC, CONFIG_KEY, CONFIG_VALUE, IS_EDITABLE
+            FROM CDC_SERVER_CONFIG_BAK_R1);
+  IF v_bad <> 0 THEN
+    fail('事务前备份与原表一致核验失败(ab): ' || v_bad);
+  END IF;
+  SELECT COUNT(*) INTO v_bad
+    FROM (SELECT ID_SERVER_CONFIG, SERVER_ID, CONFIG_DESC, CONFIG_KEY, CONFIG_VALUE, IS_EDITABLE
+            FROM CDC_SERVER_CONFIG_BAK_R1
+          MINUS
+          SELECT ID_SERVER_CONFIG, SERVER_ID, CONFIG_DESC, CONFIG_KEY, CONFIG_VALUE, IS_EDITABLE
+            FROM CDC_SERVER_CONFIG);
+  IF v_bad <> 0 THEN
+    fail('事务前备份与原表一致核验失败(ba): ' || v_bad);
+  END IF;
+
   SELECT COUNT(*), MAX(CONFIG_VALUE)
     INTO v_cnt, v_val
     FROM CDC_SERVER_CONFIG
@@ -876,9 +1128,35 @@ BEGIN
   IF v_cnt <> 1 THEN
     fail('事务前 003 记录不是唯一匹配');
   END IF;
+  IF v_val IS NULL OR TRIM(v_val) IS NULL
+     OR NOT REGEXP_LIKE(v_val, '^[0-9]+$')
+     OR v_val <> TRIM(v_val) THEN
+    fail('事务前 003 原值不是可修正的纯整数');
+  END IF;
   v_reason := check_003(v_val);
-  IF v_reason NOT IN ('VALID_CANONICAL', 'VALID_NORMALIZABLE') THEN
-    fail('事务前 003 存量值不兼容: ' || v_reason);
+  IF v_reason <> 'OUT_OF_RANGE' THEN
+    fail('事务前 003 已不处于纯整数越界修正路径: ' || v_reason);
+  END IF;
+  v_orig := v_val;
+  SELECT COUNT(*) INTO v_cnt
+    FROM CDC_SERVER_CONFIG
+   WHERE ID_SERVER_CONFIG = '003'
+     AND SERVER_ID = c_server
+     AND CONFIG_KEY = 'snapshotBatchSize'
+     AND IS_EDITABLE = '1'
+     AND CONFIG_VALUE = v_orig;
+  IF v_cnt <> 1 THEN
+    fail('事务前 003 归属/主键/可编辑性与预期不一致');
+  END IF;
+  SELECT COUNT(*) INTO v_cnt
+    FROM CDC_SERVER_CONFIG_BAK_R1
+   WHERE ID_SERVER_CONFIG = '003'
+     AND SERVER_ID = c_server
+     AND CONFIG_KEY = 'snapshotBatchSize'
+     AND IS_EDITABLE = '1'
+     AND CONFIG_VALUE = v_orig;
+  IF v_cnt <> 1 THEN
+    fail('事务前 003 原值与备份唯一匹配失败');
   END IF;
 
   SELECT COUNT(*), MAX(CONFIG_VALUE)
@@ -888,9 +1166,18 @@ BEGIN
   IF v_cnt <> 1 THEN
     fail('事务前 008 记录不是唯一匹配');
   END IF;
+  IF v_val IS NULL OR TRIM(v_val) IS NULL THEN
+    fail('事务前 008 原值为空');
+  END IF;
   v_reason := check_008(v_val);
   IF v_reason NOT IN ('VALID_CANONICAL', 'VALID_NORMALIZABLE') THEN
     fail('事务前 008 存量值不兼容: ' || v_reason);
+  END IF;
+  SELECT COUNT(*) INTO v_cnt
+    FROM CDC_SERVER_CONFIG
+   WHERE CONFIG_KEY = 'realtime-insert-batch-enabled-database-types';
+  IF v_cnt <> 0 THEN
+    fail('事务前存在旧 008 键记录');
   END IF;
 
   insert_category('KAFKA', 'Kafka 通道配置', 10);
@@ -898,6 +1185,8 @@ BEGIN
   insert_category('STORAGE', '数据存储与删除策略', 30);
   insert_category('DDL', '表结构自动化', 40);
   insert_category('OTHER', '其他配置', 90);
+
+  correct_003_value('003', 'snapshotBatchSize', '1', v_orig);
 
   update_target('001', 'server-log-topic-name', '0',
                 'KAFKA', '日志 Topic 名称', 10, 'TEXT', NULL,
@@ -1017,14 +1306,25 @@ BEGIN
     FROM exp e
     LEFT JOIN CDC_SERVER_CONFIG c ON c.ID_SERVER_CONFIG = e.id
    WHERE c.ID_SERVER_CONFIG IS NULL
+      OR c.SERVER_ID IS NULL
       OR c.SERVER_ID <> c_server
+      OR c.CONFIG_KEY IS NULL
       OR c.CONFIG_KEY <> e.key
+      OR c.IS_EDITABLE IS NULL
       OR c.IS_EDITABLE <> e.edit
+      OR c.CATEGORY_ID IS NULL
       OR c.CATEGORY_ID <> e.cat
+      OR c.CONFIG_NAME IS NULL
       OR c.CONFIG_NAME <> e.name
+      OR c.SORT_NO IS NULL
       OR c.SORT_NO <> e.sort_no
+      OR c.CONTROL_TYPE IS NULL
       OR c.CONTROL_TYPE <> e.ctype
-      OR NVL(c.CONTROL_CONFIG, '~') <> NVL(e.cconfig, '~')
+      OR (c.CONTROL_CONFIG IS NULL AND e.cconfig IS NOT NULL)
+      OR (c.CONTROL_CONFIG IS NOT NULL AND e.cconfig IS NULL)
+      OR (c.CONTROL_CONFIG IS NOT NULL AND e.cconfig IS NOT NULL
+          AND c.CONTROL_CONFIG <> e.cconfig)
+      OR c.CONFIG_DESC IS NULL
       OR c.CONFIG_DESC <> e.descr
       OR LENGTHB(c.CONFIG_NAME) <> LENGTHB(e.name)
       OR LENGTHB(c.CONFIG_DESC) <> LENGTHB(e.descr)
@@ -1046,11 +1346,83 @@ BEGIN
     FROM expcat e
     LEFT JOIN CDC_SERVER_CONFIG_CATEGORY c ON c.CATEGORY_ID = e.id
    WHERE c.CATEGORY_ID IS NULL
+      OR c.CATEGORY_NAME IS NULL
       OR c.CATEGORY_NAME <> e.name
+      OR c.SORT_NO IS NULL
       OR c.SORT_NO <> e.sort_no
       OR LENGTHB(c.CATEGORY_NAME) > 128;
   IF v_bad <> 0 THEN
     fail('事务内分类初始化核对失败，异常行数=' || v_bad);
+  END IF;
+
+  SELECT COUNT(*) INTO v_cnt
+    FROM CDC_SERVER_CONFIG
+   WHERE CONTROL_CONFIG IS NOT NULL AND CONTROL_CONFIG IS JSON;
+  IF v_cnt <> 3 THEN
+    fail('事务内合法 JSON 组数不是 3');
+  END IF;
+  SELECT NVL(SUM(REGEXP_COUNT(CONTROL_CONFIG, '"value":')), 0) INTO v_bad
+    FROM CDC_SERVER_CONFIG
+   WHERE CONTROL_CONFIG IS NOT NULL;
+  IF v_bad <> 8 THEN
+    fail('事务内选项总数不是 8: ' || v_bad);
+  END IF;
+
+  SELECT COUNT(*) INTO v_cnt
+    FROM CDC_SERVER_CONFIG
+   WHERE ID_SERVER_CONFIG = '003'
+     AND SERVER_ID = c_server
+     AND CONFIG_KEY = 'snapshotBatchSize'
+     AND IS_EDITABLE = '1'
+     AND CONFIG_VALUE = '500';
+  IF v_cnt <> 1 THEN
+    fail('事务内 003 精确值不是字符串 500');
+  END IF;
+
+  SELECT COUNT(*) INTO v_bak_rows FROM CDC_SERVER_CONFIG_BAK_R1;
+  IF v_bak_rows <> 8 THEN
+    fail('事务内备份行数变化');
+  END IF;
+  SELECT COUNT(DISTINCT ID_SERVER_CONFIG) INTO v_cnt FROM CDC_SERVER_CONFIG_BAK_R1;
+  IF v_cnt <> 8 THEN
+    fail('事务内备份主键不唯一');
+  END IF;
+  SELECT COUNT(*) INTO v_cnt
+    FROM CDC_SERVER_CONFIG_BAK_R1
+   WHERE ID_SERVER_CONFIG = '003'
+     AND SERVER_ID = c_server
+     AND CONFIG_KEY = 'snapshotBatchSize'
+     AND IS_EDITABLE = '1'
+     AND CONFIG_VALUE IS NOT NULL
+     AND REGEXP_LIKE(CONFIG_VALUE, '^[0-9]+$')
+     AND (LENGTH(NVL(LTRIM(CONFIG_VALUE, '0'), '0')) <> 3
+          OR NVL(LTRIM(CONFIG_VALUE, '0'), '0') < '100'
+          OR NVL(LTRIM(CONFIG_VALUE, '0'), '0') > '500');
+  IF v_cnt <> 1 THEN
+    fail('事务内备份 003 原值不再是纯整数越界');
+  END IF;
+
+  SELECT COUNT(*) INTO v_bak_mismatch
+    FROM CDC_SERVER_CONFIG c
+    LEFT JOIN CDC_SERVER_CONFIG_BAK_R1 b
+      ON b.ID_SERVER_CONFIG = c.ID_SERVER_CONFIG
+   WHERE b.ID_SERVER_CONFIG IS NULL
+      OR (c.SERVER_ID IS NULL AND b.SERVER_ID IS NOT NULL)
+      OR (c.SERVER_ID IS NOT NULL AND b.SERVER_ID IS NULL)
+      OR c.SERVER_ID <> b.SERVER_ID
+      OR (c.CONFIG_KEY IS NULL AND b.CONFIG_KEY IS NOT NULL)
+      OR (c.CONFIG_KEY IS NOT NULL AND b.CONFIG_KEY IS NULL)
+      OR c.CONFIG_KEY <> b.CONFIG_KEY
+      OR (c.IS_EDITABLE IS NULL AND b.IS_EDITABLE IS NOT NULL)
+      OR (c.IS_EDITABLE IS NOT NULL AND b.IS_EDITABLE IS NULL)
+      OR c.IS_EDITABLE <> b.IS_EDITABLE
+      OR (c.ID_SERVER_CONFIG <> '003' AND (
+            (c.CONFIG_VALUE IS NULL AND b.CONFIG_VALUE IS NOT NULL)
+            OR (c.CONFIG_VALUE IS NOT NULL AND b.CONFIG_VALUE IS NULL)
+            OR c.CONFIG_VALUE <> b.CONFIG_VALUE
+          ));
+  IF v_bak_mismatch <> 0 THEN
+    fail('事务内备份非目标字段或其余七项值比对失败，异常行数=' || v_bak_mismatch);
   END IF;
 
   SELECT COUNT(*) INTO v_cnt FROM CDC_SERVER_CONFIG WHERE CATEGORY_ID = 'KAFKA';
@@ -1077,13 +1449,17 @@ PROMPT ============================================================
 PROMPT STEP 6 - POST-COMMIT READ-ONLY VERIFICATION
 PROMPT ============================================================
 DECLARE
+  c_owner CONSTANT VARCHAR2(128) := 'CDC';
   c_server CONSTANT VARCHAR2(64) := 'Server001';
+  v_cnt INTEGER;
+  v_bad INTEGER;
+  v_bak_mismatch INTEGER;
+  v_bak_rows INTEGER;
+
   PROCEDURE fail(p_msg IN VARCHAR2) IS
   BEGIN
     RAISE_APPLICATION_ERROR(-20006, '[SC-REDESIGN-DEV-S6] ' || p_msg);
   END;
-  v_cnt INTEGER;
-  v_bad INTEGER;
 BEGIN
   IF USER <> 'CDC'
      OR SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') <> 'CDC'
@@ -1093,6 +1469,26 @@ BEGIN
      OR SYS_CONTEXT('USERENV', 'CON_NAME') <> 'prod' THEN
     fail('提交后身份核验失败');
   END IF;
+
+  SELECT COUNT(*) INTO v_cnt
+    FROM ALL_TABLES
+   WHERE OWNER = c_owner AND TABLE_NAME = 'CDC_SERVER_CONFIG_BAK_R1';
+  IF v_cnt <> 1 THEN fail('提交后备份表不存在'); END IF;
+  SELECT COUNT(*) INTO v_cnt
+    FROM ALL_TAB_COLS
+   WHERE OWNER = c_owner AND TABLE_NAME = 'CDC_SERVER_CONFIG_BAK_R1'
+     AND HIDDEN_COLUMN = 'NO';
+  IF v_cnt <> 6 THEN fail('提交后备份表可见列数不是 6'); END IF;
+  SELECT COUNT(*) INTO v_cnt
+    FROM ALL_TAB_COLS
+   WHERE OWNER = c_owner AND TABLE_NAME = 'CDC_SERVER_CONFIG_BAK_R1'
+     AND COLUMN_NAME IN ('ID_SERVER_CONFIG','SERVER_ID','CONFIG_DESC',
+                         'CONFIG_KEY','CONFIG_VALUE','IS_EDITABLE');
+  IF v_cnt <> 6 THEN fail('提交后备份表列名与预期不一致'); END IF;
+  SELECT COUNT(*) INTO v_bak_rows FROM CDC_SERVER_CONFIG_BAK_R1;
+  IF v_bak_rows <> 8 THEN fail('提交后备份行数不是 8'); END IF;
+  SELECT COUNT(DISTINCT ID_SERVER_CONFIG) INTO v_cnt FROM CDC_SERVER_CONFIG_BAK_R1;
+  IF v_cnt <> 8 THEN fail('提交后备份主键不唯一'); END IF;
 
   SELECT COUNT(*) INTO v_cnt FROM CDC_SERVER_CONFIG;
   IF v_cnt <> 8 THEN fail('提交后配置总行数不是 8'); END IF;
@@ -1155,14 +1551,25 @@ BEGIN
     FROM exp e
     LEFT JOIN CDC_SERVER_CONFIG c ON c.ID_SERVER_CONFIG = e.id
    WHERE c.ID_SERVER_CONFIG IS NULL
+      OR c.SERVER_ID IS NULL
       OR c.SERVER_ID <> c_server
+      OR c.CONFIG_KEY IS NULL
       OR c.CONFIG_KEY <> e.key
+      OR c.IS_EDITABLE IS NULL
       OR c.IS_EDITABLE <> e.edit
+      OR c.CATEGORY_ID IS NULL
       OR c.CATEGORY_ID <> e.cat
+      OR c.CONFIG_NAME IS NULL
       OR c.CONFIG_NAME <> e.name
+      OR c.SORT_NO IS NULL
       OR c.SORT_NO <> e.sort_no
+      OR c.CONTROL_TYPE IS NULL
       OR c.CONTROL_TYPE <> e.ctype
-      OR NVL(c.CONTROL_CONFIG, '~') <> NVL(e.cconfig, '~')
+      OR (c.CONTROL_CONFIG IS NULL AND e.cconfig IS NOT NULL)
+      OR (c.CONTROL_CONFIG IS NOT NULL AND e.cconfig IS NULL)
+      OR (c.CONTROL_CONFIG IS NOT NULL AND e.cconfig IS NOT NULL
+          AND c.CONTROL_CONFIG <> e.cconfig)
+      OR c.CONFIG_DESC IS NULL
       OR c.CONFIG_DESC <> e.descr
       OR LENGTHB(c.CONFIG_NAME) <> LENGTHB(e.name)
       OR LENGTHB(c.CONFIG_DESC) <> LENGTHB(e.descr)
@@ -1184,12 +1591,102 @@ BEGIN
     FROM expcat e
     LEFT JOIN CDC_SERVER_CONFIG_CATEGORY c ON c.CATEGORY_ID = e.id
    WHERE c.CATEGORY_ID IS NULL
+      OR c.CATEGORY_NAME IS NULL
       OR c.CATEGORY_NAME <> e.name
+      OR c.SORT_NO IS NULL
       OR c.SORT_NO <> e.sort_no
       OR LENGTHB(c.CATEGORY_NAME) > 128;
   IF v_bad <> 0 THEN
     fail('提交后分类核对失败，异常行数=' || v_bad);
   END IF;
+
+  SELECT COUNT(*) INTO v_cnt
+    FROM CDC_SERVER_CONFIG
+   WHERE CONTROL_CONFIG IS NOT NULL AND CONTROL_CONFIG IS JSON;
+  IF v_cnt <> 3 THEN fail('提交后合法 JSON 组数不是 3'); END IF;
+  SELECT NVL(SUM(REGEXP_COUNT(CONTROL_CONFIG, '"value":')), 0) INTO v_bad
+    FROM CDC_SERVER_CONFIG
+   WHERE CONTROL_CONFIG IS NOT NULL;
+  IF v_bad <> 8 THEN fail('提交后选项总数不是 8: ' || v_bad); END IF;
+
+  SELECT COUNT(*) INTO v_cnt
+    FROM CDC_SERVER_CONFIG
+   WHERE ID_SERVER_CONFIG = '003'
+     AND SERVER_ID = c_server
+     AND CONFIG_KEY = 'snapshotBatchSize'
+     AND IS_EDITABLE = '1'
+     AND CONFIG_VALUE = '500';
+  IF v_cnt <> 1 THEN fail('提交后 003 精确值不是字符串 500'); END IF;
+
+  WITH expbak(id, sha) AS (
+    SELECT '001', 'DFA9159B9632895DE7D76D4D0E5AAFA765336E8498E019EA5E3A08D4D591FA20' FROM dual
+    UNION ALL SELECT '002', '762A815D79B6F99F5FE7A805C1A26969F332F3B06F9EE2C3E74D919CF1DDFCF2' FROM dual
+    UNION ALL SELECT '003', 'E4AE7AAEEF85E0989CBB434A7AB54410F8561BB0CD782940C9478C9C4AEBAE96' FROM dual
+    UNION ALL SELECT '008', '612871FA81EED9D067D73AD249E0BA4B047008584DCA4A7FD8FB72DB2CC97B25' FROM dual
+    UNION ALL SELECT '004', '8EA5E22FEB08D5D44B0DFE161FD1FA42443E6C079AA8F0935222AE2D04A0857A' FROM dual
+    UNION ALL SELECT '005', '31958F9F6839E1CD5661FCF911C954F64A62B5ED7B4918950F0FC5202670D24C' FROM dual
+    UNION ALL SELECT '006', 'BAA6D6533CD542D82E28DB5FFFC13594979D8337A6258303C0FCF3B5FD31FD66' FROM dual
+    UNION ALL SELECT '007', '4B383B898ADA32A8BCDFE2429A13801AAEC7F9E010178D67139FC7256403A097' FROM dual
+  )
+  SELECT COUNT(*) INTO v_bad
+    FROM expbak e
+    LEFT JOIN CDC_SERVER_CONFIG_BAK_R1 b ON b.ID_SERVER_CONFIG = e.id
+   WHERE b.ID_SERVER_CONFIG IS NULL
+      OR b.CONFIG_DESC IS NULL
+      OR TRIM(b.CONFIG_DESC) IS NULL
+      OR RAWTOHEX(STANDARD_HASH(b.CONFIG_DESC, 'SHA256')) <> e.sha;
+  IF v_bad <> 0 THEN
+    fail('提交后备份原说明摘要核对失败，异常行数=' || v_bad);
+  END IF;
+
+  SELECT COUNT(*) INTO v_cnt
+    FROM CDC_SERVER_CONFIG_BAK_R1
+   WHERE ID_SERVER_CONFIG = '003'
+     AND SERVER_ID = c_server
+     AND CONFIG_KEY = 'snapshotBatchSize'
+     AND IS_EDITABLE = '1'
+     AND CONFIG_VALUE IS NOT NULL
+     AND REGEXP_LIKE(CONFIG_VALUE, '^[0-9]+$')
+     AND (LENGTH(NVL(LTRIM(CONFIG_VALUE, '0'), '0')) <> 3
+          OR NVL(LTRIM(CONFIG_VALUE, '0'), '0') < '100'
+          OR NVL(LTRIM(CONFIG_VALUE, '0'), '0') > '500');
+  IF v_cnt <> 1 THEN
+    fail('提交后备份 003 原值不再是纯整数越界');
+  END IF;
+
+  SELECT COUNT(*) INTO v_bak_mismatch
+    FROM CDC_SERVER_CONFIG c
+    LEFT JOIN CDC_SERVER_CONFIG_BAK_R1 b
+      ON b.ID_SERVER_CONFIG = c.ID_SERVER_CONFIG
+   WHERE b.ID_SERVER_CONFIG IS NULL
+      OR (c.SERVER_ID IS NULL AND b.SERVER_ID IS NOT NULL)
+      OR (c.SERVER_ID IS NOT NULL AND b.SERVER_ID IS NULL)
+      OR c.SERVER_ID <> b.SERVER_ID
+      OR (c.CONFIG_KEY IS NULL AND b.CONFIG_KEY IS NOT NULL)
+      OR (c.CONFIG_KEY IS NOT NULL AND b.CONFIG_KEY IS NULL)
+      OR c.CONFIG_KEY <> b.CONFIG_KEY
+      OR (c.IS_EDITABLE IS NULL AND b.IS_EDITABLE IS NOT NULL)
+      OR (c.IS_EDITABLE IS NOT NULL AND b.IS_EDITABLE IS NULL)
+      OR c.IS_EDITABLE <> b.IS_EDITABLE
+      OR (c.ID_SERVER_CONFIG <> '003' AND (
+            (c.CONFIG_VALUE IS NULL AND b.CONFIG_VALUE IS NOT NULL)
+            OR (c.CONFIG_VALUE IS NOT NULL AND b.CONFIG_VALUE IS NULL)
+            OR c.CONFIG_VALUE <> b.CONFIG_VALUE
+          ));
+  IF v_bak_mismatch <> 0 THEN
+    fail('提交后备份非目标字段或其余七项值比对失败，异常行数=' || v_bak_mismatch);
+  END IF;
+
+  SELECT COUNT(*) INTO v_cnt FROM CDC_SERVER_CONFIG WHERE CATEGORY_ID = 'KAFKA';
+  IF v_cnt <> 2 THEN fail('提交后 KAFKA 行数不是 2'); END IF;
+  SELECT COUNT(*) INTO v_cnt FROM CDC_SERVER_CONFIG WHERE CATEGORY_ID = 'PERFORMANCE';
+  IF v_cnt <> 2 THEN fail('提交后 PERFORMANCE 行数不是 2'); END IF;
+  SELECT COUNT(*) INTO v_cnt FROM CDC_SERVER_CONFIG WHERE CATEGORY_ID = 'STORAGE';
+  IF v_cnt <> 2 THEN fail('提交后 STORAGE 行数不是 2'); END IF;
+  SELECT COUNT(*) INTO v_cnt FROM CDC_SERVER_CONFIG WHERE CATEGORY_ID = 'DDL';
+  IF v_cnt <> 2 THEN fail('提交后 DDL 行数不是 2'); END IF;
+  SELECT COUNT(*) INTO v_cnt FROM CDC_SERVER_CONFIG WHERE CATEGORY_ID = 'OTHER';
+  IF v_cnt <> 0 THEN fail('提交后 OTHER 行数不是 0'); END IF;
 
   DBMS_OUTPUT.PUT_LINE('STEP6_POST_COMMIT_VERIFY_OK');
 END;
