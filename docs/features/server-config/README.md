@@ -10,11 +10,13 @@
 
 阶段 5 已完成。本轮需求与验收依据为[需求 §21](./REQUIREMENTS.md#sc-redesign)与[验收 §7](./ACCEPTANCE.md#sc-redesign-ac)。下方当前行为及原有任务记录仍对应已接受版本。
 
-- 已收到开发库只读核验结果，8 条记录均属于 Server001。未读取配置值，003、008 的存量值兼容性尚未核验。
+- 迁移前初查阶段已收到开发库只读核验结果，8 条记录均属于 Server001。未读取配置值，当时尚未核验 003、008 的存量值兼容性。后续结果见第 2 步。
 - 本轮需求包括增加分类表及五个展示字段，调整 003 上限和 008 配置键。任一控件配置异常时整页显示错误，禁止弹窗和部分展示。
 - 2026-12-24，项目负责人批准提交 [a51e19eb](https://github.com/acmilan1982/cdc-config-platform/commit/a51e19eb53bfc62a679e505b0e3e730590cc4beb)（`a51e19eb53bfc62a679e505b0e3e730590cc4beb`）中的需求 §21 和验收标准 §7。批准任务为 `SERVER-CONFIG-REDESIGN-BASELINE-APPROVAL-001`。本次批准仅覆盖需求与验收标准，详细设计待审，实施未开始，24 项专项验收均为 `NOT_RUN`。
 - 2026-12-24，项目负责人批准[详细设计版本 429140a6](https://github.com/acmilan1982/cdc-config-platform/commit/429140a6b7005783ff353d12982bcf6269cb3aca)（`429140a6b7005783ff353d12982bcf6269cb3aca`）。批准任务为 `SERVER-CONFIG-REDESIGN-DESIGN-APPROVAL-001`。批准范围（`APPROVED`）包括[总体设计 §20](./DESIGN.md#sc4-design)、[数据库 §19](./DATABASE.md#sc4-database)、[接口 §12](./API.md#sc4-api)和[界面 §21](./UI.md#sc4-ui)。项目级基线影响见数据库 §19.5，尚未改写物理现状。
 - 第 1 步材料已通过静态复审。第 2 步开发库迁移已于 2026-12-24 执行完成，前检、CTAS 备份、结构变更、初始化及 003 修正、显式提交与后检均通过，备份表 `CDC_SERVER_CONFIG_BAK_R1` 保留。24 项专项验收均为 NOT_RUN。
+
+- 第 2 步[执行报告](./reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)已发布并通过复审（515eb755）。[项目数据库基线](../../database/README.md)已同步至 [2bfdfca4](https://github.com/acmilan1982/cdc-config-platform/commit/2bfdfca4b3e9d4fc1dfc96b27f41c3b3e9387f61)。第 3 步后端任务已登记，尚未执行。外部 sync-server 兼容性仍待核实。
 
 #### 本轮实施计划
 
@@ -22,7 +24,7 @@
 |---|---|---|---|
 | 1 | 存量兼容、受限备份与迁移脚本 | 只读核验和备份范围可追溯，完整脚本经复审，明确执行前置条件 | 材料静态复审通过 |
 | 2 | 开发库迁移与初始化 | 单独批准后先完成开发库 CTAS 全表备份并核对，再完成结构、文案、JSON、003 定向修正及其余原值未变复核 | 已完成（2026-12-24），见执行报告 |
-| 3 | 后端查询、编辑校验与保存 | 40212 汇总、003 范围、008 键、事务及接口测试通过并复审 | 未开始 |
+| 3 | 后端查询、编辑校验与保存 | 40212 汇总、003 范围、008 键、事务及接口测试通过并复审 | 已登记，待执行 |
 | 4 | 前端分类卡片改造 | 页面、跨组编辑、异常阻断与重载完成，构建测试通过并复审 | 未开始 |
 | 5 | 联调与视觉确认 | 接口与真实页面联调，负责人确认交互和视觉范围 | 未开始 |
 | 6 | 专项验收 | 对 SC-RDAC-01～24 逐项记录结果与证据，处理失败及阻断 | 24 项 NOT_RUN |
@@ -36,6 +38,7 @@
 | 1 | [SERVER-CONFIG-REDESIGN-DB-PREPARE-001-R1](./prompts/SERVER-CONFIG-REDESIGN-DB-PREPARE-001-R1.md) | [R1 报告](./reports/SERVER-CONFIG-REDESIGN-DB-PREPARE-001/R1-REPORT.md)已发布（[ce554449](https://github.com/acmilan1982/cdc-config-platform/commit/ce554449fd54a47d460ea6f399084a2f2447c750)）。恢复脚本数字前缀误匹配已由 R2 修正。 |
 | 1 | [SERVER-CONFIG-REDESIGN-DB-PREPARE-001-R2 · 直接修订与复核](./reports/SERVER-CONFIG-REDESIGN-DB-PREPARE-001/R2-REPORT.md) | 负责人授权直接修正恢复脚本 5 处，未下发独立 Agent 任务。静态复核通过，未运行迁移、后检或恢复。 |
 | 2 | [SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001](./prompts/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001.md) | 2026-12-24 按 30507d63 执行完成：前检通过，CTAS 备份表 `CDC_SERVER_CONFIG_BAK_R1` 保留（8 行），分类表、五列及九条注释完成，003 修正为 500，八行展示信息初始化，显式提交，独立后检通过。见[执行报告](./reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)。未执行恢复或生产操作。 |
+| 3 | [SERVER-CONFIG-REDESIGN-BACKEND-001](./prompts/SERVER-CONFIG-REDESIGN-BACKEND-001.md) | 待执行。仅后端、隔离测试与本地报告，完成后待复审。 |
 | 建立功能入口 | [SERVER-CONFIG-README-001 · 补建功能 README](./prompts/SERVER-CONFIG-README-001.md) | 已补建功能入口并更新总索引，相对链接已核对。 |
 
 ## 当前行为与边界
@@ -53,7 +56,7 @@
 | 加载、编辑、保存及失败处理的完整流程 | [整体设计](./DESIGN.md) |
 | 查询和保存的请求、响应与错误码 | [接口契约](./API.md) |
 | 配置说明、编辑控件、确认框及交互状态 | [界面设计](./UI.md) |
-| 两表的读取、关联、可写字段及事务边界 | [数据库设计](./DATABASE.md) |
+| 中心端、配置项和分类的读取、关联、可写字段及事务边界 | [数据库设计](./DATABASE.md) |
 
 ## 代码入口
 
