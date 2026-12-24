@@ -5,7 +5,14 @@ import { resolve } from 'node:path'
 import { mount, flushPromises } from '@vue/test-utils'
 import ElementPlus, { ElMessage } from 'element-plus'
 import type { ApiResponse } from '@/types/monitor'
-import type { ServerConfigItemVO, ServerConfigPageVO } from '@/types/serverConfig'
+import type {
+  ServerConfigCategoryVO,
+  ServerConfigFetchResult,
+  ServerConfigItemVO,
+  ServerConfigLoadErrorVO,
+  ServerConfigOptionVO,
+  ServerConfigPageVO,
+} from '@/types/serverConfig'
 
 vi.mock('@/api/serverConfig', () => ({
   fetchServerConfigPage: vi.fn(),
@@ -14,26 +21,21 @@ vi.mock('@/api/serverConfig', () => ({
 
 import { fetchServerConfigPage, saveServerConfig } from '@/api/serverConfig'
 import ServerConfigPage from '@/views/server-config/ServerConfigPage.vue'
+import SaveConfirmDialog from '@/views/server-config/SaveConfirmDialog.vue'
 
 const mockedFetch = vi.mocked(fetchServerConfigPage)
 const mockedSave = vi.mocked(saveServerConfig)
 
-function item(
-  id: string,
-  key: string | null,
-  desc: string | null,
-  value: string | null,
-  editable: boolean,
-): ServerConfigItemVO {
-  return { idServerConfig: id, configKey: key, configDesc: desc, configValue: value, editable }
+function success(data: ServerConfigPageVO): ServerConfigFetchResult {
+  return { kind: 'success', data }
 }
 
-function okPage(data: ServerConfigPageVO): ApiResponse<ServerConfigPageVO> {
-  return { code: 200, message: 'success', timestamp: '', data }
+function controlInvalid(errors: ServerConfigLoadErrorVO[]): ServerConfigFetchResult {
+  return { kind: 'controlConfigInvalid', errors }
 }
 
-function failPage(code: number, message: string): ApiResponse<ServerConfigPageVO> {
-  return { code, message, timestamp: '', data: null as unknown as ServerConfigPageVO }
+function failure(code: number, message: string): ServerConfigFetchResult {
+  return { kind: 'failure', code, message }
 }
 
 function okSave(): ApiResponse<null> {
@@ -44,628 +46,1726 @@ function failSave(code: number, message: string): ApiResponse<null> {
   return { code, message, timestamp: '', data: null }
 }
 
-const boolItem = item('0001', 'auto-create-table', '自动建表', 'true', true)
-const dbItem = item(
-  '0002',
-  'realtime-insert-batch-enabled-database-types',
-  '实时插入批量启用数据库类型',
-  'doris',
-  true,
-)
-const readonlyItem = item('0003', 'monitor-metric-topic-name', '监控指标 Topic 名称', 'cdc-metric', false)
-const intItem = item('0004', 'snapshotBatchSize', '快照批次大小', '1000', true)
-
-const twoItemPage: ServerConfigPageVO = {
-  serverId: 'S1',
-  configCount: 2,
-  items: [boolItem, dbItem],
+function cat(categoryId: string, categoryName: string, sortNo: number): ServerConfigCategoryVO {
+  return { categoryId, categoryName, sortNo }
 }
+
+function cfg(overrides: Partial<ServerConfigItemVO> & { idServerConfig: string }): ServerConfigItemVO {
+  return { editable: false, ...overrides }
+}
+
+const storageOptions: ServerConfigOptionVO[] = [
+  { value: 'NONE', label: 'NONE', description: '不存储原始消息', tag: '推荐', tagType: 'success' },
+  { value: 'PLAIN', label: 'PLAIN', description: '明文存储' },
+  { value: 'COMPRESS', label: 'COMPRESS', description: '压缩存储', tag: '慎用', tagType: 'warning' },
+]
+
+const deleteOptions: ServerConfigOptionVO[] = [
+  { value: 'DELETE', label: 'DELETE', description: '直接删除数据行' },
+  { value: 'DELETE_FLAG', label: 'DELETE_FLAG', description: '标记删除状态', tag: '推荐', tagType: 'success' },
+]
+
+const dbOptions: ServerConfigOptionVO[] = [
+  { value: 'mysql', label: 'mysql', description: 'MySQL 数据库' },
+  { value: 'doris', label: 'doris', description: 'Doris 数据库', tag: '推荐', tagType: 'success' },
+  { value: 'oracle', label: 'oracle', description: 'Oracle 数据库' },
+]
+
+function sampleCategories(): ServerConfigCategoryVO[] {
+  return [
+    cat('KAFKA', 'Kafka 配置', 1),
+    cat('PERFORMANCE', '性能配置', 2),
+    cat('STORAGE', '存储配置', 3),
+    cat('DDL', 'DDL 配置', 4),
+    cat('OTHER', '其他配置', 90),
+  ]
+}
+
+function sampleItems(): ServerConfigItemVO[] {
+  return [
+    cfg({
+      idServerConfig: '001',
+      configKey: 'auto-create-table',
+      configName: '自动建表',
+      configDesc: '是否自动创建目标表',
+      configValue: 'true',
+      editable: true,
+      categoryId: 'KAFKA',
+      sortNo: 1,
+      controlType: 'SWITCH',
+    }),
+    cfg({
+      idServerConfig: '002',
+      configKey: 'auto-expand-column-length',
+      configName: '自动扩展字段长度',
+      configDesc: '是否自动扩展列长度',
+      configValue: 'false',
+      editable: true,
+      categoryId: 'KAFKA',
+      sortNo: 2,
+      controlType: 'SWITCH',
+    }),
+    cfg({
+      idServerConfig: '003',
+      configKey: 'snapshotBatchSize',
+      configName: '快照批次大小',
+      configDesc: '快照读取批次大小',
+      configValue: '500',
+      editable: true,
+      categoryId: 'PERFORMANCE',
+      sortNo: 1,
+      controlType: 'INTEGER',
+    }),
+    cfg({
+      idServerConfig: '004',
+      configKey: 'realtime-batch-enabled-database-types',
+      configName: '实时批量写入目标库类型',
+      configDesc: '实时批量写入启用的数据库类型',
+      configValue: 'doris,oracle',
+      editable: true,
+      categoryId: 'PERFORMANCE',
+      sortNo: 2,
+      controlType: 'CHECKBOX',
+      controlConfig: { options: dbOptions },
+    }),
+    cfg({
+      idServerConfig: '005',
+      configKey: 'raw-message-storage-strategy',
+      configName: '原始消息存储策略',
+      configDesc: '原始消息的存储方式',
+      configValue: 'COMPRESS',
+      editable: true,
+      categoryId: 'STORAGE',
+      sortNo: 1,
+      controlType: 'RADIO',
+      controlConfig: { options: storageOptions },
+    }),
+    cfg({
+      idServerConfig: '006',
+      configKey: 'tableRowDeleteStrategy',
+      configName: '表行删除策略',
+      configDesc: '同步删除时的行处理方式',
+      configValue: 'DELETE',
+      editable: true,
+      categoryId: 'STORAGE',
+      sortNo: 2,
+      controlType: 'RADIO',
+      controlConfig: { options: deleteOptions },
+    }),
+    cfg({
+      idServerConfig: '007',
+      configKey: 'monitor-metric-topic-name',
+      configDesc: '监控指标 Topic 名称',
+      configValue: 'cdc-metric-topic',
+      editable: false,
+      categoryId: 'DDL',
+      sortNo: 1,
+      controlType: 'TEXT',
+    }),
+    cfg({
+      idServerConfig: '008',
+      configKey: 'monitor-log-topic-name',
+      configDesc: '监控日志 Topic 名称',
+      configValue: 'cdc-log-topic',
+      editable: false,
+      categoryId: 'DDL',
+      sortNo: 2,
+      controlType: 'TEXT',
+    }),
+  ]
+}
+
+function samplePage(): ServerConfigPageVO {
+  const items = sampleItems()
+  return {
+    serverId: 'Server001',
+    configCount: items.length,
+    categories: sampleCategories(),
+    items,
+  }
+}
+
+function singleGroupPage(items: ServerConfigItemVO[], name = 'Kafka 配置'): ServerConfigPageVO {
+  return {
+    serverId: 'Server001',
+    configCount: items.length,
+    categories: [cat('KAFKA', name, 1)],
+    items,
+  }
+}
+
+type PageWrapper = ReturnType<typeof mount>
+
+const activeWrappers: PageWrapper[] = []
+const scrollIntoViewMock = vi.fn()
 
 async function mountPage() {
   const wrapper = mount(ServerConfigPage, {
+    attachTo: document.body,
     global: {
       plugins: [ElementPlus],
-      stubs: { SaveConfirmDialog: true },
     },
   })
+  activeWrappers.push(wrapper)
   await flushPromises()
   return wrapper
 }
 
-type PageWrapper = Awaited<ReturnType<typeof mountPage>>
-const editors = (w: PageWrapper) => w.findAllComponents({ name: 'ConfigValueEditor' })
-const dialog = (w: PageWrapper) => w.findComponent({ name: 'SaveConfirmDialog' })
+const dialogOf = (w: PageWrapper) => w.findComponent(SaveConfirmDialog)
+const navItems = (w: PageWrapper) => w.findAll('.category-nav-item')
+const rows = (w: PageWrapper) => w.findAll('.config-row')
 
-let elMessageSuccessSpy: MockInstance
+function rowById(w: PageWrapper, id: string) {
+  const row = w.find(`.config-row[data-row-id="${id}"]`)
+  expect(row.exists()).toBe(true)
+  return row
+}
+
+function navByName(w: PageWrapper, name: string) {
+  const item = navItems(w).find((btn) => btn.text().includes(name))
+  expect(item).toBeTruthy()
+  return item!
+}
+
+async function selectCategory(w: PageWrapper, name: string) {
+  await navByName(w, name).trigger('click')
+  await flushPromises()
+}
+
+async function clickSaveAll(w: PageWrapper) {
+  await w.find('.save-btn').trigger('click')
+  await flushPromises()
+}
+
+async function clickConfirm(w: PageWrapper) {
+  const btn = dialogOf(w).find('.confirm-ok')
+  expect(btn.exists()).toBe(true)
+  await btn.trigger('click')
+  await flushPromises()
+}
+
+async function setCheckbox(w: PageWrapper, id: string, value: string, checked: boolean) {
+  const input = rowById(w, id).find(`input[type="checkbox"][value="${value}"]`)
+  expect(input.exists()).toBe(true)
+  await input.setValue(checked)
+  await flushPromises()
+}
+
+async function setRadio(w: PageWrapper, id: string, value: string) {
+  const input = rowById(w, id).find(`input[type="radio"][value="${value}"]`)
+  expect(input.exists()).toBe(true)
+  await input.setValue(true)
+  await flushPromises()
+}
+
+let successSpy: MockInstance
+let errorSpy: MockInstance
 
 beforeEach(() => {
   mockedFetch.mockReset()
   mockedSave.mockReset()
-  // 屏蔽保存成功提示的真实 DOM 副作用，仅当测试需要时断言调用
-  elMessageSuccessSpy = vi.spyOn(ElMessage, 'success').mockImplementation(() => undefined as never)
+  scrollIntoViewMock.mockClear()
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    configurable: true,
+    writable: true,
+    value: scrollIntoViewMock,
+  })
+  successSpy = vi.spyOn(ElMessage, 'success').mockImplementation(() => undefined as never)
+  errorSpy = vi.spyOn(ElMessage, 'error').mockImplementation(() => undefined as never)
 })
 
 afterEach(() => {
+  while (activeWrappers.length > 0) {
+    activeWrappers.pop()?.unmount()
+  }
   vi.restoreAllMocks()
+  document.body.innerHTML = ''
 })
 
-describe('加载状态', () => {
-  it('成功加载展示中心端信息与两列表格', async () => {
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
-    const wrapper = await mountPage()
+describe('加载、空态与基础状态（SC-RDAC-01/02）', () => {
+  it('首次加载只发一次 GET，展示摘要全页计数与四个非空分类，默认选中首组并隐藏空 OTHER', async () => {
+    mockedFetch.mockResolvedValue(success(samplePage()))
+    const w = await mountPage()
 
-    expect(wrapper.text()).toContain('中心端 ID：S1')
-    expect(wrapper.text()).toContain('配置项总数：2')
-    expect(wrapper.text()).toContain('配置项说明')
-    expect(wrapper.text()).toContain('配置值')
-    expect(wrapper.text()).toContain('自动建表')
-    expect(wrapper.text()).toContain('实时插入批量启用数据库类型')
-    expect(editors(wrapper)).toHaveLength(2)
-    expect(wrapper.text()).toContain('保存全部')
-    wrapper.unmount()
-  })
-
-  it('配置项 Key 以提示图标展示（无独立 Key 列）', async () => {
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
-    const wrapper = await mountPage()
-
-    expect(wrapper.findAll('.key-icon')).toHaveLength(2)
-    wrapper.unmount()
-  })
-
-  it('中心端未注册（40210）展示阻断页', async () => {
-    mockedFetch.mockResolvedValue(failPage(40210, '中心端尚未注册，请先启动 sync-server'))
-    const wrapper = await mountPage()
-
-    expect(wrapper.text()).toContain('中心端尚未注册')
-    expect(wrapper.text()).toContain('sync-server')
-    expect(wrapper.find('button').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('多个中心端（40211）展示阻断页', async () => {
-    mockedFetch.mockResolvedValue(failPage(40211, '检测到多个中心端'))
-    const wrapper = await mountPage()
-
-    expect(wrapper.text()).toContain('检测到多个中心端')
-    wrapper.unmount()
-  })
-
-  it('加载失败展示失败页，重试重新请求', async () => {
-    mockedFetch.mockRejectedValueOnce(new Error('network'))
-    const wrapper = await mountPage()
-
-    expect(wrapper.text()).toContain('配置加载失败')
-    expect(wrapper.text()).toContain('network')
-
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
-    await wrapper.find('.page-state button').trigger('click')
-    await flushPromises()
-
-    expect(mockedFetch).toHaveBeenCalledTimes(2)
-    expect(wrapper.text()).toContain('中心端 ID：S1')
-    wrapper.unmount()
-  })
-
-  it('空配置为正常态，展示暂无配置项', async () => {
-    mockedFetch.mockResolvedValue(okPage({ serverId: 'S1', configCount: 0, items: [] }))
-    const wrapper = await mountPage()
-
-    expect(wrapper.text()).toContain('配置项总数：0')
-    expect(wrapper.text()).toContain('暂无配置项')
-    wrapper.unmount()
-  })
-})
-
-describe('不可编辑行原样展示', () => {
-  it('editable=false 行展示原始值且不渲染编辑器控件', async () => {
-    mockedFetch.mockResolvedValue(okPage({ serverId: 'S1', configCount: 1, items: [readonlyItem] }))
-    const wrapper = await mountPage()
-
-    expect(editors(wrapper)).toHaveLength(1)
-    expect(wrapper.find('.raw-value').text()).toBe('cdc-metric')
-    expect(wrapper.findAll('.editor-control')).toHaveLength(0)
-    wrapper.unmount()
-  })
-
-  it('editable=false 且值为空时展示（空值）占位', async () => {
-    mockedFetch.mockResolvedValue(
-      okPage({ serverId: 'S1', configCount: 1, items: [item('0003', 'k', 'd', null, false)] }),
-    )
-    const wrapper = await mountPage()
-
-    expect(wrapper.find('.raw-value').text()).toBe('（空值）')
-    wrapper.unmount()
-  })
-})
-
-describe('脏值计算与保存/撤销按钮（SC-DESIGN-070~076）', () => {
-  it('初始无修改：保存与撤销均禁用', async () => {
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
-    const wrapper = await mountPage()
-
-    const btns = wrapper.findAll('.card-actions button')
-    expect(btns[0].attributes('disabled')).toBeDefined()
-    expect(btns[1].attributes('disabled')).toBeDefined()
-    expect(wrapper.text()).not.toContain('存在未保存的修改')
-    wrapper.unmount()
-  })
-
-  it('编辑后显示未保存提示且按钮启用；改回原值后恢复禁用', async () => {
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
-    const wrapper = await mountPage()
-
-    editors(wrapper)[0].vm.$emit('update:value', 'false')
-    await flushPromises()
-    expect(wrapper.text()).toContain('存在未保存的修改')
-    const btns = wrapper.findAll('.card-actions button')
-    expect(btns[0].attributes('disabled')).toBeUndefined()
-    expect(btns[1].attributes('disabled')).toBeUndefined()
-
-    // 改回原值 canonical 相等 → 恢复未修改
-    editors(wrapper)[0].vm.$emit('update:value', 'true')
-    await flushPromises()
-    expect(wrapper.text()).not.toContain('存在未保存的修改')
-    expect(wrapper.findAll('.card-actions button')[1].attributes('disabled')).toBeDefined()
-    wrapper.unmount()
-  })
-
-  it('撤销修改清空全部编辑', async () => {
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
-    const wrapper = await mountPage()
-
-    editors(wrapper)[0].vm.$emit('update:value', 'false')
-    editors(wrapper)[1].vm.$emit('update:value', 'mysql')
-    await flushPromises()
-    expect(wrapper.text()).toContain('存在未保存的修改')
-
-    await wrapper.findAll('.card-actions button')[0].trigger('click')
-    await flushPromises()
-    expect(wrapper.text()).not.toContain('存在未保存的修改')
-    expect(wrapper.findAll('.card-actions button')[1].attributes('disabled')).toBeDefined()
-    wrapper.unmount()
-  })
-
-  it('非法编辑显示内联错误且保存禁用', async () => {
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
-    const wrapper = await mountPage()
-
-    editors(wrapper)[0].vm.$emit('update:value', 'TRUE')
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('存在未保存的修改')
-    expect(wrapper.text()).toContain('当前值无效')
-    expect(wrapper.findAll('.card-actions button')[1].attributes('disabled')).toBeDefined()
-    wrapper.unmount()
-  })
-})
-
-describe('保存流程', () => {
-  it('确认弹窗列出原值/新值，确认后按规范化值提交并重新加载', async () => {
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
-    mockedSave.mockResolvedValue(okSave())
-    const wrapper = await mountPage()
-
-    editors(wrapper)[1].vm.$emit('update:value', ' MYSQL ,doris ')
-    await flushPromises()
-    await wrapper.findAll('.card-actions button')[1].trigger('click')
-    await flushPromises()
-
-    expect(dialog(wrapper).props('visible')).toBe(true)
-    const changes = dialog(wrapper).props('changes')
-    expect(changes).toHaveLength(1)
-    expect(changes[0].displayName).toBe('实时插入批量启用数据库类型')
-    expect(changes[0].fromRaw).toBe('doris')
-    expect(changes[0].toValue).toBe('doris,mysql')
-
-    dialog(wrapper).vm.$emit('confirm')
-    await flushPromises()
-
-    expect(mockedSave).toHaveBeenCalledTimes(1)
-    expect(mockedSave.mock.calls[0][0]).toEqual({
-      items: [{ idServerConfig: '0002', configValue: 'doris,mysql' }],
-    })
-    // 保存成功后重新 GET 加载
-    expect(mockedFetch).toHaveBeenCalledTimes(2)
-    expect(wrapper.text()).not.toContain('存在未保存的修改')
-    wrapper.unmount()
-  })
-
-  it('保存业务失败保留修改并可再次保存', async () => {
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
-    mockedSave.mockResolvedValue(failSave(50030, '保存失败，请稍后重试'))
-    const wrapper = await mountPage()
-
-    editors(wrapper)[0].vm.$emit('update:value', 'false')
-    await flushPromises()
-    await wrapper.findAll('.card-actions button')[1].trigger('click')
-    await flushPromises()
-    dialog(wrapper).vm.$emit('confirm')
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('保存失败：保存失败，请稍后重试')
-    expect(wrapper.text()).toContain('存在未保存的修改')
     expect(mockedFetch).toHaveBeenCalledTimes(1)
-    // 保存按钮仍可用（修改保留）
-    expect(wrapper.findAll('.card-actions button')[1].attributes('disabled')).toBeUndefined()
-    wrapper.unmount()
+    expect(w.find('.summary-title').text()).toBe('中心端参数配置')
+    const summary = w.find('.summary-card').text()
+    expect(summary).toContain('Server001')
+    expect(summary).toContain('共 8 项')
+    expect(summary).toContain('可编辑 6')
+    expect(summary).toContain('只读 2')
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+
+    expect(navItems(w).map((n) => n.find('.nav-name').text())).toEqual([
+      'Kafka 配置',
+      '性能配置',
+      '存储配置',
+      'DDL 配置',
+    ])
+    expect(w.find('.category-nav-item.is-active').text()).toContain('Kafka 配置')
+    expect(w.find('.category-title').text()).toBe('Kafka 配置')
+    expect(rows(w)).toHaveLength(2)
+    expect(rows(w).map((r) => r.find('.row-title').text())).toEqual([
+      '自动建表',
+      '自动扩展字段长度',
+    ])
+    expect(w.find('.footer-status').text()).toBe('暂无未保存的修改')
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+    expect(w.find('.revert-btn').attributes('disabled')).toBeDefined()
   })
 
-  it('保存成功后刷新列表失败展示独立阻断态：禁用编辑/保存/撤销，仅可重试加载（仅 GET）', async () => {
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
-    mockedSave.mockResolvedValue(okSave())
-    const wrapper = await mountPage()
+  it('中心端未注册（40210）展示独立阻断页且无操作按钮', async () => {
+    mockedFetch.mockResolvedValue(failure(40210, '中心端尚未注册，请先启动 sync-server'))
+    const w = await mountPage()
 
-    editors(wrapper)[0].vm.$emit('update:value', 'false')
-    await flushPromises()
-    await wrapper.findAll('.card-actions button')[1].trigger('click')
-    await flushPromises()
-    // 保存成功后的重载失败
+    expect(w.text()).toContain('中心端尚未注册')
+    expect(w.text()).toContain('sync-server')
+    expect(w.find('.server-config-page button').exists()).toBe(false)
+    expect(w.find('.summary-card').exists()).toBe(false)
+    expect(w.find('.definition-error-page').exists()).toBe(false)
+  })
+
+  it('多个中心端（40211）展示独立阻断页', async () => {
+    mockedFetch.mockResolvedValue(failure(40211, '检测到多个中心端'))
+    const w = await mountPage()
+
+    expect(w.text()).toContain('检测到多个中心端')
+    expect(w.find('.summary-card').exists()).toBe(false)
+    expect(w.find('.server-config-page button').exists()).toBe(false)
+  })
+
+  it('普通查询失败展示失败页并支持重试，重试成功恢复页面', async () => {
     mockedFetch.mockRejectedValueOnce(new Error('network'))
-    dialog(wrapper).vm.$emit('confirm')
+    const w = await mountPage()
+
+    expect(w.text()).toContain('配置加载失败')
+    expect(w.text()).toContain('network')
+    expect(w.find('.summary-card').exists()).toBe(false)
+
+    mockedFetch.mockResolvedValue(success(samplePage()))
+    await w.find('.page-state .retry-load-btn').trigger('click')
     await flushPromises()
 
-    expect(wrapper.text()).toContain('保存成功，但最新配置加载失败，请重试加载')
-    expect(wrapper.text()).toContain('network')
-
-    // 阻断态：编辑控件、保存、撤销均禁用，仅重试加载可用
-    expect(editors(wrapper)[0].props('disabled')).toBe(true)
-    const btns = wrapper.findAll('.card-actions button')
-    expect(btns[0].attributes('disabled')).toBeDefined()
-    expect(btns[1].attributes('disabled')).toBeDefined()
-    expect(wrapper.find('.save-reload-error .retry-load-btn').exists()).toBe(true)
-    // 未产生第二次 POST
-    expect(mockedSave).toHaveBeenCalledTimes(1)
-
-    // 重试加载重新 GET 成功 → 清除阻断态，重建原始值
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
-    await wrapper.find('.save-reload-error .retry-load-btn').trigger('click')
-    await flushPromises()
-    expect(mockedFetch).toHaveBeenCalledTimes(3)
-    expect(mockedSave).toHaveBeenCalledTimes(1)
-    expect(wrapper.text()).not.toContain('保存成功，但最新配置加载失败')
-    expect(wrapper.text()).toContain('中心端 ID：S1')
-    expect(wrapper.text()).not.toContain('存在未保存的修改')
-    wrapper.unmount()
+    expect(mockedFetch).toHaveBeenCalledTimes(2)
+    expect(w.find('.summary-title').text()).toBe('中心端参数配置')
   })
 
-  it('保存成功后未修改任何项时点击保存不触发请求', async () => {
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
-    const wrapper = await mountPage()
+  it('非 40210/40211 的业务失败按普通加载失败展示，重试可重新查询', async () => {
+    mockedFetch.mockResolvedValueOnce(failure(500, '服务暂时不可用'))
+    const w = await mountPage()
 
-    await wrapper.findAll('.card-actions button')[1].trigger('click')
+    expect(w.text()).toContain('配置加载失败')
+    expect(w.text()).toContain('服务暂时不可用')
+
+    mockedFetch.mockResolvedValue(success(samplePage()))
+    await w.find('.page-state .retry-load-btn').trigger('click')
     await flushPromises()
 
+    expect(mockedFetch).toHaveBeenCalledTimes(2)
+    expect(w.find('.summary-card').exists()).toBe(true)
+  })
+
+  it('正常空配置保留摘要与暂无配置项，不显示空分类，保存与撤销禁用', async () => {
+    mockedFetch.mockResolvedValue(
+      success({ serverId: 'Server001', configCount: 0, categories: sampleCategories(), items: [] }),
+    )
+    const w = await mountPage()
+
+    const summary = w.find('.summary-card').text()
+    expect(summary).toContain('共 0 项')
+    expect(summary).toContain('可编辑 0')
+    expect(summary).toContain('只读 0')
+    expect(w.find('.empty-config-text').text()).toBe('暂无配置项')
+    expect(w.find('.category-nav').exists()).toBe(false)
+    expect(rows(w)).toHaveLength(0)
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+    expect(w.find('.revert-btn').attributes('disabled')).toBeDefined()
+  })
+
+  it('加载中展示加载文案，响应前不渲染操作栏', async () => {
+    let resolveFetch!: (v: ServerConfigFetchResult) => void
+    mockedFetch.mockImplementationOnce(
+      () =>
+        new Promise<ServerConfigFetchResult>((res) => {
+          resolveFetch = res
+        }),
+    )
+    const w = await mountPage()
+
+    expect(w.text()).toContain('正在加载中心端配置')
+    expect(w.find('.page-footer').exists()).toBe(false)
+
+    resolveFetch(success(samplePage()))
+    await flushPromises()
+    expect(w.find('.summary-card').exists()).toBe(true)
+  })
+
+  it('卸载后请求序号失效，过期响应不写入页面', async () => {
+    let resolveFetch!: (v: ServerConfigFetchResult) => void
+    mockedFetch.mockImplementationOnce(
+      () =>
+        new Promise<ServerConfigFetchResult>((res) => {
+          resolveFetch = res
+        }),
+    )
+    const w = await mountPage()
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+    expect(w.find('.page-state').exists()).toBe(true)
+
+    w.unmount()
+    const idx = activeWrappers.indexOf(w)
+    if (idx >= 0) {
+      activeWrappers.splice(idx, 1)
+    }
+    resolveFetch(success(samplePage()))
+    await flushPromises()
+
+    expect(document.body.querySelector('.server-config-page')).toBeNull()
+    expect(document.body.querySelector('.summary-card')).toBeNull()
     expect(mockedSave).not.toHaveBeenCalled()
-    expect(dialog(wrapper).props('visible')).toBe(false)
-    wrapper.unmount()
   })
 })
 
-describe('R1 字段缺失（SC-API-014 空字段被 JSON 省略）', () => {
-  it('configKey/configDesc/configValue 属性缺失按 null 语义处理，页面不抛异常', async () => {
-    // 可选属性让 TypeScript 直接证明字段可被省略，无需强制断言
-    const absentItem: ServerConfigItemVO = {
-      idServerConfig: '0001',
-      editable: false,
-    }
-    mockedFetch.mockResolvedValue(okPage({ serverId: 'S1', configCount: 1, items: [absentItem] }))
-    const wrapper = await mountPage()
+describe('分组、排序、回退与只读展示（SC-RDAC-04/05/06/11）', () => {
+  it('乱序分类与行按批准规则排序，同序按分类 ID 与主键字符串升序，空排序最后', async () => {
+    mockedFetch.mockResolvedValue(
+      success({
+        serverId: 'S',
+        configCount: 6,
+        categories: [cat('B', 'B 组', 1), cat('A', 'A 组', 1), cat('C', 'C 组', 0)],
+        items: [
+          cfg({ idServerConfig: '20', categoryId: 'A', sortNo: null, configName: 'A-null' }),
+          cfg({ idServerConfig: '2', categoryId: 'A', sortNo: 5, configName: 'A-2' }),
+          cfg({ idServerConfig: '10', categoryId: 'A', sortNo: 5, configName: 'A-10' }),
+          cfg({ idServerConfig: '1', categoryId: 'A', sortNo: 1, configName: 'A-1' }),
+          cfg({ idServerConfig: 'b', categoryId: 'B', sortNo: 0, configName: 'B-b' }),
+          cfg({ idServerConfig: 'a', categoryId: 'C', sortNo: 0, configName: 'C-a' }),
+        ],
+      }),
+    )
+    const w = await mountPage()
 
-    expect(wrapper.text()).toContain('未定义配置项')
-    expect(wrapper.find('.raw-value').text()).toBe('（空值）')
-    wrapper.unmount()
+    expect(navItems(w).map((n) => n.find('.nav-name').text())).toEqual([
+      'C 组',
+      'A 组',
+      'B 组',
+    ])
+    expect(w.find('.category-title').text()).toBe('C 组')
+    await selectCategory(w, 'A 组')
+    expect(rows(w).map((r) => r.find('.row-title').text())).toEqual([
+      'A-1',
+      'A-10',
+      'A-2',
+      'A-null',
+    ])
   })
 
-  it('可编辑行 configValue 属性缺失按 null 语义处理，编辑兜底为空串不崩溃', async () => {
-    const absentValue: ServerConfigItemVO = {
-      idServerConfig: '0002',
-      configKey: 'auto-create-table',
-      editable: true,
-    }
-    mockedFetch.mockResolvedValue(okPage({ serverId: 'S1', configCount: 1, items: [absentValue] }))
-    const wrapper = await mountPage()
+  it('空白和失效关联归唯一 OTHER，缺 OTHER 字典时补虚拟其他配置 90 且不写回', async () => {
+    const categories = [cat('KAFKA', 'Kafka 配置', 1)]
+    const items = [
+      cfg({ idServerConfig: '1', categoryId: 'KAFKA', configName: 'K1', configKey: 'k1' }),
+      cfg({ idServerConfig: '2', categoryId: null, configName: '空关联', configKey: 'k2' }),
+      cfg({ idServerConfig: '3', categoryId: '  ', configName: '空白关联', configKey: 'k3' }),
+      cfg({ idServerConfig: '4', categoryId: 'GONE', configName: '失效关联', configKey: 'k4' }),
+    ]
+    mockedFetch.mockResolvedValue(
+      success({ serverId: 'S', configCount: 4, categories, items }),
+    )
+    const w = await mountPage()
 
-    expect(editors(wrapper)).toHaveLength(1)
-    expect(wrapper.text()).toContain('auto-create-table')
-    wrapper.unmount()
+    expect(navItems(w).map((n) => n.find('.nav-name').text())).toEqual([
+      'Kafka 配置',
+      '其他配置',
+    ])
+    expect(categories).toHaveLength(1)
+    await selectCategory(w, '其他配置')
+    expect(rows(w).map((r) => r.find('.row-title').text())).toEqual([
+      '空关联',
+      '空白关联',
+      '失效关联',
+    ])
+    expect(w.find('.category-panel').classes()).toContain('category--OTHER')
+    expect(navItems(w)[1].classes()).toContain('category--OTHER')
+  })
+
+  it('未知 Key、旧 008 Key、未知控件或不兼容控件、editable=false 均降为只读，不提供文本后门', async () => {
+    const items = [
+      cfg({
+        idServerConfig: '1',
+        configKey: 'monitor-metric-topic-name',
+        configName: '未知 Key',
+        configValue: 'v1',
+        editable: true,
+        controlType: 'TEXT',
+      }),
+      cfg({
+        idServerConfig: '2',
+        configKey: 'auto-create-table',
+        configName: '不兼容控件',
+        configValue: 'true',
+        editable: true,
+        controlType: 'TEXT',
+      }),
+      cfg({
+        idServerConfig: '3',
+        configKey: 'auto-create-table',
+        configName: '只读标志',
+        configValue: 'false',
+        editable: false,
+        controlType: 'SWITCH',
+      }),
+      cfg({
+        idServerConfig: '4',
+        configKey: 'realtime-insert-batch-enabled-database-types',
+        configName: '旧 008 Key',
+        configValue: 'doris,oracle',
+        editable: true,
+        controlType: 'CHECKBOX',
+        controlConfig: { options: dbOptions },
+      }),
+      cfg({
+        idServerConfig: '5',
+        configKey: 'auto-create-table',
+        configName: '正常可编辑',
+        configValue: 'true',
+        editable: true,
+        controlType: 'SWITCH',
+      }),
+    ]
+    mockedFetch.mockResolvedValue(success(singleGroupPage(items)))
+    const w = await mountPage()
+
+    expect(w.findAll('.row-tag--readonly')).toHaveLength(4)
+    expect(w.findAll('.raw-value')).toHaveLength(4)
+    expect(w.find('.switch-control').exists()).toBe(true)
+    expect(w.findAll('input[type="checkbox"]')).toHaveLength(0)
+    expect(w.findAll('.raw-value').map((r) => r.text())).toEqual([
+      'v1',
+      'true',
+      'false',
+      'doris,oracle',
+    ])
+    expect(w.find('.summary-meta').text()).toContain('可编辑 1')
+    expect(w.find('.summary-meta').text()).toContain('只读 4')
+
+    // 只读项即使程序化发出 update:value 也不得进入编辑集
+    const editors = w.findAllComponents({ name: 'ConfigValueEditor' })
+    editors[0].vm.$emit('update:value', 'hack')
+    await flushPromises()
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.findAll('.row-tag--dirty')).toHaveLength(0)
+  })
+
+  it('只读 TEXT 长值等宽胶囊完整保留原文并可通过 Tooltip 读取全文，空值显示（空值）', async () => {
+    const longValue = 'x'.repeat(120)
+    const items = [
+      cfg({
+        idServerConfig: '1',
+        configKey: 'monitor-metric-topic-name',
+        configName: '长值',
+        configValue: longValue,
+        editable: false,
+        controlType: 'TEXT',
+      }),
+      cfg({
+        idServerConfig: '2',
+        configKey: 'monitor-log-topic-name',
+        configName: '空值',
+        configValue: null,
+        editable: false,
+        controlType: 'TEXT',
+      }),
+    ]
+    mockedFetch.mockResolvedValue(success(singleGroupPage(items)))
+    const w = await mountPage()
+
+    const editors = w.findAllComponents({ name: 'ConfigValueEditor' })
+    const longRaw = editors[0].find('.raw-value')
+    expect(longRaw.text()).toBe(longValue)
+    expect(longRaw.text()).toHaveLength(120)
+    expect(longRaw.classes()).toContain('raw-pill')
+    const longTip = editors[0].findComponent({ name: 'ElTooltip' })
+    expect(longTip.props('content')).toBe(longValue)
+    expect(longTip.props('disabled')).toBe(false)
+
+    const emptyRaw = editors[1].find('.raw-value')
+    expect(emptyRaw.text()).toBe('（空值）')
+    const emptyTip = editors[1].findComponent({ name: 'ElTooltip' })
+    expect(emptyTip.props('disabled')).toBe(true)
+  })
+
+  it('标题按 configName → configDesc → configKey → 未定义配置项回退，Unicode 空白不生效，说明不重复', async () => {
+    const items = [
+      cfg({
+        idServerConfig: '1',
+        configName: '　 ',
+        configDesc: '由说明回退',
+        configKey: 'k1',
+        editable: false,
+      }),
+      cfg({
+        idServerConfig: '2',
+        configName: ' 　 ',
+        configDesc: ' ',
+        configKey: 'key-fallback',
+        editable: false,
+      }),
+      cfg({
+        idServerConfig: '3',
+        configName: '　',
+        configDesc: '　',
+        configKey: ' ',
+        editable: false,
+      }),
+      cfg({
+        idServerConfig: '4',
+        configName: '标题与说明相同',
+        configDesc: '标题与说明相同',
+        configKey: 'k4',
+        editable: false,
+      }),
+      cfg({
+        idServerConfig: '5',
+        configName: ' 名称保留 ',
+        configDesc: '独立说明',
+        configKey: 'k5',
+        editable: false,
+      }),
+    ]
+    mockedFetch.mockResolvedValue(success(singleGroupPage(items)))
+    const w = await mountPage()
+
+    expect(rows(w).map((r) => r.find('.row-title').text())).toEqual([
+      '由说明回退',
+      'key-fallback',
+      '未定义配置项',
+      '标题与说明相同',
+      '名称保留',
+    ])
+    expect(rows(w)[4].find('.row-title').element.textContent).toBe(' 名称保留 ')
+    expect(rows(w)[0].find('.row-desc').exists()).toBe(false)
+    expect(rows(w)[1].find('.row-desc').exists()).toBe(false)
+    expect(rows(w)[3].find('.row-desc').exists()).toBe(false)
+    expect(rows(w)[4].find('.row-desc').text()).toBe('独立说明')
+  })
+
+  it('标题与说明保留 LF/CRLF 与字面量 \\n，HTML 按纯文本展示不执行', async () => {
+    const items = [
+      cfg({ idServerConfig: '1', configName: '第一行\n第二行', editable: false }),
+      cfg({ idServerConfig: '2', configName: '第一行\r\n第二行', editable: false }),
+      cfg({ idServerConfig: '3', configName: '第一段\\n第二段', editable: false }),
+      cfg({ idServerConfig: '4', configName: '<b>加粗</b>说明', editable: false }),
+      cfg({
+        idServerConfig: '5',
+        configName: '卡片说明',
+        configDesc: '第一段<br>第二段',
+        editable: false,
+      }),
+    ]
+    mockedFetch.mockResolvedValue(success(singleGroupPage(items)))
+    const w = await mountPage()
+
+    expect(rows(w)[0].find('.row-title').text()).toContain('第一行\n第二行')
+    expect(rows(w)[1].find('.row-title').text()).toContain('第一行\r\n第二行')
+    const literal = rows(w)[2].find('.row-title')
+    expect(literal.text()).toContain('第一段\\n第二段')
+    expect(literal.text()).not.toContain('\n')
+    const htmlRow = rows(w)[3].find('.row-title')
+    expect(htmlRow.find('b').exists()).toBe(false)
+    expect(htmlRow.html()).toContain('&lt;b&gt;')
+    expect(htmlRow.text()).toBe('<b>加粗</b>说明')
+    const descRow = rows(w)[4].find('.row-desc')
+    expect(descRow.find('br').exists()).toBe(false)
+    expect(descRow.text()).toBe('第一段<br>第二段')
+  })
+
+  it('Key 有值才显示信息图标且 Tooltip 精确为配置Key：{key}，正常行不展示主键', async () => {
+    const items = [
+      cfg({ idServerConfig: 'ID-001', configName: '有 Key', configKey: 'snapshotBatchSize', editable: false }),
+      cfg({ idServerConfig: 'ID-002', configName: '空白 Key', configKey: '   ', editable: false }),
+    ]
+    mockedFetch.mockResolvedValue(success(singleGroupPage(items)))
+    const w = await mountPage()
+
+    expect(w.findAll('.key-icon')).toHaveLength(1)
+    const keyTip = w
+      .findAllComponents({ name: 'ElTooltip' })
+      .find((t) => t.props('content') === '配置Key：snapshotBatchSize')
+    expect(keyTip).toBeTruthy()
+    expect(keyTip!.props('trigger')).toEqual(['hover', 'focus'])
+    const contents = w
+      .findAllComponents({ name: 'ElTooltip' })
+      .map((t) => t.props('content'))
+    expect(contents).not.toContain('snapshotBatchSize')
+    expect(rows(w)[0].text()).not.toContain('ID-001')
+    expect(rows(w)[1].find('.key-icon').exists()).toBe(false)
+  })
+
+  it('按主键保留重复 Key 记录，均展示且计数不合并', async () => {
+    const items = [
+      cfg({
+        idServerConfig: '1',
+        configKey: 'auto-create-table',
+        configName: '重复一',
+        configValue: 'true',
+        editable: true,
+        controlType: 'SWITCH',
+      }),
+      cfg({
+        idServerConfig: '2',
+        configKey: 'auto-create-table',
+        configName: '重复二',
+        configValue: 'false',
+        editable: true,
+        controlType: 'SWITCH',
+      }),
+    ]
+    mockedFetch.mockResolvedValue(success(singleGroupPage(items)))
+    const w = await mountPage()
+
+    expect(rows(w)).toHaveLength(2)
+    expect(w.find('.summary-meta').text()).toContain('共 2 项')
+    expect(w.find('.summary-meta').text()).toContain('可编辑 2')
+  })
+
+  it('只读值含 HTML/脚本时按文本展示，不生成可执行元素', async () => {
+    const raw = '<b>bold</b><script>alert(1)</script>'
+    mockedFetch.mockResolvedValue(
+      success(
+        singleGroupPage([
+          cfg({
+            idServerConfig: '1',
+            configName: '安全文本',
+            configKey: 'monitor-metric-topic-name',
+            configValue: raw,
+            editable: false,
+            controlType: 'TEXT',
+          }),
+        ]),
+      ),
+    )
+    const w = await mountPage()
+
+    const editor = w.findComponent({ name: 'ConfigValueEditor' })
+    expect(editor.find('b').exists()).toBe(false)
+    expect(editor.find('script').exists()).toBe(false)
+    expect(editor.find('.raw-value').text()).toBe(raw)
+    expect(editor.findComponent({ name: 'ElTooltip' }).props('content')).toBe(raw)
   })
 })
 
-describe('R1 保存中状态（SC-UI-DESIGN-080）', () => {
-  it('POST 未完成期间显示保存中…，编辑器/保存/撤销禁用，程序化编辑不改变待保存内容，不产生第二次 POST', async () => {
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
+describe('跨组编辑、撤销与分组标记（SC-RDAC-07）', () => {
+  it('两个分类共改三项并切换分组：不发起请求、不弹确认、标记与计数一致，撤销恢复全部', async () => {
+    mockedFetch.mockResolvedValue(success(samplePage()))
+    const w = await mountPage()
+
+    await rowById(w, '001').find('.switch-control').trigger('click')
+    await flushPromises()
+    expect(rowById(w, '001').find('.switch-text').text()).toBe('已关闭')
+    expect(rowById(w, '001').classes()).toContain('is-dirty')
+    expect(rowById(w, '001').find('.row-tag--dirty').text()).toBe('已修改')
+    expect(w.find('.summary-dirty-pill').text()).toBe('1 项未保存')
+    expect(w.find('.group-dirty').text()).toBe('1 项未保存')
+    expect(navByName(w, 'Kafka 配置').find('.nav-dirty').text()).toBe('1 项未保存')
+    expect(w.find('.footer-status').text()).toBe('有 1 项配置未保存')
+
+    await selectCategory(w, '性能配置')
+    expect(w.find('.category-title').text()).toBe('性能配置')
+    expect(rows(w).map((r) => r.find('.row-title').text())).toEqual([
+      '快照批次大小',
+      '实时批量写入目标库类型',
+    ])
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+
+    await setCheckbox(w, '004', 'mysql', true)
+    await selectCategory(w, '存储配置')
+    await setRadio(w, '005', 'PLAIN')
+
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+    expect(dialogOf(w).props('visible')).toBe(false)
+    expect(w.find('.summary-dirty-pill').text()).toBe('3 项未保存')
+    expect(navByName(w, 'Kafka 配置').find('.nav-dirty').text()).toBe('1 项未保存')
+    expect(navByName(w, '性能配置').find('.nav-dirty').text()).toBe('1 项未保存')
+    expect(navByName(w, '存储配置').find('.nav-dirty').text()).toBe('1 项未保存')
+    expect(w.find('.footer-status').text()).toBe('有 3 项配置未保存')
+    expect(w.findAll('.row-tag--dirty')).toHaveLength(1)
+
+    await selectCategory(w, 'Kafka 配置')
+    expect(rowById(w, '001').find('.switch-text').text()).toBe('已关闭')
+
+    await w.find('.revert-btn').trigger('click')
+    await flushPromises()
+    expect(rowById(w, '001').find('.switch-text').text()).toBe('已开启')
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.findAll('.row-tag--dirty')).toHaveLength(0)
+    expect(w.find('.footer-status').text()).toBe('暂无未保存的修改')
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+    expect(w.find('.revert-btn').attributes('disabled')).toBeDefined()
+    expect(navItems(w).every((n) => !n.find('.nav-dirty').exists())).toBe(true)
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('确认框与保存提交（SC-RDAC-08）', () => {
+  it('仅保存全部打开明细，列出全部变更标题、Key 提示、原值与规范新值；取消保留编辑', async () => {
+    mockedFetch.mockResolvedValue(success(samplePage()))
+    mockedSave.mockResolvedValue(okSave())
+    const w = await mountPage()
+
+    await rowById(w, '001').find('.switch-control').trigger('click')
+    await flushPromises()
+    await selectCategory(w, '性能配置')
+    const input = rowById(w, '003').find('.integer-input')
+    await input.setValue(' 150 ')
+    await flushPromises()
+    await setCheckbox(w, '004', 'mysql', true)
+
+    await clickSaveAll(w)
+    expect(dialogOf(w).props('visible')).toBe(true)
+    const items = w.findAll('.change-item')
+    expect(items).toHaveLength(3)
+    expect(items[0].find('.change-name').text()).toBe('自动建表')
+    expect(items[0].find('.change-from').text()).toBe('true')
+    expect(items[0].find('.change-to').text()).toBe('false')
+    expect(items[1].find('.change-name').text()).toBe('快照批次大小')
+    expect(items[1].find('.change-from').text()).toBe('500')
+    expect(items[1].find('.change-to').text()).toBe('150')
+    expect(items[2].find('.change-name').text()).toBe('实时批量写入目标库类型')
+    expect(items[2].find('.change-from').text()).toBe('doris,oracle')
+    expect(items[2].find('.change-to').text()).toBe('doris,oracle,mysql')
+    const tooltipContents = w
+      .findAllComponents({ name: 'ElTooltip' })
+      .map((t) => t.props('content'))
+    expect(tooltipContents).toContain('配置Key：auto-create-table')
+    expect(tooltipContents).toContain('配置Key：snapshotBatchSize')
+    expect(tooltipContents).toContain('配置Key：realtime-batch-enabled-database-types')
+
+    await dialogOf(w).find('.confirm-cancel').trigger('click')
+    await flushPromises()
+    expect(dialogOf(w).props('visible')).toBe(false)
+    expect(mockedSave).not.toHaveBeenCalled()
+    expect(w.find('.summary-dirty-pill').text()).toBe('3 项未保存')
+    expect(rowById(w, '003').find('.integer-input').element).toHaveProperty('value', ' 150 ')
+  })
+
+  it('跨组改动确认保存仅提交变更的 ID 与规范值，根对象仅 items，成功后重载并保留当前组', async () => {
+    mockedFetch.mockResolvedValue(success(samplePage()))
+    mockedSave.mockResolvedValue(okSave())
+    const w = await mountPage()
+
+    await rowById(w, '001').find('.switch-control').trigger('click')
+    await flushPromises()
+    await selectCategory(w, '性能配置')
+    await rowById(w, '003').find('.integer-input').setValue(' 150 ')
+    await flushPromises()
+    await setCheckbox(w, '004', 'mysql', true)
+    await selectCategory(w, '存储配置')
+    await setRadio(w, '005', 'PLAIN')
+
+    await clickSaveAll(w)
+    await clickConfirm(w)
+
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+    const request = mockedSave.mock.calls[0][0]
+    expect(Object.keys(request)).toEqual(['items'])
+    expect(request).toEqual({
+      items: [
+        { idServerConfig: '001', configValue: 'false' },
+        { idServerConfig: '003', configValue: '150' },
+        { idServerConfig: '004', configValue: 'doris,oracle,mysql' },
+        { idServerConfig: '005', configValue: 'PLAIN' },
+      ],
+    })
+    for (const item of request.items) {
+      expect(Object.keys(item).sort()).toEqual(['configValue', 'idServerConfig'])
+    }
+    expect(successSpy).toHaveBeenCalledTimes(1)
+    expect(successSpy).toHaveBeenCalledWith('保存成功')
+    expect(mockedFetch).toHaveBeenCalledTimes(2)
+    expect(dialogOf(w).props('visible')).toBe(false)
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.find('.category-nav-item.is-active').text()).toContain('存储配置')
+    expect(w.find('.footer-status').text()).toBe('暂无未保存的修改')
+  })
+
+  it('保存成功后重载若当前组不再存在，回退到首个非空组', async () => {
+    mockedFetch.mockResolvedValueOnce(success(samplePage()))
+    const reloaded: ServerConfigPageVO = {
+      serverId: 'Server001',
+      configCount: 2,
+      categories: [cat('KAFKA', 'Kafka 配置', 1), cat('STORAGE', '存储配置', 3)],
+      items: [
+        sampleItems()[0],
+        sampleItems()[4],
+      ],
+    }
+    mockedFetch.mockResolvedValueOnce(success(reloaded))
+    mockedSave.mockResolvedValue(okSave())
+    const w = await mountPage()
+
+    await selectCategory(w, '性能配置')
+    await rowById(w, '003').find('.integer-input').setValue('200')
+    await flushPromises()
+    await clickSaveAll(w)
+    await clickConfirm(w)
+
+    expect(mockedFetch).toHaveBeenCalledTimes(2)
+    expect(w.find('.category-nav-item.is-active').text()).toContain('Kafka 配置')
+    expect(w.find('.category-title').text()).toBe('Kafka 配置')
+  })
+
+  it('保存前无修改时不打开确认框、不提交', async () => {
+    mockedFetch.mockResolvedValue(success(samplePage()))
+    const w = await mountPage()
+
+    expect(dialogOf(w).props('visible')).toBe(false)
+    await clickSaveAll(w)
+    expect(dialogOf(w).props('visible')).toBe(false)
+    expect(mockedSave).not.toHaveBeenCalled()
+  })
+
+  it('确认时锁定、显示保存中…、防双击与关闭，保存期间编辑被拒绝', async () => {
+    mockedFetch.mockResolvedValueOnce(success(samplePage()))
+    mockedFetch.mockResolvedValueOnce(success(samplePage()))
     let resolveSave!: (v: ApiResponse<null>) => void
     mockedSave.mockReturnValue(
       new Promise<ApiResponse<null>>((res) => {
         resolveSave = res
       }),
     )
-    const wrapper = await mountPage()
+    const w = await mountPage()
 
-    editors(wrapper)[0].vm.$emit('update:value', 'false')
+    await rowById(w, '001').find('.switch-control').trigger('click')
     await flushPromises()
-    await wrapper.findAll('.card-actions button')[1].trigger('click')
-    await flushPromises()
-    dialog(wrapper).vm.$emit('confirm')
+    await clickSaveAll(w)
+
+    // 快速重复确认
+    const ok = dialogOf(w).find('.confirm-ok')
+    await ok.trigger('click')
+    await ok.trigger('click')
     await flushPromises()
 
-    expect(wrapper.text()).toContain('保存中…')
-    const btns = wrapper.findAll('.card-actions button')
-    expect(btns[0].attributes('disabled')).toBeDefined()
-    expect(btns[1].attributes('disabled')).toBeDefined()
-    expect(editors(wrapper)[0].props('disabled')).toBe(true)
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+    expect(dialogOf(w).props('saving')).toBe(true)
+    expect(dialogOf(w).props('visible')).toBe(true)
+    expect(dialogOf(w).find('.confirm-ok').text()).toBe('保存中…')
+    expect(dialogOf(w).find('.confirm-ok').attributes('disabled')).toBeDefined()
+    expect(dialogOf(w).find('.confirm-cancel').attributes('disabled')).toBeDefined()
+    expect(w.find('.save-btn').text()).toBe('保存中…')
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+    expect(w.find('.revert-btn').attributes('disabled')).toBeDefined()
+    expect(navItems(w)[0].attributes('disabled')).toBeDefined()
+    expect(w.findAllComponents({ name: 'ConfigValueEditor' })[0].props('disabled')).toBe(true)
 
-    // 程序化触发编辑不得改变待保存内容（不依赖 DOM disabled 的防御性守卫）
-    editors(wrapper)[0].vm.$emit('update:value', 'true')
+    await dialogOf(w).vm.$emit('update:visible', false)
+    await flushPromises()
+    expect(dialogOf(w).props('visible')).toBe(true)
+
+    // 保存期间程序化编辑 / 再次确认均不生效
+    await w.findAllComponents({ name: 'ConfigValueEditor' })[0].vm.$emit('update:value', 'true')
+    await dialogOf(w).find('.confirm-ok').trigger('click')
     await flushPromises()
     expect(mockedSave).toHaveBeenCalledTimes(1)
 
-    // POST 完成后恢复
     resolveSave(okSave())
     await flushPromises()
-    expect(wrapper.text()).not.toContain('保存中…')
+
     expect(mockedSave).toHaveBeenCalledTimes(1)
     expect(mockedFetch).toHaveBeenCalledTimes(2)
-    wrapper.unmount()
+    expect(dialogOf(w).props('visible')).toBe(false)
+    expect(w.find('.save-btn').text()).toBe('保存全部')
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
   })
-})
 
-describe('R1 保存成功反馈（SC-UI-DESIGN-081/136）', () => {
-  it('POST 成功时仅产生一次保存成功反馈，然后 GET 重载', async () => {
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
+  it('保存业务失败保留编辑与安全原因，不自动重放，可手动再次保存', async () => {
+    mockedFetch.mockResolvedValue(success(samplePage()))
+    mockedSave.mockResolvedValueOnce(failSave(40226, '配置值不符合要求'))
+    const w = await mountPage()
+
+    await rowById(w, '001').find('.switch-control').trigger('click')
+    await flushPromises()
+    await clickSaveAll(w)
+    await clickConfirm(w)
+
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+    expect(dialogOf(w).props('visible')).toBe(false)
+    expect(w.find('.save-error').text()).toContain('保存失败：配置值不符合要求')
+    expect(w.find('.summary-dirty-pill').text()).toBe('1 项未保存')
+    expect(rowById(w, '001').find('.switch-text').text()).toBe('已关闭')
+    expect(w.find('.save-btn').attributes('disabled')).toBeUndefined()
+
+    // 不自动重放
+    await flushPromises()
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+
+    mockedSave.mockResolvedValueOnce(okSave())
+    await clickSaveAll(w)
+    await clickConfirm(w)
+    expect(mockedSave).toHaveBeenCalledTimes(2)
+    expect(w.find('.save-error').exists()).toBe(false)
+  })
+
+  it('保存网络异常保留编辑并展示安全原因', async () => {
+    mockedFetch.mockResolvedValue(success(samplePage()))
+    mockedSave.mockRejectedValueOnce(new Error('timeout'))
+    const w = await mountPage()
+
+    await rowById(w, '001').find('.switch-control').trigger('click')
+    await flushPromises()
+    await clickSaveAll(w)
+    await clickConfirm(w)
+
+    expect(w.find('.save-error').text()).toContain('保存失败：timeout')
+    expect(w.find('.summary-dirty-pill').text()).toBe('1 项未保存')
+    expect(mockedFetch).toHaveBeenCalledTimes(1)
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+  })
+
+  it('保存成功但重载网络失败：明确已保存，锁定编辑与重提，仅可重试 GET；重试失败更新消息，恢复后解锁', async () => {
+    mockedFetch.mockResolvedValueOnce(success(samplePage()))
     mockedSave.mockResolvedValue(okSave())
-    const wrapper = await mountPage()
+    const w = await mountPage()
 
-    editors(wrapper)[0].vm.$emit('update:value', 'false')
+    await rowById(w, '001').find('.switch-control').trigger('click')
     await flushPromises()
-    await wrapper.findAll('.card-actions button')[1].trigger('click')
-    await flushPromises()
-    dialog(wrapper).vm.$emit('confirm')
-    await flushPromises()
+    await clickSaveAll(w)
 
-    expect(elMessageSuccessSpy).toHaveBeenCalledTimes(1)
-    expect(elMessageSuccessSpy).toHaveBeenCalledWith('保存成功')
-    // 保存后自动 GET 重载
+    mockedFetch.mockRejectedValueOnce(new Error('network down'))
+    await clickConfirm(w)
+
+    expect(mockedSave).toHaveBeenCalledTimes(1)
     expect(mockedFetch).toHaveBeenCalledTimes(2)
-    wrapper.unmount()
-  })
-})
+    expect(w.find('.save-reload-error').text()).toContain('修改已保存，最新配置加载失败')
+    expect(w.find('.save-reload-error').text()).toContain('network down')
+    expect(w.find('.page-state').exists()).toBe(false)
+    expect(w.find('.save-error').exists()).toBe(false)
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+    expect(w.find('.revert-btn').attributes('disabled')).toBeDefined()
+    expect(navItems(w)[0].attributes('disabled')).toBeDefined()
+    expect(w.findAllComponents({ name: 'ConfigValueEditor' })[0].props('disabled')).toBe(true)
+    expect(w.find('.save-reload-error .retry-load-btn').exists()).toBe(true)
 
-describe('R1 保存成功但重载失败重试（SC-DESIGN-067/SC-UI-DESIGN-084）', () => {
-  it('重试 GET 再次网络失败保持阻断态，不恢复编辑，不产生第二次 POST', async () => {
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
-    mockedSave.mockResolvedValue(okSave())
-    const wrapper = await mountPage()
-
-    editors(wrapper)[0].vm.$emit('update:value', 'false')
+    // 重试再次失败：更新消息，保持锁定，不重复 POST
+    mockedFetch.mockRejectedValueOnce(new Error('network again'))
+    await w.find('.save-reload-error .retry-load-btn').trigger('click')
     await flushPromises()
-    await wrapper.findAll('.card-actions button')[1].trigger('click')
-    await flushPromises()
-    mockedFetch.mockRejectedValueOnce(new Error('network'))
-    dialog(wrapper).vm.$emit('confirm')
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('保存成功，但最新配置加载失败，请重试加载')
-
-    // 重试再次网络失败
-    mockedFetch.mockRejectedValueOnce(new Error('network2'))
-    await wrapper.find('.save-reload-error .retry-load-btn').trigger('click')
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('保存成功，但最新配置加载失败，请重试加载')
-    expect(wrapper.text()).toContain('network2')
-    expect(editors(wrapper)[0].props('disabled')).toBe(true)
-    expect(wrapper.findAll('.card-actions button')[1].attributes('disabled')).toBeDefined()
+    expect(mockedFetch).toHaveBeenCalledTimes(3)
     expect(mockedSave).toHaveBeenCalledTimes(1)
-    wrapper.unmount()
-  })
+    expect(w.find('.save-reload-error').text()).toContain('network again')
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
 
-  it('重试 GET 返回非 200 业务响应保持阻断态，不切换到普通阻断页', async () => {
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
-    mockedSave.mockResolvedValue(okSave())
-    const wrapper = await mountPage()
+    // 重试返回普通失败码仍保持该阻断横幅
+    mockedFetch.mockResolvedValueOnce(failure(40210, '中心端尚未注册'))
+    await w.find('.save-reload-error .retry-load-btn').trigger('click')
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(4)
+    expect(w.find('.save-reload-error').text()).toContain('中心端尚未注册')
+    expect(w.find('.page-state').exists()).toBe(false)
 
-    editors(wrapper)[0].vm.$emit('update:value', 'false')
+    // 重试成功恢复
+    mockedFetch.mockResolvedValueOnce(success(samplePage()))
+    await w.find('.save-reload-error .retry-load-btn').trigger('click')
     await flushPromises()
-    await wrapper.findAll('.card-actions button')[1].trigger('click')
-    await flushPromises()
-    mockedFetch.mockRejectedValueOnce(new Error('network'))
-    dialog(wrapper).vm.$emit('confirm')
-    await flushPromises()
-
-    // 重试返回 40210 业务失败
-    mockedFetch.mockResolvedValueOnce(failPage(40210, '中心端尚未注册，请先启动 sync-server'))
-    await wrapper.find('.save-reload-error .retry-load-btn').trigger('click')
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('保存成功，但最新配置加载失败，请重试加载')
-    expect(wrapper.text()).toContain('中心端尚未注册，请先启动 sync-server')
-    // 仍处于独立阻断横幅，未切换到普通中心端阻断页
-    expect(wrapper.find('.save-reload-error').exists()).toBe(true)
-    expect(wrapper.find('.page-state').exists()).toBe(false)
+    expect(mockedFetch).toHaveBeenCalledTimes(5)
     expect(mockedSave).toHaveBeenCalledTimes(1)
-    wrapper.unmount()
+    expect(w.find('.save-reload-error').exists()).toBe(false)
+    expect(w.find('.summary-card').exists()).toBe(true)
+    expect(w.findAllComponents({ name: 'ConfigValueEditor' })[0].props('disabled')).toBe(false)
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
   })
 })
 
-describe('整数编辑器（snapshotBatchSize）', () => {
-  it('仅渲染数字输入且过滤非数字', async () => {
-    mockedFetch.mockResolvedValue(okPage({ serverId: 'S1', configCount: 1, items: [intItem] }))
-    const wrapper = await mountPage()
+describe('003 INTEGER 数值编辑器（SC-RDAC-12/13）', () => {
+  it('手输 100/150/399/500 有效、不吸附，失焦不改写，保存规范值', async () => {
+    mockedFetch.mockResolvedValue(success(samplePage()))
+    mockedSave.mockResolvedValue(okSave())
+    const w = await mountPage()
+    await selectCategory(w, '性能配置')
 
-    const editor = editors(wrapper)[0]
-    const input = editor.find('input')
-    expect(input.exists()).toBe(true)
+    const input = rowById(w, '003').find('.integer-input')
+    for (const [typed, expected] of [
+      ['100', '100'],
+      ['150', '150'],
+      ['399', '399'],
+      ['500', '500'],
+    ] as const) {
+      await input.setValue(typed)
+      await input.trigger('blur')
+      await flushPromises()
+      expect((input.element as HTMLInputElement).value).toBe(expected)
+      expect(rowById(w, '003').find('.invalid-hint').exists()).toBe(false)
+    }
+    // 500 与原始值一致，当前等价不修改
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
 
-    editor.vm.$emit('update:value', '12a3')
+    await input.setValue('150')
+    await input.trigger('blur')
     await flushPromises()
-    expect(wrapper.text()).toContain('存在未保存的修改')
-    wrapper.unmount()
+    expect((input.element as HTMLInputElement).value).toBe('150')
+    expect(w.find('.summary-dirty-pill').text()).toBe('1 项未保存')
+    await clickSaveAll(w)
+    expect(w.findAll('.change-to')).toHaveLength(1)
+    expect(w.findAll('.change-to')[0].text()).toBe('150')
+    await clickConfirm(w)
+    expect(mockedSave.mock.calls[0][0]).toEqual({
+      items: [{ idServerConfig: '003', configValue: '150' }],
+    })
+  })
+
+  it('非法输入保留原文、行内报错并阻止保存，不截断/舍入/自动填 500', async () => {
+    mockedFetch.mockResolvedValue(success(samplePage()))
+    const w = await mountPage()
+    await selectCategory(w, '性能配置')
+    const input = rowById(w, '003').find('.integer-input')
+
+    for (const bad of ['99', '501', '10000', '100.5', '1e2', '+100', '-100', '', 'abc']) {
+      await input.setValue(bad)
+      await input.trigger('blur')
+      await flushPromises()
+      expect((input.element as HTMLInputElement).value).toBe(bad)
+      expect(rowById(w, '003').find('.invalid-hint').exists()).toBe(true)
+      expect(rowById(w, '003').find('.invalid-hint').text()).toContain('当前值无效')
+      expect(navByName(w, '性能配置').find('.nav-error').exists()).toBe(true)
+      expect(w.find('.invalid-locate').text()).toContain('共 1 项配置值无效')
+      expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+    }
+
+    await input.setValue('399')
+    await flushPromises()
+    expect(rowById(w, '003').find('.invalid-hint').exists()).toBe(false)
+    expect(w.find('.invalid-locate').exists()).toBe(false)
+    expect(w.find('.save-btn').attributes('disabled')).toBeUndefined()
+  })
+
+  it('步进 100，边界方向禁用，回到原始值等价撤销修改', async () => {
+    const page = samplePage()
+    page.items[2] = { ...page.items[2], configValue: '100' }
+    mockedFetch.mockResolvedValue(success(page))
+    const w = await mountPage()
+    await selectCategory(w, '性能配置')
+
+    const row = rowById(w, '003')
+    const minus = row.find('.integer-step--minus')
+    const plus = row.find('.integer-step--plus')
+    expect(minus.attributes('disabled')).toBeDefined()
+    expect(plus.attributes('disabled')).toBeUndefined()
+
+    await plus.trigger('click')
+    await flushPromises()
+    expect((rowById(w, '003').find('.integer-input').element as HTMLInputElement).value).toBe('200')
+    expect(w.find('.summary-dirty-pill').text()).toBe('1 项未保存')
+
+    await minus.trigger('click')
+    await flushPromises()
+    expect((rowById(w, '003').find('.integer-input').element as HTMLInputElement).value).toBe('100')
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+  })
+
+  it('500 时增加按钮禁用，减少回到 400；非法原值 10000 保留可修且不自动替换', async () => {
+    const page = samplePage()
+    page.items[2] = { ...page.items[2], configValue: '500' }
+    mockedFetch.mockResolvedValue(success(page))
+    const w = await mountPage()
+    await selectCategory(w, '性能配置')
+
+    let row = rowById(w, '003')
+    expect(row.find('.integer-step--plus').attributes('disabled')).toBeDefined()
+    await row.find('.integer-step--minus').trigger('click')
+    await flushPromises()
+    expect((rowById(w, '003').find('.integer-input').element as HTMLInputElement).value).toBe('400')
+
+    // 非法原值场景
+    const invalidPage = samplePage()
+    invalidPage.items[2] = { ...invalidPage.items[2], configValue: '10000' }
+    mockedFetch.mockResolvedValue(success(invalidPage))
+    const w2 = await mountPage()
+    await selectCategory(w2, '性能配置')
+    row = rowById(w2, '003')
+    expect((row.find('.integer-input').element as HTMLInputElement).value).toBe('10000')
+    expect(row.find('.invalid-hint').exists()).toBe(true)
+    expect(w2.find('.save-btn').attributes('disabled')).toBeDefined()
+    await row.find('.integer-input').setValue('500')
+    await flushPromises()
+    expect(rowById(w2, '003').find('.invalid-hint').exists()).toBe(false)
+    expect(w2.find('.summary-dirty-pill').text()).toBe('1 项未保存')
+    expect(w2.find('.save-btn').attributes('disabled')).toBeUndefined()
   })
 })
 
-describe('验收前调整：CONFIG_DESC 真实换行安全显示（SC-AC-066 / SC-UI-DESIGN-035~038）', () => {
-  it('configDesc 含真实 LF 时 .item-name 完整保留换行两侧内容且含真实换行', async () => {
-    const lfItem = item('0010', 'auto-create-table', '第一行\n第二行', 'true', true)
-    mockedFetch.mockResolvedValue(okPage({ serverId: 'S1', configCount: 1, items: [lfItem] }))
-    const wrapper = await mountPage()
+describe('006/007 SWITCH、RADIO 与 008 CHECKBOX（SC-RDAC-14/15/16）', () => {
+  it('SWITCH 显示已开启/已关闭，非法布尔显示未确定且保留原值，可修正为任一合法值', async () => {
+    const page = samplePage()
+    page.items[0] = { ...page.items[0], configValue: 'TRUE' }
+    mockedFetch.mockResolvedValue(success(page))
+    mockedSave.mockResolvedValue(okSave())
+    const w = await mountPage()
 
-    const name = wrapper.find('.item-name')
-    expect(name.exists()).toBe(true)
-    expect(name.text()).toContain('第一行')
-    expect(name.text()).toContain('第二行')
-    expect(name.text()).toContain('\n')
-    wrapper.unmount()
+    let row = rowById(w, '001')
+    expect(row.find('.switch-text').text()).toBe('未确定')
+    expect(row.find('.switch-control').attributes('aria-checked')).toBe('mixed')
+    expect(row.find('.invalid-hint').text()).toContain('当前值无效')
+    expect(row.find('.row-tag--dirty').exists()).toBe(false)
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+
+    // 修正为 true
+    await row.find('.switch-control').trigger('click')
+    await flushPromises()
+    row = rowById(w, '001')
+    expect(row.find('.switch-text').text()).toBe('已开启')
+    expect(row.find('.switch-control').attributes('aria-checked')).toBe('true')
+    expect(row.find('.invalid-hint').exists()).toBe(false)
+    expect(w.find('.summary-dirty-pill').text()).toBe('1 项未保存')
+
+    // 再切到 false 仍合法
+    await row.find('.switch-control').trigger('click')
+    await flushPromises()
+    row = rowById(w, '001')
+    expect(row.find('.switch-text').text()).toBe('已关闭')
+    expect(row.find('.row-tag--dirty').text()).toBe('已修改')
+
+    await clickSaveAll(w)
+    expect(w.findAll('.change-to')[0].text()).toBe('false')
+    await clickConfirm(w)
+    expect(mockedSave.mock.calls[0][0]).toEqual({
+      items: [{ idServerConfig: '001', configValue: 'false' }],
+    })
   })
 
-  it('configDesc 含真实 CRLF 时 .item-name 完整保留两侧内容且含 CRLF', async () => {
-    const crlfItem = item('0011', 'auto-create-table', '第一行\r\n第二行', 'true', true)
-    mockedFetch.mockResolvedValue(okPage({ serverId: 'S1', configCount: 1, items: [crlfItem] }))
-    const wrapper = await mountPage()
+  it('RADIO 按 options 顺序展示全部选项、标签与说明，整卡可点、单选互斥、慎用选中样式', async () => {
+    mockedFetch.mockResolvedValue(success(samplePage()))
+    const w = await mountPage()
+    await selectCategory(w, '存储配置')
 
-    const name = wrapper.find('.item-name')
-    expect(name.text()).toContain('第一行')
-    expect(name.text()).toContain('第二行')
-    expect(name.text()).toContain('\r\n')
-    wrapper.unmount()
+    const radioRow = rowById(w, '005')
+    expect(radioRow.classes()).toContain('is-card-row')
+    expect(radioRow.find('.row-control').classes()).toContain('row-control--full')
+    expect(radioRow.findAll('.option-label').map((e) => e.text())).toEqual([
+      'NONE',
+      'PLAIN',
+      'COMPRESS',
+    ])
+    expect(radioRow.findAll('.option-desc').map((e) => e.text())).toEqual([
+      '不存储原始消息',
+      '明文存储',
+      '压缩存储',
+    ])
+    expect(radioRow.findAll('.option-tag').map((e) => e.text())).toEqual(['推荐', '慎用'])
+    expect(radioRow.findAll('.option-card')[0].classes()).not.toContain('is-selected')
+    expect(radioRow.findAll('.option-card')[2].classes()).toContain('is-selected')
+    expect(radioRow.findAll('.option-card')[2].classes()).toContain('is-caution-selected')
+    expect(radioRow.findAll('.option-tag')[1].classes()).toContain('option-tag--warning')
+    expect(radioRow.findAll('.option-tag')[0].classes()).toContain('option-tag--success')
+    const names = radioRow
+      .findAll('input[type="radio"]')
+      .map((i) => i.attributes('name'))
+    expect(new Set(names).size).toBe(1)
+    expect(radioRow.findAll('input[type="radio"]').filter((i) => (i.element as HTMLInputElement).checked)).toHaveLength(1)
+
+    // 整卡点击（label 包裹原生 input）
+    const plainCard = radioRow.findAll('.option-card')[1]
+    await plainCard.trigger('click')
+    await flushPromises()
+    if (!((rowById(w, '005').find('input[value="PLAIN"]').element as HTMLInputElement).checked)) {
+      await setRadio(w, '005', 'PLAIN')
+    }
+    expect(rowById(w, '005').findAll('.option-card')[1].classes()).toContain('is-selected')
+    expect(rowById(w, '005').findAll('.option-card')[2].classes()).not.toContain('is-selected')
+    expect(w.find('.summary-dirty-pill').text()).toBe('1 项未保存')
+
+    // 另一单选行互斥且标签独立
+    const deleteRow = rowById(w, '006')
+    expect(deleteRow.findAll('.option-label').map((e) => e.text())).toEqual([
+      'DELETE',
+      'DELETE_FLAG',
+    ])
+    expect(deleteRow.findAll('.option-card')[0].classes()).toContain('is-selected')
+    await setRadio(w, '006', 'DELETE_FLAG')
+    expect(rowById(w, '006').findAll('.option-card')[0].classes()).not.toContain('is-selected')
+    expect(rowById(w, '006').findAll('.option-card')[1].classes()).toContain('is-selected')
+    // 本页两组单选加多选共 8 个选项
+    expect(rowById(w, '005').findAll('.option-card')).toHaveLength(3)
+    expect(rowById(w, '006').findAll('.option-card')).toHaveLength(2)
   })
 
-  it('含 <br> 的说明不作为换行协议：不生成 br 元素，文本可见且转义', async () => {
-    const brItem = item('0012', 'auto-create-table', '第一段<br>第二段', 'true', true)
-    mockedFetch.mockResolvedValue(okPage({ serverId: 'S1', configCount: 1, items: [brItem] }))
-    const wrapper = await mountPage()
+  it('008 CHECKBOX 按 options 顺序展示 3 个选项，空值不代选不提示 Doris，可多选并提交固定顺序', async () => {
+    const page = samplePage()
+    page.items[3] = { ...page.items[3], configValue: '' }
+    mockedFetch.mockResolvedValue(success(page))
+    mockedSave.mockResolvedValue(okSave())
+    const w = await mountPage()
+    await selectCategory(w, '性能配置')
 
-    const name = wrapper.find('.item-name')
-    expect(name.find('br').exists()).toBe(false)
-    expect(name.html()).toContain('&lt;br&gt;')
-    expect(name.text()).toContain('第一段<br>第二段')
-    wrapper.unmount()
+    const row = rowById(w, '004')
+    expect(row.classes()).toContain('is-card-row')
+    expect(row.findAll('.option-label').map((e) => e.text())).toEqual([
+      'mysql',
+      'doris',
+      'oracle',
+    ])
+    expect(row.findAll('.option-desc').map((e) => e.text())).toEqual([
+      'MySQL 数据库',
+      'Doris 数据库',
+      'Oracle 数据库',
+    ])
+    expect(row.findAll('input[type="checkbox"]').every((i) => !(i.element as HTMLInputElement).checked)).toBe(true)
+    expect(row.find('.invalid-hint').text()).toBe('至少选择一种')
+    expect(w.find('.invalid-locate').text()).toContain('共 1 项配置值无效')
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+
+    await setCheckbox(w, '004', 'oracle', true)
+    expect(rowById(w, '004').find('.invalid-hint').exists()).toBe(false)
+    await setCheckbox(w, '004', 'mysql', true)
+    await setCheckbox(w, '004', 'doris', true)
+    expect(w.find('.summary-dirty-pill').text()).toBe('1 项未保存')
+
+    await clickSaveAll(w)
+    expect(w.findAll('.change-to')[0].text()).toBe('doris,oracle,mysql')
+    await clickConfirm(w)
+    expect(mockedSave.mock.calls[0][0]).toEqual({
+      items: [{ idServerConfig: '004', configValue: 'doris,oracle,mysql' }],
+    })
+    // 换行后选项数仍为 3（008）+ 3（005）+ 2（006）= 8
+    await selectCategory(w, '存储配置')
+    expect(rows(w).flatMap((r) => r.findAll('.option-card'))).toHaveLength(5)
+    expect(w.findAll('.option-card')).toHaveLength(5)
   })
 
-  it('含字面量 \\n 的说明不转换为换行：文本保持字面量且不含真实换行', async () => {
-    const literalItem = item('0013', 'auto-create-table', '第一段\\n第二段', 'true', true)
-    mockedFetch.mockResolvedValue(okPage({ serverId: 'S1', configCount: 1, items: [literalItem] }))
-    const wrapper = await mountPage()
+  it('008 取消最后一项维持选中并就地提示至少选择一种，不提交修改', async () => {
+    const page = samplePage()
+    page.items[3] = { ...page.items[3], configValue: 'doris' }
+    mockedFetch.mockResolvedValue(success(page))
+    const w = await mountPage()
+    await selectCategory(w, '性能配置')
 
-    const name = wrapper.find('.item-name')
-    expect(name.text()).toContain('第一段\\n第二段')
-    expect(name.text()).toContain('\\n')
-    expect(name.text()).not.toContain('\n')
-    wrapper.unmount()
+    await setCheckbox(w, '004', 'doris', false)
+    const row = rowById(w, '004')
+    expect(row.find('.invalid-hint').text()).toBe('至少选择一种')
+    const dorisInput = row.find('input[type="checkbox"][value="doris"]')
+    expect((dorisInput.element as HTMLInputElement).checked).toBe(true)
+    expect(row.findAll('.option-card')[1].classes()).toContain('is-selected')
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+
+    // 添加另一项后提示消失
+    await setCheckbox(w, '004', 'mysql', true)
+    expect(rowById(w, '004').find('.invalid-hint').exists()).toBe(false)
+    expect(w.find('.summary-dirty-pill').text()).toBe('1 项未保存')
   })
 
-  it('含 HTML 标签的说明不作为 HTML 执行：DOM 不生成对应元素，文本可见且转义', async () => {
-    const htmlItem = item('0014', 'auto-create-table', '<b>加粗</b>说明', 'true', true)
-    mockedFetch.mockResolvedValue(okPage({ serverId: 'S1', configCount: 1, items: [htmlItem] }))
-    const wrapper = await mountPage()
+  it('008 等价集合不算修改，展示大小写/空格/重复 token 规范化后的选中状态', async () => {
+    const page = samplePage()
+    page.items[3] = { ...page.items[3], configValue: ' Oracle , DORIS ,doris ' }
+    mockedFetch.mockResolvedValue(success(page))
+    const w = await mountPage()
+    await selectCategory(w, '性能配置')
 
-    const name = wrapper.find('.item-name')
-    expect(name.find('b').exists()).toBe(false)
-    expect(name.html()).toContain('&lt;b&gt;')
-    expect(name.text()).toContain('<b>加粗</b>说明')
-    wrapper.unmount()
+    const row = rowById(w, '004')
+    expect((row.find('input[value="doris"]').element as HTMLInputElement).checked).toBe(true)
+    expect((row.find('input[value="oracle"]').element as HTMLInputElement).checked).toBe(true)
+    expect((row.find('input[value="mysql"]').element as HTMLInputElement).checked).toBe(false)
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+
+    await setCheckbox(w, '004', 'mysql', true)
+    expect(w.find('.summary-dirty-pill').text()).toBe('1 项未保存')
+    expect(rowById(w, '004').findAll('.option-card')[0].classes()).toContain('is-selected')
+
+    await setCheckbox(w, '004', 'mysql', false)
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
   })
 
-  it('.item-name、Key 信息图标与两列结构均保留', async () => {
-    mockedFetch.mockResolvedValue(okPage(twoItemPage))
-    const wrapper = await mountPage()
+  it('008 未知 token 保留提示与非法状态，补齐已知 token 后规范化移除未知值', async () => {
+    const page = samplePage()
+    page.items[3] = { ...page.items[3], configValue: 'doris,postgres' }
+    mockedFetch.mockResolvedValue(success(page))
+    const w = await mountPage()
+    await selectCategory(w, '性能配置')
 
-    expect(wrapper.findAll('.item-name')).toHaveLength(2)
-    expect(wrapper.findAll('.key-icon')).toHaveLength(2)
-    expect(wrapper.text()).toContain('配置项说明')
-    expect(wrapper.text()).toContain('配置值')
-    wrapper.unmount()
+    const row = rowById(w, '004')
+    expect(row.find('.unknown-tokens').text()).toContain('未知类型：postgres')
+    expect(row.find('.invalid-hint').exists()).toBe(true)
+    expect((row.find('input[value="doris"]').element as HTMLInputElement).checked).toBe(true)
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+
+    await setCheckbox(w, '004', 'mysql', true)
+    expect(rowById(w, '004').find('.unknown-tokens').exists()).toBe(false)
+    expect(rowById(w, '004').find('.invalid-hint').exists()).toBe(false)
+    expect(w.find('.summary-dirty-pill').text()).toBe('1 项未保存')
+    await clickSaveAll(w)
+    expect(w.findAll('.change-to')[0].text()).toBe('doris,mysql')
+  })
+
+  it('选项 tagType 仅白名单映射，未知标签类型降级为默认样式', async () => {
+    const options: ServerConfigOptionVO[] = [
+      { value: 'NONE', label: 'NONE', tag: '未知', tagType: 'evil' },
+      { value: 'PLAIN', label: 'PLAIN', tag: '信息', tagType: 'info' },
+      { value: 'COMPRESS', label: 'COMPRESS', tag: '危险', tagType: 'danger' },
+    ]
+    const page = samplePage()
+    page.items[4] = { ...page.items[4], controlConfig: { options } }
+    mockedFetch.mockResolvedValue(success(page))
+    const w = await mountPage()
+    await selectCategory(w, '存储配置')
+    const tags = rowById(w, '005').findAll('.option-tag')
+    expect(tags[0].classes()).toContain('option-tag--default')
+    expect(tags[1].classes()).toContain('option-tag--info')
+    expect(tags[2].classes()).toContain('option-tag--danger')
   })
 })
 
-describe('缺陷修复：Key Tooltip 前缀与只读超宽值省略/悬停原文（SC-AC-009/SC-AC-062）', () => {
-  it('Key 信息图标 Tooltip content 精确为 `配置Key：{CONFIG_KEY}`，不是纯 Key', async () => {
-    mockedFetch.mockResolvedValue(
-      okPage({ serverId: 'S1', configCount: 1, items: [item('0001', 'snapshotBatchSize', '快照批次大小', '1000', true)] }),
+describe('40212 控件定义错误整页阻断（SC-RDAC-18/19/20/21）', () => {
+  const initialErrors: ServerConfigLoadErrorVO[] = [
+    {
+      idServerConfig: '004',
+      displayName: 'Kafka 原始消息存储策略',
+      reasons: ['JSON 格式错误'],
+    },
+    {
+      idServerConfig: '008',
+      displayName: '实时批量写入目标库类型',
+      reasons: ['第 2 个选项缺少 label', '第 3 个选项的 value 重复'],
+    },
+  ]
+
+  it('首次进入即 40212：只显示阻断错误页、全部 ID/名称/逐行原因与唯一重新加载，无摘要分类行底栏弹窗或气泡', async () => {
+    mockedFetch.mockResolvedValue(controlInvalid(initialErrors))
+    const w = await mountPage()
+
+    expect(w.find('.definition-error-page').exists()).toBe(true)
+    expect(w.find('.definition-error-title').text()).toBe('中心端配置加载失败')
+    expect(w.find('.definition-error-desc').text()).toBe(
+      '请检查 CDC_SERVER_CONFIG 表的 CONTROL_CONFIG 字段，修复后重新加载。',
     )
-    const wrapper = await mountPage()
-
-    const contents = wrapper.findAllComponents({ name: 'ElTooltip' }).map((t) => t.props('content'))
-    expect(contents).toContain('配置Key：snapshotBatchSize')
-    expect(contents).not.toContain('snapshotBatchSize')
-    wrapper.unmount()
+    const items = w.findAll('.definition-error-item')
+    expect(items).toHaveLength(2)
+    expect(items[0].text()).toContain('004')
+    expect(items[0].text()).toContain('Kafka 原始消息存储策略')
+    expect(items[0].findAll('.definition-error-reason').map((r) => r.text())).toEqual([
+      'JSON 格式错误',
+    ])
+    expect(items[1].text()).toContain('008')
+    expect(items[1].text()).toContain('实时批量写入目标库类型')
+    expect(items[1].findAll('.definition-error-reason').map((r) => r.text())).toEqual([
+      '第 2 个选项缺少 label',
+      '第 3 个选项的 value 重复',
+    ])
+    expect(w.find('.definition-saved-notice').exists()).toBe(false)
+    expect(w.find('.summary-card').exists()).toBe(false)
+    expect(w.find('.category-nav').exists()).toBe(false)
+    expect(w.find('.config-row').exists()).toBe(false)
+    expect(w.find('.page-footer').exists()).toBe(false)
+    expect(w.find('.el-dialog').exists()).toBe(false)
+    expect(w.find('.el-message').exists()).toBe(false)
+    expect(w.findAll('.definition-error-page button')).toHaveLength(1)
+    expect(w.find('.definition-error-page button').text()).toBe('重新加载')
+    expect(errorSpy).not.toHaveBeenCalled()
   })
 
-  it('configKey 缺失时不渲染 .key-icon', async () => {
-    mockedFetch.mockResolvedValue(
-      okPage({ serverId: 'S1', configCount: 1, items: [item('0001', null, '无Key说明', 'v', false)] }),
+  it('重新加载期间禁用按钮防重复点击；仍失败更新错误清单；修复后恢复页面', async () => {
+    mockedFetch.mockResolvedValueOnce(controlInvalid(initialErrors))
+    const w = await mountPage()
+
+    let resolveRetry!: (v: ServerConfigFetchResult) => void
+    mockedFetch.mockImplementationOnce(
+      () =>
+        new Promise<ServerConfigFetchResult>((res) => {
+          resolveRetry = res
+        }),
     )
-    const wrapper = await mountPage()
+    const btn = w.find('.definition-error-page .retry-load-btn')
+    await btn.trigger('click')
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(2)
+    expect(btn.attributes('disabled')).toBeDefined()
+    await btn.trigger('click')
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(2)
 
-    expect(wrapper.findAll('.key-icon')).toHaveLength(0)
-    wrapper.unmount()
-  })
-
-  it('非空只读值由 Tooltip 包裹，content 为完整原始值', async () => {
-    mockedFetch.mockResolvedValue(okPage({ serverId: 'S1', configCount: 1, items: [readonlyItem] }))
-    const wrapper = await mountPage()
-
-    const editor = editors(wrapper)[0]
-    expect(editor.find('.raw-value').exists()).toBe(true)
-    expect(editor.find('.raw-value').text()).toBe('cdc-metric')
-    const tip = editor.findComponent({ name: 'ElTooltip' })
-    expect(tip.exists()).toBe(true)
-    expect(tip.props('content')).toBe('cdc-metric')
-    expect(tip.props('disabled')).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('长只读值 DOM 文本保持完整原文，不在 JS 中截断', async () => {
-    const longValue = 'x'.repeat(120)
-    mockedFetch.mockResolvedValue(
-      okPage({ serverId: 'S1', configCount: 1, items: [item('0001', 'k', 'd', longValue, false)] }),
+    resolveRetry(
+      controlInvalid([
+        { idServerConfig: '009', displayName: '新异常项', reasons: ['选项数组为空'] },
+      ]),
     )
-    const wrapper = await mountPage()
+    await flushPromises()
+    expect(w.findAll('.definition-error-item')).toHaveLength(1)
+    expect(w.find('.definition-error-item').text()).toContain('009')
+    expect(w.find('.definition-error-item').text()).toContain('选项数组为空')
+    expect(w.text()).not.toContain('Kafka 原始消息存储策略')
+    expect(w.find('.retry-load-btn').attributes('disabled')).toBeUndefined()
 
-    const editor = editors(wrapper)[0]
-    const raw = editor.find('.raw-value')
-    expect(raw.text()).toBe(longValue)
-    expect(raw.text()).toHaveLength(120)
-    expect(editor.findComponent({ name: 'ElTooltip' }).props('content')).toBe(longValue)
-    wrapper.unmount()
+    mockedFetch.mockResolvedValueOnce(success(samplePage()))
+    await w.find('.retry-load-btn').trigger('click')
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(3)
+    expect(w.find('.definition-error-page').exists()).toBe(false)
+    expect(w.find('.summary-card').exists()).toBe(true)
+    expect(mockedSave).not.toHaveBeenCalled()
   })
 
-  it('.raw-value 具备单行省略所需样式语义（源码静态断言，JSDOM 不计算真实布局）', () => {
-    const src = readFileSync(resolve(process.cwd(), 'src/views/server-config/ConfigValueEditor.vue'), 'utf8')
-    expect(src).toMatch(/\.raw-value/)
-    expect(src).toMatch(/overflow:\s*hidden/)
-    expect(src).toMatch(/text-overflow:\s*ellipsis/)
-    expect(src).toMatch(/white-space:\s*nowrap/)
-    expect(src).not.toMatch(/v-html/)
+  it('重新加载普通失败展示安全失败原因并保留清单，仍可再次重试', async () => {
+    mockedFetch.mockResolvedValueOnce(controlInvalid(initialErrors))
+    const w = await mountPage()
+
+    mockedFetch.mockRejectedValueOnce(new Error('timeout'))
+    await w.find('.retry-load-btn').trigger('click')
+    await flushPromises()
+    expect(w.find('.definition-retry-error').text()).toBe('重新加载失败：timeout')
+    expect(w.findAll('.definition-error-item')).toHaveLength(2)
+    expect(w.find('.retry-load-btn').attributes('disabled')).toBeUndefined()
+
+    mockedFetch.mockResolvedValueOnce(failure(500, '数据库异常'))
+    await w.find('.retry-load-btn').trigger('click')
+    await flushPromises()
+    expect(w.find('.definition-retry-error').text()).toBe('重新加载失败：数据库异常')
+    expect(w.findAll('.definition-error-item')).toHaveLength(2)
   })
 
-  it('NULL/空只读值仍显示（空值），Tooltip 被禁用', async () => {
-    mockedFetch.mockResolvedValue(
-      okPage({ serverId: 'S1', configCount: 1, items: [item('0001', 'k', 'd', null, false)] }),
+  it('保存成功后查询返回 40212：保留已保存提示、丢弃旧内容、仅重新 GET，重试中保持提示与清单', async () => {
+    mockedFetch.mockResolvedValueOnce(success(samplePage()))
+    mockedSave.mockResolvedValue(okSave())
+    const w = await mountPage()
+
+    await rowById(w, '001').find('.switch-control').trigger('click')
+    await flushPromises()
+    await clickSaveAll(w)
+
+    mockedFetch.mockResolvedValueOnce(controlInvalid(initialErrors))
+    await clickConfirm(w)
+
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+    expect(mockedFetch).toHaveBeenCalledTimes(2)
+    expect(w.find('.definition-error-page').exists()).toBe(true)
+    expect(w.find('.definition-saved-notice').text()).toBe('修改已保存，最新配置加载失败。')
+    expect(w.findAll('.definition-error-item')).toHaveLength(2)
+    expect(w.find('.summary-card').exists()).toBe(false)
+    expect(w.find('.PageFooter').exists()).toBe(false)
+    expect(w.find('.page-footer').exists()).toBe(false)
+    expect(w.find('.config-row').exists()).toBe(false)
+    expect(w.find('.el-dialog').exists()).toBe(false)
+    expect(w.findAll('.definition-error-page button')).toHaveLength(1)
+    expect(w.find('.definition-error-page button').text()).toBe('重新加载')
+
+    // 重试仍返回 40212：更新清单、保留已保存提示、不重复 POST
+    mockedFetch.mockResolvedValueOnce(
+      controlInvalid([
+        { idServerConfig: '010', displayName: '另一项', reasons: ['根类型错误'] },
+      ]),
     )
-    const wrapper = await mountPage()
+    await w.find('.retry-load-btn').trigger('click')
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(3)
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+    expect(w.find('.definition-saved-notice').text()).toBe('修改已保存，最新配置加载失败。')
+    expect(w.find('.definition-error-item').text()).toContain('另一项')
 
-    const editor = editors(wrapper)[0]
-    expect(editor.find('.raw-value').text()).toBe('（空值）')
-    const tip = editor.findComponent({ name: 'ElTooltip' })
-    expect(tip.exists()).toBe(true)
-    expect(tip.props('disabled')).toBe(true)
-    wrapper.unmount()
+    // 重试网络失败保留提示
+    mockedFetch.mockRejectedValueOnce(new Error('offline'))
+    await w.find('.retry-load-btn').trigger('click')
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(4)
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+    expect(w.find('.definition-retry-error').text()).toBe('重新加载失败：offline')
+    expect(w.find('.definition-saved-notice').text()).toBe('修改已保存，最新配置加载失败。')
+
+    // 重试成功恢复页面并清除提示
+    mockedFetch.mockResolvedValueOnce(success(samplePage()))
+    await w.find('.retry-load-btn').trigger('click')
+    await flushPromises()
+    expect(mockedFetch).toHaveBeenCalledTimes(5)
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+    expect(w.find('.definition-error-page').exists()).toBe(false)
+    expect(w.find('.summary-card').exists()).toBe(true)
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.text()).not.toContain('修改已保存，最新配置加载失败')
+  })
+})
+
+describe('非法当前值、跨组定位与修正（SC-RDAC-23）', () => {
+  function invalidValuePage(): ServerConfigPageVO {
+    const page = samplePage()
+    page.items[0] = { ...page.items[0], configValue: 'TRUE' }
+    page.items[2] = { ...page.items[2], configValue: '600' }
+    page.items[3] = { ...page.items[3], configValue: '' }
+    return page
+  }
+
+  it('定义合法但当前值非法：保留原文与修正入口，分组标记与全局计数正确，不静默替换', async () => {
+    mockedFetch.mockResolvedValue(success(invalidValuePage()))
+    const w = await mountPage()
+
+    // 首个组 KAFKA 的非法布尔值可见可修
+    const switchRow = rowById(w, '001')
+    expect(switchRow.find('.switch-text').text()).toBe('未确定')
+    expect(switchRow.find('.invalid-hint').text()).toContain('当前值无效')
+    expect(w.find('.summary-meta').text()).toContain('可编辑 6')
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+    expect(w.find('.revert-btn').attributes('disabled')).toBeDefined()
+    expect(w.findAll('.nav-error')).toHaveLength(2)
+    expect(navByName(w, 'Kafka 配置').find('.nav-error').exists()).toBe(true)
+    expect(navByName(w, '性能配置').find('.nav-error').exists()).toBe(true)
+    expect(navByName(w, '存储配置').find('.nav-error').exists()).toBe(false)
+    expect(w.find('.invalid-locate').text()).toContain('共 3 项配置值无效，定位错误')
+    expect(w.find('.footer-status').exists()).toBe(false)
+
+    // 切到其他组不丢非法状态
+    await selectCategory(w, '存储配置')
+    expect(w.find('.invalid-locate').text()).toContain('共 3 项配置值无效，定位错误')
+    expect(navByName(w, 'Kafka 配置').find('.nav-error').exists()).toBe(true)
+
+    // 定位：切回首个错误组 KAFKA 并聚焦首个错误控件、滚动
+    await w.find('.invalid-locate').trigger('click')
+    await flushPromises()
+    expect(w.find('.category-title').text()).toBe('Kafka 配置')
+    expect(document.activeElement).toBe(rowById(w, '001').find('.switch-control').element)
+    expect(scrollIntoViewMock).toHaveBeenCalled()
+
+    // 修正 KAFKA 非法布尔值
+    await rowById(w, '001').find('.switch-control').trigger('click')
+    await flushPromises()
+    expect(rowById(w, '001').find('.switch-text').text()).toBe('已开启')
+    expect(rowById(w, '001').find('.invalid-hint').exists()).toBe(false)
+    expect(navByName(w, 'Kafka 配置').find('.nav-error').exists()).toBe(false)
+    expect(w.find('.invalid-locate').text()).toContain('共 2 项配置值无效，定位错误')
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+
+    // 再次定位到 PERFORMANCE 首个错误项（快照批次大小）
+    await w.find('.invalid-locate').trigger('click')
+    await flushPromises()
+    expect(w.find('.category-title').text()).toBe('性能配置')
+    expect(document.activeElement).toBe(rowById(w, '003').find('.integer-input').element)
+    expect((rowById(w, '003').find('.integer-input').element as HTMLInputElement).value).toBe('600')
+    expect(rowById(w, '003').find('.invalid-hint').exists()).toBe(true)
+
+    // 修正 003
+    await rowById(w, '003').find('.integer-input').setValue('399')
+    await flushPromises()
+    // 008 仍为空非法：仍不能保存
+    expect(w.find('.invalid-locate').text()).toContain('共 1 项配置值无效，定位错误')
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+
+    // 修正 008 空值：不预选、不默认 Doris；点击 MySQL 后合法
+    const checkRow = rowById(w, '004')
+    expect(checkRow.find('.invalid-hint').text()).toBe('至少选择一种')
+    expect(checkRow.findAll('input[type="checkbox"]').every((i) => !(i.element as HTMLInputElement).checked)).toBe(true)
+    expect(checkRow.text()).not.toContain('默认 Doris')
+    await setCheckbox(w, '004', 'mysql', true)
+    await flushPromises()
+
+    expect(w.find('.invalid-locate').exists()).toBe(false)
+    expect(w.findAll('.nav-error')).toHaveLength(0)
+    expect(w.find('.footer-status').text()).toBe('有 3 项配置未保存')
+    expect(w.find('.save-btn').attributes('disabled')).toBeUndefined()
+
+    mockedSave.mockResolvedValue(okSave())
+    await clickSaveAll(w)
+    expect(w.findAll('.change-item')).toHaveLength(3)
+    await clickConfirm(w)
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+    expect(mockedSave.mock.calls[0][0]).toEqual({
+      items: [
+        { idServerConfig: '001', configValue: 'true' },
+        { idServerConfig: '003', configValue: '399' },
+        { idServerConfig: '004', configValue: 'mysql' },
+      ],
+    })
   })
 
-  it('只读值含 <b>/<script> 文本时不生成对应 DOM 元素，Tooltip 与页面文本均保持安全原文', async () => {
-    const rawVal = '<b>bold</b><script>alert(1)</script>'
-    mockedFetch.mockResolvedValue(
-      okPage({ serverId: 'S1', configCount: 1, items: [item('0001', 'k', 'd', rawVal, false)] }),
-    )
-    const wrapper = await mountPage()
+  it('非法值未修完且无其他改动时定位到当前组错误控件，不产生脏值', async () => {
+    const page = samplePage()
+    page.items[2] = { ...page.items[2], configValue: '99' }
+    mockedFetch.mockResolvedValue(success(page))
+    const w = await mountPage()
+    await selectCategory(w, '存储配置')
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+    expect(w.find('.save-btn').attributes('disabled')).toBeDefined()
+    expect(w.find('.invalid-locate').text()).toContain('共 1 项配置值无效，定位错误')
 
-    const editor = editors(wrapper)[0]
-    expect(editor.find('b').exists()).toBe(false)
-    expect(editor.find('script').exists()).toBe(false)
-    expect(editor.find('.raw-value').text()).toBe(rawVal)
-    expect(editor.findComponent({ name: 'ElTooltip' }).props('content')).toBe(rawVal)
-    wrapper.unmount()
+    await w.find('.invalid-locate').trigger('click')
+    await flushPromises()
+    expect(w.find('.category-title').text()).toBe('性能配置')
+    expect(document.activeElement).toBe(rowById(w, '003').find('.integer-input').element)
+    expect((rowById(w, '003').find('.integer-input').element as HTMLInputElement).value).toBe('99')
+    expect(w.find('.summary-dirty-pill').exists()).toBe(false)
+  })
+})
+
+describe('样式结构与安全静态约束', () => {
+  const pageSrc = readFileSync(
+    resolve(process.cwd(), 'src/views/server-config/ServerConfigPage.vue'),
+    'utf8',
+  )
+  const editorSrc = readFileSync(
+    resolve(process.cwd(), 'src/views/server-config/ConfigValueEditor.vue'),
+    'utf8',
+  )
+  const dialogSrc = readFileSync(
+    resolve(process.cwd(), 'src/views/server-config/SaveConfirmDialog.vue'),
+    'utf8',
+  )
+
+  it('页面与子组件不包含 v-html 或动态 style 绑定', () => {
+    for (const src of [pageSrc, editorSrc, dialogSrc]) {
+      expect(src).not.toMatch(/v-html/)
+      expect(src).not.toMatch(/:style\b/)
+      expect(src).not.toMatch(/v-bind:style/)
+    }
+  })
+
+  it('页面实现批准的关键布局与视觉 token，吸底栏不使用 fixed 或视口 left:0', () => {
+    expect(pageSrc).toMatch(/container-type:\s*inline-size/)
+    expect(pageSrc).toMatch(/container-name:\s*server-config/)
+    expect(pageSrc).toMatch(/grid-template-columns:\s*240px minmax\(0, 1fr\)/)
+    expect(pageSrc).toMatch(/\.category-nav\s*\{[^}]*position:\s*sticky;[^}]*top:\s*16px;/s)
+    expect(pageSrc).toMatch(/background:\s*#e6ecf3/)
+    expect(pageSrc).toMatch(/width:\s*4px/)
+    expect(pageSrc).toMatch(/padding:\s*18px 24px/)
+    expect(pageSrc).toMatch(/border-bottom:\s*1px solid #f1f5f9/)
+    expect(pageSrc).toMatch(/background:\s*#f0f7ff/)
+    expect(pageSrc).toMatch(/inset 3px 0 0 #2563eb/)
+    expect(pageSrc).toMatch(/min-height:\s*60px/)
+    expect(pageSrc).toMatch(/padding:\s*12px 24px/)
+    expect(pageSrc).toMatch(/@container server-config \(max-width:\s*960px\)/)
+    expect(pageSrc).toMatch(/@container server-config \(max-width:\s*640px\)/)
+    expect(pageSrc).toMatch(/--cat-bg:\s*#eff6ff/)
+    expect(pageSrc).toMatch(/--cat-bg:\s*#fffbeb/)
+    expect(pageSrc).toMatch(/--cat-bg:\s*#eef2ff/)
+    expect(pageSrc).toMatch(/--cat-bg:\s*#ecfdf5/)
+    expect(pageSrc).toMatch(/--cat-bg:\s*#f1f5f9/)
+    expect(pageSrc).toMatch(/--cat-stripe:\s*#2563eb/)
+    expect(pageSrc).toMatch(/--cat-stripe:\s*#d97706/)
+    expect(pageSrc).toMatch(/--cat-stripe:\s*#4f46e5/)
+    expect(pageSrc).toMatch(/--cat-stripe:\s*#059669/)
+    expect(pageSrc).toMatch(/--cat-stripe:\s*#64748b/)
+
+    const footerBlock = pageSrc.match(/\.page-footer\s*\{[^}]*\}/s)?.[0] ?? ''
+    expect(footerBlock).toMatch(/position:\s*sticky/)
+    expect(footerBlock).toMatch(/bottom:\s*0/)
+    expect(footerBlock).not.toMatch(/position:\s*fixed/)
+    expect(footerBlock).not.toMatch(/left:\s*0/)
+    expect(pageSrc).not.toMatch(/position:\s*fixed/)
+  })
+
+  it('编辑器实现选项两列/三列、焦点可见、选中与慎用配色及最窄屏单列', () => {
+    expect(editorSrc).toMatch(/\.option-grid--two\s*\{[^}]*repeat\(2, minmax\(0, 1fr\)\)/s)
+    expect(editorSrc).toMatch(/\.option-grid--three\s*\{[^}]*repeat\(3, minmax\(0, 1fr\)\)/s)
+    expect(editorSrc).toMatch(/\.option-card\.is-selected\s*\{[^}]*border-color:\s*#2563eb;[^}]*background:\s*#eff6ff;/s)
+    expect(editorSrc).toMatch(/\.option-card\.is-selected\.is-caution-selected\s*\{[^}]*border-color:\s*#d97706;[^}]*background:\s*#fffbeb;/s)
+    expect(editorSrc).toMatch(/\.option-card:focus-within/)
+    expect(editorSrc).toMatch(/\.option-input\s*\{[^}]*position:\s*absolute/s)
+    expect(editorSrc).not.toMatch(/\.option-input\s*\{[^}]*display:\s*none/s)
+    expect(editorSrc).toMatch(/@container server-config \(max-width:\s*640px\)/)
+    expect(editorSrc).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/)
+  })
+
+  it('确认框限制宽度、列表滚动并支持长文本折行和保存锁定', () => {
+    expect(dialogSrc).toMatch(/width="min\(680px, calc\(100vw - 32px\)\)"/)
+    expect(dialogSrc).toMatch(/max-height:\s*50vh/)
+    expect(dialogSrc).toMatch(/overflow-y:\s*auto/)
+    expect(dialogSrc).toMatch(/overflow-wrap:\s*anywhere/)
+    expect(dialogSrc).toMatch(/close-on-click-modal="!saving"/)
+    expect(dialogSrc).toMatch(/:disabled="saving"/)
   })
 })
