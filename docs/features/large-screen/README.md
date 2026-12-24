@@ -8,7 +8,7 @@
 
 - [R47～R51](REQUIREMENTS.md#display-optimization) 涵盖中央动态单位及居中、左侧两张机构卡、双图峰值和精确悬停、七日曲线及目标库整数错误量。详见[实现入口](DESIGN.md#display-design)与[现行界面](UI.md#display-ui)。沿用 `/large-screen`、`GET /api/large-screen/dashboard`、原刷新机制及数据源，未改变接口、表结构或统计事务。
 - [A65～A70 证据与状态](ACCEPTANCE.md#display-checks) 已回写。R1 定向测试 130 项、浏览器检查 76 项及 R2 定向测试 40 项均通过。正式执行状态仍为 `NOT_RUN`，不重复累计各轮用例。既有最小布局高度 900px 限制保留。
-- Kafka 专项步骤 5 测试适配 R3 已通过源码复审，环境预检及 K1 回传复审通过。首轮真实 IT 因测试驱动误报超时停止，超时修正 R1 已通过复审。第二轮在 T01 提交后的 SID 断言处失败，R3 已修正并通过源码复审。第三轮 T01 通过，T02 在异常类型断言处停止。R5 已通过源码复审。第四轮 T01～T07 通过，T08B 在新引擎提交时触发旧回调。R7 已通过源码复审。R8 单独补测 T08 通过。事务测试证据已整理。当前任务 [开发环境合并验证](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-VALIDATION-001-R1.md)，执行待负责人审阅 SQL 后另批。A03 历史子项仍为 `BLOCKED`，A48～A70 正式执行仍为 `NOT_RUN`，不沿用历史写入授权。
+- Kafka 专项步骤 5 测试适配 R3 已通过源码复审，环境预检及 K1 回传复审通过。首轮真实 IT 因测试驱动误报超时停止，超时修正 R1 已通过复审。第二轮在 T01 提交后的 SID 断言处失败，R3 已修正并通过源码复审。第三轮 T01 通过，T02 在异常类型断言处停止。R5 已通过源码复审。第四轮 T01～T07 通过，T08B 在新引擎提交时触发旧回调。R7 已通过源码复审。R8 单独补测 T08 通过。事务测试证据已整理。开发环境合并验证已回传。当前任务 [开发后端异常终止恢复验证](prompts/LARGE-SCREEN-KAFKA-FLUSH-A60-001.md)，使用现有开发实例和自然同步数据。A03 历史子项仍为 `BLOCKED`，A48～A70 正式执行仍为 `NOT_RUN`，不沿用历史写入授权。
 
 ## Kafka 跨批聚合与按时间写入（2026-12-21 修订）
 
@@ -61,7 +61,8 @@
 | 6 · T08 专项补测 R8 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R8](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-001-R8.md) | 保留 R6 的 T01～T07 结果，单独执行 T08A、T08B 串行恢复测试并比对其他任务快照。 | 2026-12-23 `bd998bb` 回传 T08 单方法 1/1 通过。新增 6 条、累计 55 条，T08A/B 位点 9/12，合计 9 行位点、58 行汇总。T01～T07 六表差异 0。授权结束，现场保留。 |
 | 6 · 事务测试证据整理 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-CLOSEOUT-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-CLOSEOUT-001.md) | 核对 R6、R8 脱敏证据，整理综合报告和 A03、A48～A70 证据清单。 | 已发布 `b6e123e`，见[综合报告](reports/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-CLOSEOUT-001/REPORT.md)和[证据清单](reports/LARGE-SCREEN-KAFKA-FLUSH-REAL-IT-CLOSEOUT-001/EVIDENCE.md)。R6、R8 分轮取证，未改变正式验收状态。 |
 | 6 · 真实验证准备 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-VALIDATION-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-VALIDATION-001.md) | A49/A50 配置生效、A60 隔离进程异常终止恢复、A63 页面刷新。 | 2026-12-24 [准备材料](reports/LARGE-SCREEN-KAFKA-FLUSH-REAL-VALIDATION-001/APPROVAL.md) 已发布 `1910351`。只读预检完成，原执行计划不直接采用。K1 ID 来自历史记录，未实时重取。 |
-| 6 · 开发环境合并验证 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-VALIDATION-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-VALIDATION-001-R1.md) | A49 代表性边界、A50 参数与重启、A63 页面刷新。直接使用开发 CDC 一行配置及业务积压，最终恢复配置，保留正常统计进度。 | 2026-12-24 方案已同意，完整 SQL 和服务操作待执行审批。A60 强杀另案，未授权。 |
+| 6 · 开发环境合并验证 | [LARGE-SCREEN-KAFKA-FLUSH-REAL-VALIDATION-001-R1](prompts/LARGE-SCREEN-KAFKA-FLUSH-REAL-VALIDATION-001-R1.md) | A49 代表性边界、A50 参数与重启、A63 页面刷新。直接使用开发 CDC 一行配置及业务积压，最终恢复配置，保留正常统计进度。 | 2026-12-24 `b8479d0` 执行回传已复审。99/3601 生效 100/3600，禁用时无消费。旧、新实例首提交分别约 60.083s、120.101s，位点 169546828→177434483→186537238。配置八列恢复，五表、API、页面终态一致。隐藏暂停、恢复与失败保留已观察。A49 非全矩阵，A63 连续可见周期及跨提交证据待归档核实，未作正式判定。 |
+| 6 · 开发后端强杀恢复 | [LARGE-SCREEN-KAFKA-FLUSH-A60-001](prompts/LARGE-SCREEN-KAFKA-FLUSH-A60-001.md) | 复用现有后端、开发 CDC 与日志 Topic，观察多批未提交和提交后两次真实异常退出及重启。 | 2026-12-24 负责人允许对开发平台 Java 后端强制终止。由负责人下发一次启动指令后执行。与 A60 原隔离条件的差异单列，正式状态不变。 |
 
 负责人已确认不再安排离线测试，其他项目复用已有证据并保留缺口。取消 A62 真实并发专项实测，保留既有 CAS 单测证据。取消 A64 新旧版本性能对照。正式基线待统一回写，取消项不计为通过。
 
