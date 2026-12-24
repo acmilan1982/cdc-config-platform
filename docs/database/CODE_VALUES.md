@@ -1,4 +1,5 @@
 # CODE_VALUES — 项目级公共码值（项目数据库物理基线）
+> 2026-12-24 中心端配置增量依据为[开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)，其余核验日期沿用原记录。
 
 > 文档状态：`APPROVED`
 > 批准任务：PROJECT-DATABASE-BASELINE-APPROVAL-001
@@ -8,7 +9,7 @@
 > 数据库：Oracle 19c 开发库（192.168.174.65:1521/prod.enmotech.com）
 > Schema：CDC
 > 元数据来源：真实数据库只读核验（ALL_COL_COMMENTS / ALL_CONSTRAINTS 码值枚举 + 只读码值分布统计）+ 代码枚举扫描
-> 说明：观测值均为开发库 2026-08-26 瞬时分布，不代表生产常态；见 `DATA_PROFILE.md`。Feature 级局部过滤/展示例外只做引用提示，不写为项目级全局规则。
+> 说明：未另注明日期的观测值均为开发库 2026-08-26 瞬时分布，不代表生产常态；见 `DATA_PROFILE.md`。Feature 级局部过滤/展示例外只做引用提示，不写为项目级全局规则。
 
 ---
 
@@ -85,9 +86,16 @@
 
 - Job失败监控“仅展示活跃客户端”的 FG_ACTIVE='1' 过滤、大屏“活跃订阅”过滤等属 Feature 局部展示例外，不写为全局码值规则；需要时以对应 Feature 基线为准。
 
+### 中心端配置改版（开发库已迁移，应用待实现）
+
+- 分类编码与顺序见[分类表](tables/CDC_SERVER_CONFIG_CATEGORY.md)。控件码为 TEXT、INTEGER、SWITCH、RADIO、CHECKBOX。后两种使用 JSON 对象中的 options，保存 value。控件类型和可选项不授予编辑权限。
+- `snapshotBatchSize` 为 100～500 的整数，默认 500。008 实际键为 `realtime-batch-enabled-database-types`，至少选一种，规范写入顺序为 `doris,oracle,mysql`。旧键 `realtime-insert-batch-enabled-database-types` 不作为别名。
+- 以上为[本功能规则](../features/server-config/REQUIREMENTS.md#sc-redesign)，无相应数据库枚举、范围或 JSON 检查约束。
+
 ## 11. 文档级变更记录
 
 | 日期 | 变更 | 依据 |
 |---|---|---|
 | 2026-08-26 | 建立项目级公共码值基线（DRAFT_PENDING_USER_REVIEW） | PROJECT-DATABASE-BASELINE-001 只读核验 |
 | 2026-08-26 | 批准：项目级数据库基线正式批准收口（APPROVED） | PROJECT-DATABASE-BASELINE-APPROVAL-001 批准 |
+| 2026-12-24 | 登记中心端配置的局部控件码及 003、008 规则。 | [开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md) |

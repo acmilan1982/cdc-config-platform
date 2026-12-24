@@ -1,4 +1,5 @@
 # 数据库文档总入口（CDC 配置管理平台）
+> 2026-12-24 中心端配置增量依据为[开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)，其余核验日期沿用原记录。
 
 > 文档状态：`APPROVED`
 > 批准任务：PROJECT-DATABASE-BASELINE-APPROVAL-001
@@ -13,7 +14,7 @@
 
 ## 1. 文档目的与适用范围
 
-本目录是 CDC 配置管理平台的**数据库结构权威文档入口**。登记 16 张已批准单表物理基线的物理结构、跨表关系、公共码值、数据现状与规模画像，以及可复用的只读核验方法。功能读取或写入一张表，即计为使用。本目录按两批物理核验登记这 16 张表。适用范围：本平台的数据库分析、设计、开发、修复、测试、文档与运维准备工作。
+本目录是 CDC 配置管理平台的**数据库结构权威文档入口**。登记 17 张已批准单表物理基线的物理结构、跨表关系、公共码值、数据现状与规模画像，以及可复用的只读核验方法。功能读取或写入一张表，即计为使用。本目录按两批核验及一次开发库迁移登记这 17 张表，覆盖范围以单表索引为准。适用范围：本平台的数据库分析、设计、开发、修复、测试、文档与运维准备工作。
 
 ## 2. 数据库、Schema 与环境边界
 
@@ -25,9 +26,9 @@
 
 | 文档 | 职责 |
 |---|---|
-| [SCHEMA.md](SCHEMA.md) | Schema 整体概览：数据库环境事实、16 张已批准单表基线总清单（首批 14 张、第二批 2 张）、对象（视图/序列/触发器/物化视图/存储过程）情况、物理外键总体情况、未使用/已废弃/待分析对象分类 |
-| [tables/](tables/) | 16 张单表物理基线，一表一文件（`CDC_XXX.md`），见 §4 索引 |
-| [RELATIONS.md](RELATIONS.md) | 跨表关系：物理外键、逻辑关系 R01～R16、逗号分隔多值弱引用、失败 Job ID 链 |
+| [SCHEMA.md](SCHEMA.md) | Schema 整体概览：数据库环境事实、17 张单表基线总清单（14 + 2 + 1）、对象（视图/序列/触发器/物化视图/存储过程）情况、物理外键总体情况、未使用/已废弃/待分析对象分类 |
+| [tables/](tables/) | 17 张单表物理基线，一表一文件（`CDC_XXX.md`），见 §4 索引 |
+| [RELATIONS.md](RELATIONS.md) | 跨表关系：物理外键、逻辑关系 R01～R17、逗号分隔多值弱引用、失败 Job ID 链 |
 | [CODE_VALUES.md](CODE_VALUES.md) | 项目级公共码值：FG_ACTIVE、DATA_SOURCE_TYPE/CATEGORY、命名策略、日志指令/结果码、事件/阶段枚举、统计结果表码值 |
 | [VERIFICATION.md](VERIFICATION.md) | 可复用的 Oracle 只读元数据核验查询与文档自检清单 |
 | [CHANGELOG.md](CHANGELOG.md) | 数据库结构历史：已发生并核验的 DDL/DML、历史声称但未确认、计划/延期物理设计 |
@@ -50,9 +51,9 @@
 
 **历史答复的适用范围。** DB-Q-003 原记“部分确认”，正文记载剩余未确认内容为零。2026-08-30 的定向核验确认订阅表主键为 `PK_CDC_DATA_SUBSCRIBE`。DB-Q-007 所述一对一关系已由源库到目标库的命名策略取代。DB-Q-008、012 在原清单逐项标为“暂不处理”，DB-Q-013 将正确日志表注释列为按需补充。原统计栏与逐项数量有差异，追溯时以逐项记录为准。
 
-**配置值的适用范围。** 旧样本中的八个 `CONFIG_KEY` 只描述当时的数据。中心端配置页面读取既有记录，保存时检查可编辑标记和键白名单。`raw-message-storage-strategy` 仅接受 `NONE / PLAIN / COMPRESS`，`tableRowDeleteStrategy` 仅接受 `DELETE / DELETE_FLAG`。这些是应用层保存规则，数据库约束按单表物理基线核对。见[中心端配置需求 §11](../features/server-config/REQUIREMENTS.md)和[配置项表](tables/CDC_SERVER_CONFIG.md)。
+**配置值的适用范围。** 旧样本中的八个 `CONFIG_KEY` 只描述当时的数据。中心端配置页面读取既有记录，保存时检查可编辑标记和键白名单。`raw-message-storage-strategy` 仅接受 `NONE / PLAIN / COMPRESS`，`tableRowDeleteStrategy` 仅接受 `DELETE / DELETE_FLAG`。这些是应用层保存规则，数据库约束按单表物理基线核对。见[中心端配置需求 §21](../features/server-config/REQUIREMENTS.md)和[配置项表](tables/CDC_SERVER_CONFIG.md)。
 
-## 4. 表索引（16 张已批准单表物理基线）
+## 4. 表索引（17 张已批准单表物理基线）
 
 ### 4.1 首批批准的 14 张表
 
@@ -75,16 +76,17 @@
 
 > 首批单表物理基线于 2026-08-26 批准。
 
-### 4.2 中心端配置使用的两张表
+### 4.2 中心端配置相关的三张表
 
-两表的物理基线于 2026-08-27 批准。当前功能读写路径见[中心端配置数据库设计](../features/server-config/DATABASE.md)。
+登记表、配置项表于 2026-08-27 纳入基线。2026-12-24 按开发库迁移结果补充分类表与配置项五列，分类读取待后端实现。当前功能读写路径见[中心端配置数据库设计](../features/server-config/DATABASE.md)。
 
 | 表 | 用途摘要 | 单表文档 |
 |---|---|---|
 | CDC_SERVER | 查询和保存配置时读取登记记录，识别唯一中心端；管理平台只读。 | [tables/CDC_SERVER.md](tables/CDC_SERVER.md) |
 | CDC_SERVER_CONFIG | 按中心端 ID 查询配置，保存时只更新通过校验的既有记录的 `CONFIG_VALUE`。 | [tables/CDC_SERVER_CONFIG.md](tables/CDC_SERVER_CONFIG.md) |
+| CDC_SERVER_CONFIG_CATEGORY | 人工维护分类名称和排序，改版后平台只读。 | [tables/CDC_SERVER_CONFIG_CATEGORY.md](tables/CDC_SERVER_CONFIG_CATEGORY.md) |
 
-> 两批合计 16 份已批准单表基线。
+> 合计 17 份已批准单表基线。
 
 ## 5. Agent 标准读取顺序
 
@@ -121,7 +123,7 @@
 | `HISTORICAL_SUPERSEDED` | 旧文档已被本基线取代，保留历史原貌并指向新权威文档 |
 | `DOCUMENTED_NOT_USED` | 数据库存在但当前生产代码未使用（见 `SCHEMA.md` §5） |
 
-> 本项目数据库基线：首批 14 张表于 2026-08-26 经 PROJECT-DATABASE-BASELINE-APPROVAL-001 批准；第二批 2 张表（`CDC_SERVER`、`CDC_SERVER_CONFIG`）于 2026-08-27 经 DATABASE-BASELINE-SERVER-CONFIG-APPROVAL-001 批准。当前已批准单表物理基线共 16 张，统一为 `APPROVED`。
+> 本项目数据库基线：首批 14 张表于 2026-08-26 经 PROJECT-DATABASE-BASELINE-APPROVAL-001 批准；第二批 2 张表（`CDC_SERVER`、`CDC_SERVER_CONFIG`）于 2026-08-27 经 DATABASE-BASELINE-SERVER-CONFIG-APPROVAL-001 批准。2026-12-24 同步已批准改版的开发库物理变更后共 17 张，统一为 `APPROVED`。
 
 ## 8. 元数据与数据画像更新规则
 
@@ -138,7 +140,7 @@
 ## 10. 与 Feature 文档、代码和真实数据库的权威边界
 
 - 数据库结构以真实数据库为准（本目录为已核验快照）；
-- 16 张已批准单表物理基线范围内**均不设置物理外键**（14 张当前访问表为项目确认的架构决策，`CDC_SERVER`、`CDC_SERVER_CONFIG` 亦经只读核验确认无物理外键）；数据库不强制保证引用完整性，各写入方和读取方必须在代码层处理空引用、孤立引用与无效引用（详见 `RELATIONS.md` §1）；
+- 17 张已批准单表物理基线范围内**均不设置物理外键**（14 张当前访问表为项目确认的架构决策，`CDC_SERVER`、`CDC_SERVER_CONFIG` 经只读核验确认无物理外键，新增分类关联为逻辑引用）；数据库不强制保证引用完整性，各写入方和读取方必须在代码层处理空引用、孤立引用与无效引用（详见 `RELATIONS.md` §1）；
 - 业务规则、Feature 级设计与代码行为以 `docs/features/` 与 `docs/baseline/` 为准；本目录只登记物理结构、代码访问入口与读写边界，不复制 Feature 详细设计。已批准 Feature 业务规则（如 `CDC_DATA_SOURCE_EXTEND` 为源库到目标库的命名策略、源库 0..N）已同步到本目录对应文档；本次同步未执行任何数据库操作，物理结构无变化；
 - 本目录历史文档（`HISTORICAL_SUPERSEDED`）仅作追溯，不视为当前事实；
 - 本目录的修改必须遵循项目 CLAUDE.md 与任务授权，禁止在本目录记录未经核验的推断。
@@ -153,3 +155,4 @@
 | 2026-08-27 | 新增 2 张已批准待实现表（CDC_SERVER、CDC_SERVER_CONFIG）：单表基线由 14 增至 16，14+2 分层；关系编号更新为 R01～R16；无物理外键说明覆盖 16 张 | DATABASE-BASELINE-SERVER-CONFIG-001（候选）+ DATABASE-BASELINE-SERVER-CONFIG-APPROVAL-001（批准） |
 | 2026-08-29 | 已批准数据源管理 Feature 规则同步：`CDC_DATA_SOURCE_EXTEND` 用途由“数据源扩展配置（目标表命名策略）”更新为“源库到目标库的命名策略（目标表命名策略）”，旧“一对一且必填”目标已由已批准数据源管理基线取代；§10 权威边界补充“物理结构以数据库为准、业务规则以批准 Feature 基线为准、本次同步未执行数据库操作” | DATA-SOURCE-BASELINE-IMPACT-ALIGNMENT-001（已批准业务规则向权威数据库基线同步；纯文档任务，数据库物理结构无变化） |
 | 2026-12-04 | 按现行功能实现同步中心端两表访问边界：读取和写入均计为使用。登记表只读，配置项表读取并受控更新配置值。 | [中心端配置数据库设计](../features/server-config/DATABASE.md) |
+| 2026-12-24 | 新增分类表入口及 R17，单表基线共 17 份。 | [开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md) |

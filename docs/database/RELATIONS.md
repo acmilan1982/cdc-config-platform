@@ -1,4 +1,5 @@
 # RELATIONS — 跨表关系（项目数据库物理基线）
+> 2026-12-24 中心端配置增量依据为[开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)，其余核验日期沿用原记录。
 
 > 文档状态：`APPROVED`
 > 批准任务：PROJECT-DATABASE-BASELINE-APPROVAL-001
@@ -14,24 +15,26 @@
 
 ## 1. 物理外键
 
-**本次核验在 16 张已批准单表物理基线范围内均未发现任何物理 FOREIGN KEY 约束。**
+**17 张单表基线均无物理外键，核验按下列批次进行。**
 
 - 14 张当前访问表：2026-08-26 只读核验（PROJECT-DATABASE-BASELINE-001）未发现物理外键；
 - 2 张第二批表（`CDC_SERVER`、`CDC_SERVER_CONFIG`）：2026-08-27 只读核验（DATABASE-BASELINE-SERVER-CONFIG-001）同样未发现物理外键。
 
-16 张已批准表范围内**均不设置物理外键**，这是项目确认的架构决策。数据库不强制保证引用完整性；各写入方和读取方必须在代码层处理空引用、孤立引用与无效引用。只读数据核验仅描述核验时点的实际状态，不构成持续完整性保证。
+- 2026-12-24 开发库迁移新增分类表并扩展配置项表，未添加外键，见 R17。
+
+17 张已批准表范围内**均不设置物理外键**，这是项目确认的架构决策。数据库不强制保证引用完整性；各写入方和读取方必须在代码层处理空引用、孤立引用与无效引用。只读数据核验仅描述核验时点的实际状态，不构成持续完整性保证。
 
 ## 2. 逻辑关系分级汇总
 
 | 确认状态 | 数量 | 编号 |
 |---|---|---|
-| 已确认（由代码直接关系、批准文档或项目负责人明确确认） | 13 | R01～R11、R15、R16 |
+| 已确认（由代码直接关系、批准文档或项目负责人明确确认） | 14 | R01～R11、R15～R17 |
 | 高度可信（字段/类型/数据一致，但缺少代码、批准文档或负责人明确确认） | 3 | R12～R14 |
 | 待用户确认 | 0 | — |
 
-## 3. 已确认逻辑关系（R01～R11、R15、R16）
+## 3. 已确认逻辑关系（R01～R11、R15～R17）
 
-| # | 来源对象.字段 | 目标对象.字段 | 关系类型 | 可空 | 使用场景/关联方式 | 维护方 | 代码证据 | 数据核验（开发库 2026-08-26） |
+| # | 来源对象.字段 | 目标对象.字段 | 关系类型 | 可空 | 使用场景/关联方式 | 维护方 | 依据 | 数据核验（开发库，未注明时为 2026-08-26） |
 |---|---|---|---|---|---|---|---|---|
 | R01 | CDC_DATA_SOURCE_EXTEND.DATA_SOURCE_ID | CDC_DATA_SOURCE.DATA_SOURCE_ID | 源库弱逻辑引用（`DATA_SOURCE_ID` 表示源库）：一条策略属于一个源库，反向一个源库 0..N 条命名策略；`(DATA_SOURCE_ID, TARGET_DATA_SOURCE_ID)` 为逻辑联合唯一组合，第一版仅由后端保存前查询校验，无数据库唯一约束/DDL，数据库物理上仍允许 0..N | Y | 旧实现（待改造）：DataSourceServiceImpl 联操作（create 双 insert，delete 双 delete）；findExtend 通过 selectOne(ROWNUM=1) 查询；均未满足已批准 0..N 目标 | 管理平台（旧候选实现） | DataSourceServiceImpl.create/update/delete 均在 @Transactional 内操作两表（旧代码证据） | 10 行 0 空值；1 组重复（同 ID 共 3 行，0..N 下同一源库多行属允许范围）、2 条孤立、13 个数据源无策略记录（符合源库 0 条允许规则），均为人工构造容错测试场景；行数见 DATA_PROFILE.md §1.1 |
 | R02 | CDC_DATA_SUBSCRIBE.DATA_FROM_SOURCE_ID | CDC_DATA_SOURCE.DATA_SOURCE_ID | 多值弱逻辑引用（逗号分隔字符串） | Y | LargeScreenServiceImpl 维度映射 | 人工维护 / 管理平台只读 | 字段注释 + LargeScreenServiceImpl | 12/12 行每行至少一个 token 可匹配（共 12 个 token）；行数见 DATA_PROFILE.md §1.1 |
@@ -46,6 +49,7 @@
 | R11 | CDC_JOB_FAILURE_HANDLE_LOG.FAILURE_EVENT_ID | CDC_JOB_FAILURE_EVENT.ID | 多对一（反向：一个故障事件对应多条处理日志） | N | JobFailureServiceImpl 按事件 ID 列表批量获取处理日志 | sync-client 写入 / 管理平台只读 | JobFailureServiceImpl.loadLogsByEventIds 中 .in(JobFailureHandleLog::getFailureEventId, eventIds) | 0 空值 0 孤立；行数见 DATA_PROFILE.md §1.1 |
 | R15 | CDC_DATA_SOURCE_EXTEND.TARGET_DATA_SOURCE_ID | CDC_DATA_SOURCE.DATA_SOURCE_ID | 目标库弱逻辑引用：业务上每条策略的 `TARGET_DATA_SOURCE_ID` 必填（目标库，`DATA_SOURCE_CATEGORY='TARGET'`），一个目标库可被多个源库策略引用；数据库字段仍物理可空且无外键/类别约束 | Y | 字段含义由项目负责人 2026-08-26 明确确认；当前代码未映射该字段、无代码级 JOIN；无物理外键、无类别约束 | 管理平台（EXTEND 联写维护该行；TARGET_DATA_SOURCE_ID 字段当前代码未映射，属待改造） | 项目负责人 2026-08-26 明确确认字段含义（目标库）；无代码级 JOIN | 10 行中 2 行非空（2 个不同值），均匹配 category=target，0 孤立（定向核验） |
 | R16 | CDC_SERVER_CONFIG.SERVER_ID | CDC_SERVER.SERVER_ID | 多对一（反向：一个中心端对应多条配置项） | Y | 按唯一中心端 ID 查询配置，保存时校验归属 | `server-config` 只读登记表，受控更新配置值 | 负责人确认一对多关系，服务层分表查询并按 SERVER_ID 校验 | 8 行全部归属 `Server001`，`SERVER_ID` NULL 0、孤立引用 0、同中心端重复 `CONFIG_KEY` 0（定向核验，开发库 2026-08-27） |
+| R17 | CDC_SERVER_CONFIG.CATEGORY_ID | CDC_SERVER_CONFIG_CATEGORY.CATEGORY_ID | 多对一，一个分类可有零至多项 | Y | 精确匹配，空白或孤立项归 OTHER，必要时虚拟补组，不写回 | 人工维护 | [批准设计 §19.2](../features/server-config/DATABASE.md#sc4-database)，待实现 | 8 项均有效，5 类含 1 个空组（2026-12-24） |
 
 ## 4. 高度可信逻辑关系（R12～R14）
 
@@ -55,7 +59,7 @@
 | R13 | CDC_JOB_FAILURE_HANDLE_LOG.CLIENT_ID | CDC_CLIENT_MULTIPLE.CLIENT_ID | 多对一 | N | 与 JOB_FAILURE_EVENT.CLIENT_ID 语义相同、类型一致、值可匹配 | 0 空值 0 孤立；行数见 DATA_PROFILE.md §1.1 |
 | R14 | CDC_JOB_FAILURE_HANDLE_LOG.DATA_SOURCE_ID | CDC_DATA_SOURCE.DATA_SOURCE_ID | 多对一 | N | 与 JOB_FAILURE_EVENT.DATA_SOURCE_ID 语义相同、类型一致、值可匹配 | 0 空值 0 孤立；行数见 DATA_PROFILE.md §1.1 |
 
-> 完整性/孤立语义：已确认与高度可信关系均标注定向数据核验（0 空值、0 孤立或 token 级匹配），数据核验仅描述核验时点的实际状态（已确认/高度可信关系为开发库 2026-08-26，R16 为开发库 2026-08-27），行数快照统一见 `DATA_PROFILE.md`。数据库不设置物理外键（已确认架构决策），不强制保证引用完整性；各写入方和读取方须在代码层兼容空引用、孤立引用与无效引用，详见单表文档 §9 与功能基线。
+> 完整性/孤立语义：已确认与高度可信关系均标注定向数据核验（0 空值、0 孤立或 token 级匹配），数据核验仅描述核验时点的实际状态（已确认/高度可信关系为开发库 2026-08-26，R16 为开发库 2026-08-27，R17 为开发库 2026-12-24），行数快照统一见 `DATA_PROFILE.md`。数据库不设置物理外键（已确认架构决策），不强制保证引用完整性；各写入方和读取方须在代码层兼容空引用、孤立引用与无效引用，详见单表文档 §9 与功能基线。
 
 ## 5. 特殊关系（非传统外键）
 
@@ -107,6 +111,8 @@ CDC_SERVER ──< R16（逻辑一对多，无物理外键）────── 
 
 > 图中 `<` 表示目标对象到来源对象方向（来源为子表/引用方，目标为主表/被引用方）；箭头不做物理外键含义。
 
+R17 将配置项关联至分类字典。R16 与 R17 互相独立，分类缺失不得导致中心端配置漏行。
+
 ## 8. 文档级变更记录
 
 | 日期 | 变更 | 依据 |
@@ -119,3 +125,4 @@ CDC_SERVER ──< R16（逻辑一对多，无物理外键）────── 
 | 2026-08-27 | R1：修正文档级变更记录中历史变化计数笔误（批准前已有 R01～R15 共 15 条逻辑关系，新增 R16 后由 15 增至 16，故历史变化计数应为“关系总数 15→16”，原误写为“12→16”）；本修正仅改正历史变化计数，不改变当前关系清单、R16 正文、无物理外键结论与 `APPROVED` 状态 | DATABASE-BASELINE-SERVER-CONFIG-APPROVAL-001-R1 复审修正 |
 | 2026-08-29 | 已批准数据源管理 Feature 规则同步：R01 由“一对一必填目标”更新为源库弱逻辑引用（`DATA_SOURCE_ID` 表示源库，反向一个源库 0..N 条命名策略）；R15 明确每条策略目标库业务必填、一个目标库可被多个源库策略引用、数据库字段仍物理可空且无外键/类别约束；记录 `(DATA_SOURCE_ID, TARGET_DATA_SOURCE_ID)` 为逻辑联合唯一组合、第一版仅由后端保存前查询校验、无数据库唯一约束/DDL；§7 关系图更新；当前旧代码证据保留并标注为待改造；关系数量与确认等级未变化 | DATA-SOURCE-BASELINE-IMPACT-ALIGNMENT-001（已批准业务规则向权威数据库基线同步；纯文档任务，数据库物理结构无变化） |
 | 2026-08-29 | R1 修订：§5.3 补充已批准目标维护边界（修改数据源 ID 只改 `CDC_DATA_SOURCE` 主表当前记录、删除源库/目标库只删主表当前记录且不级联、删除单条命名策略只删对应 `CDC_DATA_SOURCE_EXTEND` 行）并明确尚未实现、当前 `DataSourceServiceImpl` 双表联写/ID 同步/级联删除仍为旧候选实现（待改造）；恢复 2026-08-27 R1 历史变更记录中被误改的引号字符（左双引号 `“` 被误改为右双引号 `”`，已还原为 `“`），该行现与 `fed8764` 原文逐字符一致；R01/R15 关系方向、业务基数、物理可空性、逻辑联合唯一与无 DDL 规则不变；关系数量与确认等级不变 | DATA-SOURCE-BASELINE-IMPACT-ALIGNMENT-001-R1（ChatGPT 复审 CHANGES_REQUIRED 定向修订；纯文档任务） |
+| 2026-12-24 | 新增 R17，已确认 14 条、高度可信 3 条。 | [开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md) |

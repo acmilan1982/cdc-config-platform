@@ -1,4 +1,5 @@
 # CHANGELOG — 数据库结构历史（项目数据库物理基线）
+> 2026-12-24 中心端配置增量依据为[开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)，其余核验日期沿用原记录。
 
 > 文档状态：`APPROVED`
 > 批准任务：PROJECT-DATABASE-BASELINE-APPROVAL-001
@@ -18,6 +19,7 @@
 | 日期 | 对象 | 变化 | 环境 | 依据 | 数据库是否真实执行 | 本次文档核验状态 |
 |---|---|---|---|---|---|---|
 | 历史（早于本次核验，经项目负责人确认） | CDC_CLIENT_MULTIPLE | 历史存在重复记录（21→3 条），经项目负责人清理（DML）；CLIENT_ID 设为主键（DDL）；本次核验主键 `PK_CDC_CLIENT_MULTIPLE` 存在 | 开发库 CDC | 白名单历史资料 + 项目负责人确认 + ALL_CONSTRAINTS | 是（历史发生） | 核验通过（主键存在） |
+| 2026-12-24 | CDC_SERVER_CONFIG、CDC_SERVER_CONFIG_CATEGORY | CTAS 备份 CDC_SERVER_CONFIG_BAK_R1 保留，含原值，限制访问，不计入业务表。创建分类表、增加五列及九条注释，初始化 5 类和 8 项展示信息，单独批准将 003 修正为 500，其他 7 项值未变 | 开发库 CDC | [开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md) | 是，显式提交 DML | 独立后检通过，生产及恢复未执行 |
 
 ### 1.2 当前物理事实（变更日期不可证）
 
@@ -59,3 +61,4 @@
 | 2026-08-27 | 只读核验并建立 CDC_SERVER、CDC_SERVER_CONFIG 两张表候选基线（DATABASE-BASELINE-SERVER-CONFIG-001）；本批准任务将两张表纳入已批准物理基线（DATABASE-BASELINE-SERVER-CONFIG-APPROVAL-001，候选事实来源提交 `175558173ce6703542e4b626aace5ceef2841ece`）；本次未执行任何 DDL、DML，未改变数据库结构或数据；此项为文档基线变化，不是数据库物理变化 | DATABASE-BASELINE-SERVER-CONFIG-001（候选）+ DATABASE-BASELINE-SERVER-CONFIG-APPROVAL-001（批准） |
 | 2026-08-29 | 已批准数据源管理 Feature 规则同步：原 R01 候选物理设计（是否约束每数据源一条扩展配置/一对一必填目标）由 `PENDING_DECISION` 关闭，明确旧候选已被已批准 Feature 规则取代；记录当前决定：第一版不新增主键、唯一约束、索引或 DDL，`(DATA_SOURCE_ID, TARGET_DATA_SOURCE_ID)` 逻辑联合唯一由后端查询校验；不改写任何已发生 DDL/DML 历史；数据库结构未改变 | DATA-SOURCE-BASELINE-IMPACT-ALIGNMENT-001（已批准业务规则向权威数据库基线同步；纯文档任务，数据库物理结构无变化） |
 | 2026-08-30 | 定向核验并修正主键物理基线：确认 `CDC_DATA_SUBSCRIBE.DATA_SUB_ID` 已是数据库真实主键（`PK_CDC_DATA_SUBSCRIBE`，PRIMARY KEY、ENABLED、NOT DEFERRABLE IMMEDIATE，唯一有效索引，LAST_DDL_TIME 2026-08-28 17:36:20）；§2 SUBSCRIBE 历史冲突行更新为“历史‘已验证’记载成立”，§3 原 D01 由 `PENDING_DECISION` 关闭并注明主键由项目侧 DDL 建立；不改写任何其他已发生 DDL/DML 历史；数据库结构未改变 | DATA-SUBSCRIPTION-REQUIREMENTS-BASELINE-001（只读核验 `DATABASE_VERIFIED`；纯文档基线修正，未执行任何 DDL） |
+| 2026-12-24 | 依据已发布报告同步物理事实，本次文档同步未操作数据库。 | [开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md) |

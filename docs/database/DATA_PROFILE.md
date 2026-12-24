@@ -1,4 +1,5 @@
 # DATA_PROFILE — 数据现状与负责人规模画像（项目数据库物理基线）
+> 2026-12-24 中心端配置增量依据为[开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)，其余核验日期沿用原记录。
 
 > 文档状态：`APPROVED`
 > 批准任务：PROJECT-DATABASE-BASELINE-APPROVAL-001
@@ -7,7 +8,7 @@
 > 核验时间：2026-08-26
 > 数据库：Oracle 19c 开发库（192.168.174.65:1521/prod.enmotech.com）
 > Schema：CDC
-> 说明：本文档是**数据画像**，不是结构基线。区分信息类型：`OBSERVED_EXACT`（数据库精确查询）、`OBSERVED_ESTIMATED`（统计信息/受控估算）、`CONFIRMED_HARD_LIMIT`（负责人确认的业务硬上限）、`CONFIRMED_EXPECTED_SCALE`（负责人确认的典型/可能量级，不构成严格上限）、`UNVERIFIED_ASSUMPTION`（未核验假设）、`PENDING_CONFIRMATION`（待项目负责人确认）、`PENDING_DECISION`（待独立设计决策）。所有当前记录数均带环境（开发库）与时间点（2026-08-26），不代表生产常态。禁止记录密码、RAW_MESSAGE、LOG_DETAIL 或敏感业务原文。
+> 说明：本文档是**数据画像**，不是结构基线。区分信息类型：`OBSERVED_EXACT`（数据库精确查询）、`OBSERVED_ESTIMATED`（统计信息/受控估算）、`CONFIRMED_HARD_LIMIT`（负责人确认的业务硬上限）、`CONFIRMED_EXPECTED_SCALE`（负责人确认的典型/可能量级，不构成严格上限）、`UNVERIFIED_ASSUMPTION`（未核验假设）、`PENDING_CONFIRMATION`（待项目负责人确认）、`PENDING_DECISION`（待独立设计决策）。所有当前记录数均带环境（开发库）与时间点（以各节为准），不代表生产常态。禁止记录密码、RAW_MESSAGE、LOG_DETAIL 或敏感业务原文。
 
 ---
 
@@ -63,6 +64,10 @@
 > 以上为开发库瞬时快照（2026-08-27），不代表生产常态，也不代表数据库允许值全集；`IS_EDITABLE` 取值分布不等于数据库合法值全集（无 CHECK 约束，见 `tables/CDC_SERVER_CONFIG.md`）。
 
 ---
+
+### 1.4 中心端配置迁移后快照（`OBSERVED_EXACT`，开发库 2026-12-24）
+
+唯一中心端 Server001，8 项、8 个不同键，6 项可编辑标记为 1，2 项为 0。分类字典共 5 行，KAFKA、PERFORMANCE、STORAGE、DDL 各 2 项，OTHER 0 项。空白和孤立分类引用均为 0。3 项含 JSON，共 8 个选项，另 5 项为空。仅 003 值修正为 500，含 008 在内的其余 7 项值与迁移前一致。以上仅描述迁移时点。
 
 ## 2. 项目负责人确认的规模描述
 
@@ -182,3 +187,4 @@
 | 2026-08-27 | 新增 §1.3 已批准待实现表快照（CDC_SERVER 精确 1 行、CDC_SERVER_CONFIG 精确 8 行，全部归属 Server001；IS_EDITABLE 1=6、0=2；SERVER_ID NULL 0、孤立引用 0、同中心端重复 CONFIG_KEY 0）；明确为开发库瞬时画像，不代表生产常态与数据库允许值全集 | DATABASE-BASELINE-SERVER-CONFIG-001（候选）+ DATABASE-BASELINE-SERVER-CONFIG-APPROVAL-001（批准） |
 | 2026-08-29 | 已批准数据源管理 Feature 规则同步：§5 EXTEND.DATA_SOURCE_ID 完整性结论更新——重复 DATA_SOURCE_ID 在源库 0..N 规则下属允许范围、13 个数据源无策略记录符合 0 条允许规则、2 条孤立仍为测试构造弱引用场景；明确未对 `(DATA_SOURCE_ID, TARGET_DATA_SOURCE_ID)` 组合是否无重复作出核验声明（本任务不重新读库）；§7.2 原 R01 一对一约束候选由 `PENDING_DECISION` 关闭并注明第一版无 DDL；保留全部 2026-08-26 实测数值不变 | DATA-SOURCE-BASELINE-IMPACT-ALIGNMENT-001（已批准业务规则向权威数据库基线同步；纯文档任务，数据库物理结构与数据无变化） |
 | 2026-08-30 | 定向核验并修正主键物理基线：确认 `CDC_DATA_SUBSCRIBE.DATA_SUB_ID` 已是数据库真实主键（`PK_CDC_DATA_SUBSCRIBE`，2026-08-28 建立，2026-08-30 只读核验 `DATABASE_VERIFIED`）；§7.2 原 D01 由 `PENDING_DECISION` 关闭，§7.3 P4 关闭记录同步更新；§5 完整性结论（12 行 0 空值 0 重复）与行数/码值画像不变 | DATA-SUBSCRIPTION-REQUIREMENTS-BASELINE-001（只读核验 `DATABASE_VERIFIED`；纯文档基线修正，数据库物理结构与数据无变化） |
+| 2026-12-24 | 补充开发库迁移后画像，保留历史快照。 | [开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md) |

@@ -1,4 +1,5 @@
 # VERIFICATION — 只读核验方法与自检清单（项目数据库物理基线）
+> 2026-12-24 中心端配置增量依据为[开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)，其余核验日期沿用原记录。
 
 > 文档状态：`APPROVED`
 > 批准任务：PROJECT-DATABASE-BASELINE-APPROVAL-001
@@ -125,6 +126,22 @@ SELECT PROPERTY_NAME, PROPERTY_VALUE FROM DATABASE_PROPERTIES WHERE PROPERTY_NAM
 SELECT DBTIMEZONE AS DB_TZ, SESSIONTIMEZONE AS SESSION_TZ FROM DUAL;
 ```
 
+### 10.1 中心端配置迁移核验（开发库）
+
+依 §2～5 对照[配置项表](tables/CDC_SERVER_CONFIG.md)和[分类表](tables/CDC_SERVER_CONFIG_CATEGORY.md)，核对 11 列与 3 列的顺序、BYTE 长度、精度、空值、默认值、主键索引和新增九条注释。以下只读统计保留未匹配项，按实际环境与核验时点解释。
+
+```sql
+SELECT COUNT(*) AS total_rows,
+       COUNT(CASE WHEN TRIM(c.category_id) IS NULL THEN 1 END) AS blank_refs,
+       COUNT(CASE WHEN TRIM(c.category_id) IS NOT NULL
+                   AND k.category_id IS NULL THEN 1 END) AS orphan_refs,
+       COUNT(c.control_config) AS defined_controls
+FROM CDC.CDC_SERVER_CONFIG c
+LEFT JOIN CDC.CDC_SERVER_CONFIG_CATEGORY k ON k.category_id = c.category_id;
+```
+
+迁移时依次为 8、0、0、3。完整核验见[后检脚本](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DB-PREPARE-001/verify_post_readonly.sql)和[开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)。该脚本依赖迁移时点与备份，日常核验不得假定业务值仍与当时一致。禁止输出配置原值。
+
 ## 11. 文档更新前后自检清单
 
 必须重新读库核验的触发条件已收窄，见 `README.md` §6；普通业务规则调整、前端开发、后端非结构性开发、常规单元测试不得仅因“涉及数据库”强制重新连接数据库。
@@ -155,3 +172,4 @@ SELECT DBTIMEZONE AS DB_TZ, SESSIONTIMEZONE AS SESSION_TZ FROM DUAL;
 | 2026-08-26 | 建立只读核验方法基线（DRAFT_PENDING_USER_REVIEW） | PROJECT-DATABASE-BASELINE-001 只读核验 |
 | 2026-08-26 | R1：同步重新读库触发条件（见 README §6）与 PENDING_DECISION 类型 | PROJECT-DATABASE-BASELINE-001-R1 修订 |
 | 2026-08-26 | 批准：项目级数据库基线正式批准收口（APPROVED） | PROJECT-DATABASE-BASELINE-APPROVAL-001 批准 |
+| 2026-12-24 | 新增分类引用及列定义核验方法。 | [开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md) |

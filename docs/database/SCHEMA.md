@@ -1,4 +1,5 @@
 # SCHEMA — CDC Schema 整体概览（项目数据库物理基线）
+> 2026-12-24 中心端配置增量依据为[开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)，其余核验日期沿用原记录。
 
 > 文档状态：`APPROVED`
 > 批准任务：PROJECT-DATABASE-BASELINE-APPROVAL-001
@@ -8,7 +9,7 @@
 > 数据库：Oracle 19c 开发库（192.168.174.65:1521/prod.enmotech.com）
 > Schema：CDC
 > 元数据来源：真实数据库只读核验（ALL_TABLES / ALL_TAB_COLUMNS / ALL_COL_COMMENTS / ALL_CONSTRAINTS / ALL_INDEXES / ALL_OBJECTS / ALL_LOBS / ALL_TAB_PARTITIONS / DATABASE_PROPERTIES / V$VERSION / V$NLS_PARAMETERS）
-> 已批准的 16 份单表物理基线分两批核验。功能读取或写入一张表，即计为使用。
+> 17 份单表基线按原两批核验与开发库迁移结果登记。功能读取或写入一张表，即计为使用。
 
 ---
 
@@ -30,7 +31,7 @@
 
 ## 2. 已批准单表基线清单
 
-下表列出首批 14 张表，中心端配置两表另列于 §2.1。
+下表列出首批 14 张表，中心端配置三表另列于 §2.1。
 
 | # | 表名 | 表注释 | 主键 | 表类型 | 当前用途 | 读写属性 | 数据维护方 | 单表文档 |
 |---|---|---|---|---|---|---|---|---|
@@ -51,16 +52,17 @@
 
 **首批共 14 份单表基线。**
 
-### 2.1 中心端配置使用的两张表
+### 2.1 中心端配置相关的三张表
 
-两表于 2026-08-27 批准物理基线。访问方式按现行 [server-config 数据库设计](../features/server-config/DATABASE.md)登记。
+登记表、配置项表于 2026-08-27 纳入基线。2026-12-24 按开发库迁移结果补充分类表与配置项五列，分类读取待后端实现。访问方式按现行 [server-config 数据库设计](../features/server-config/DATABASE.md)登记。
 
 | # | 表名 | 表注释 | 主键 | 表类型 | 当前用途 | 读写属性 | 数据维护方 | 单表文档 |
 |---|---|---|---|---|---|---|---|---|
 | 15 | CDC_SERVER | 中心端 | PK_CDC_SERVER（SERVER_ID） | 普通堆表 | 中心端登记（核验时开发库 1 行，主键 SERVER_ID） | 只读，识别唯一中心端 | `sync-server` 启动时插入（负责人确认，本仓库不可验证实现）；管理平台不维护 | [CDC_SERVER.md](tables/CDC_SERVER.md) |
 | 16 | CDC_SERVER_CONFIG | （无注释） | PK_CDC_SERVER_CONFIG（ID_SERVER_CONFIG） | 普通堆表 | 中心端配置项（核验时开发库 8 行，全部归属 Server001） | 读取并受控更新 | `server-config` 只更新通过校验的既有记录的 `CONFIG_VALUE` | [CDC_SERVER_CONFIG.md](tables/CDC_SERVER_CONFIG.md) |
+| 17 | CDC_SERVER_CONFIG_CATEGORY | 中心端配置分类 | PK_CDC_SERVER_CONFIG_CATEGORY（CATEGORY_ID） | 普通堆表 | 分类字典（开发库 5 行） | 改版后只读 | 人工维护 | [CDC_SERVER_CONFIG_CATEGORY.md](tables/CDC_SERVER_CONFIG_CATEGORY.md) |
 
-> 两批共 16 张表，每张对应一份已批准的单表物理基线。
+> 共 17 张表，每张对应一份已批准的单表物理基线。
 
 ---
 
@@ -78,12 +80,14 @@
 
 ## 4. 数据库层物理外键总体情况
 
-**本次核验在 16 张已批准单表物理基线范围内均未发现任何物理 FOREIGN KEY 约束。**
+**17 张单表基线均无物理外键，核验按下列批次进行。**
 
 - 14 张当前访问表：2026-08-26 只读核验（PROJECT-DATABASE-BASELINE-001）未发现物理外键；
 - 2 张第二批表（`CDC_SERVER`、`CDC_SERVER_CONFIG`）：2026-08-27 只读核验（DATABASE-BASELINE-SERVER-CONFIG-001）同样未发现物理外键。
 
-16 张已批准表范围内**均不设置物理外键**，这是项目确认的架构决策。数据库不强制保证引用完整性；各写入方和读取方必须在代码层处理空引用、孤立引用与无效引用。只读数据核验仅描述核验时点的实际状态，不构成持续完整性保证。跨表关系定义见 `RELATIONS.md`。
+- 2026-12-24 开发库迁移新增分类表并扩展配置项表，未添加外键，见 R17。
+
+17 张已批准表范围内**均不设置物理外键**，这是项目确认的架构决策。数据库不强制保证引用完整性；各写入方和读取方必须在代码层处理空引用、孤立引用与无效引用。只读数据核验仅描述核验时点的实际状态，不构成持续完整性保证。跨表关系定义见 `RELATIONS.md`。
 
 ---
 
@@ -135,7 +139,7 @@
 - **数据源管理已批准目标维护边界（尚未实现）**：修改 `CDC_DATA_SOURCE.DATA_SOURCE_ID` 只修改主表当前记录，不同步 `CDC_DATA_SOURCE_EXTEND.DATA_SOURCE_ID`、`TARGET_DATA_SOURCE_ID` 或其他表引用；删除源库或目标库只物理删除主表当前记录，不检查、不删除、不更新、不级联处理 `CDC_DATA_SOURCE_EXTEND` 或其他表；删除单条命名策略只删除对应的 `CDC_DATA_SOURCE_EXTEND` 行。上述目标尚未实现，当前旧候选行为（双表联写、ID 同步、级联删除）仍为真实代码事实。
 - **外部同步程序写入**：CDC_LOG_CORRECT、CDC_LOG_ERROR（写入链 `sync-server → Kafka → sync-log`，见日志查询 Feature 基线）；CDC_JOB_FAILURE_EVENT、CDC_JOB_FAILURE_HANDLE_LOG 由 `sync-client` 进程写入（项目负责人 2026-08-26 确认）。
 - **人工维护**：CDC_CLIENT_MULTIPLE（客户端登记，当前管理平台仅只读，后续计划单独开发 CRUD，尚未实现）；CDC_DATA_SUBSCRIBE（当前管理平台仅只读，后续计划单独开发 CRUD，尚未实现）；CDC_STATS_TASK_CONFIG（调度配置，启动时读取一次，修改后重启生效）。
-- 中心端配置读取 `CDC_SERVER` 识别唯一中心端，按该中心端查询 `CDC_SERVER_CONFIG`，保存时受控更新配置值。
+- 中心端配置读取 `CDC_SERVER` 识别唯一中心端，按该中心端查询 `CDC_SERVER_CONFIG`，保存时受控更新配置值。分类表与展示字段由人工维护，改版后只读。
 
 ---
 
@@ -160,3 +164,4 @@
 | 2026-08-29 | 已批准数据源管理 Feature 规则同步：§2 中 `CDC_DATA_SOURCE_EXTEND` 当前用途更新为“源库到目标库的命名策略（目标表命名策略）”；§6 管理平台写入说明区分当前旧候选实现（双表联写、一对一读取、`ROWNUM=1` 等）与批准新目标（源库 0..N、第一版无 DDL），禁止把新目标写成已实现；数据库物理结构（字段/约束/索引/可空性）无变化 | DATA-SOURCE-BASELINE-IMPACT-ALIGNMENT-001（已批准业务规则向权威数据库基线同步；纯文档任务，数据库物理结构无变化） |
 | 2026-08-29 | R1 修订：§6 补充“数据源管理已批准目标维护边界（尚未实现）”（修改数据源 ID 只改主表当前记录、删除源库/目标库只删主表当前记录且不级联、删除单条命名策略只删对应 `CDC_DATA_SOURCE_EXTEND` 行）；明确这些目标尚未实现、当前旧候选行为（双表联写、ID 同步、级联删除）仍为真实代码事实；字段、主键、约束、索引、表数、读写属性与数据维护方物理事实不变 | DATA-SOURCE-BASELINE-IMPACT-ALIGNMENT-001-R1（ChatGPT 复审 CHANGES_REQUIRED 定向修订；纯文档任务） |
 | 2026-08-30 | 定向核验并修正主键物理基线：`CDC_DATA_SUBSCRIBE` 主键由“无”更新为 `PK_CDC_DATA_SUBSCRIBE`（`DATA_SUB_ID`，只读核验 `DATABASE_VERIFIED`，LAST_DDL_TIME 2026-08-28 17:36:20）；字段、约束、索引、表数、读写属性与数据维护方物理事实不变 | DATA-SUBSCRIPTION-REQUIREMENTS-BASELINE-001（只读核验 `DATABASE_VERIFIED`；纯文档基线修正，未执行任何 DDL） |
+| 2026-12-24 | 登记第 17 张表及配置项扩展。 | [开发库迁移报告](../features/server-config/reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md) |
