@@ -17,7 +17,7 @@
 - 第 1 步材料已通过静态复审。第 2 步开发库迁移已于 2026-12-24 执行完成，前检、CTAS 备份、结构变更、初始化及 003 修正、显式提交与后检均通过，备份表 `CDC_SERVER_CONFIG_BAK_R1` 保留。24 项专项验收均为 NOT_RUN。
 
 - 第 2 步[执行报告](./reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)已发布并通过复审（515eb755）。[项目数据库基线](../../database/README.md)已同步至 [2bfdfca4](https://github.com/acmilan1982/cdc-config-platform/commit/2bfdfca4b3e9d4fc1dfc96b27f41c3b3e9387f61)。第 3 步后端 R1 已通过远端复审。第 4 步前端 R1 已通过远端复审。第 5 步开发环境 R1 已完成正常启动与只读接口/代理核验，运行报告已发布，交付时服务保持运行。视觉调整初版、R1、R2、R3 均已完成，P01～P13 已由负责人人工目测确认通过，代码及五份报告随本次交付提交。新增公共主按钮样式（方案 B），仅在中心端配置页面显式接入；保存确认弹窗采用两列布局，原值与新值纵向排列。负责人在页面执行过一次保存并观察到保存成功提示及页面状态恢复，该观察不得扩大为数据库事务专项验收通过。
-- 2026-12-25，[c7f72061](https://github.com/acmilan1982/cdc-config-platform/commit/c7f720616ab66f0c046e8cb84b8a24f545bb4141) 远端复审通过（`REVIEW_PASS`）。已同步[本轮界面规则](./UI.md#sc4-ui)及[公共主按钮使用规范](../../baseline/primary-button-visual-template/README.md)。本次复审核对代码、五份报告及引用，未重跑测试。下一步按[验收 §7](./ACCEPTANCE.md#sc-redesign-ac)执行专项验收。SC-RDAC-01～24 保持 NOT_RUN，历史 66 项验收结论不变，不得据此部署生产。外部 sync-server 兼容性仍待核实。
+- 2026-12-25，[c7f72061](https://github.com/acmilan1982/cdc-config-platform/commit/c7f720616ab66f0c046e8cb84b8a24f545bb4141) 远端复审通过（`REVIEW_PASS`）。已同步[本轮界面规则](./UI.md#sc4-ui)及[公共主按钮使用规范](../../baseline/primary-button-visual-template/README.md)。本次复审核对代码、五份报告及引用，未重跑测试。第 6 步[专项验收任务](./prompts/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001.md)已登记，按[验收 §7](./ACCEPTANCE.md#sc-redesign-ac)执行。SC-RDAC-01～24 保持 NOT_RUN，历史 66 项验收结论不变，不得据此部署生产。外部 sync-server 兼容性仍待核实。
 
 #### 本轮实施计划
 
@@ -28,7 +28,7 @@
 | 3 | 后端查询、编辑校验与保存 | 40212 汇总、003 范围、008 键、事务及接口测试通过并复审 | R1 远端复审通过（2026-12-24），真实环境联调留至第 5 步 |
 | 4 | 前端分类卡片改造 | 页面、跨组编辑、异常阻断与重载完成，构建测试通过并复审 | R1 远端复审通过（2026-12-25） |
 | 5 | 联调与视觉确认 | 接口与真实页面联调，负责人确认交互和视觉范围 | 开发环境 R1 已完成，P01～P13 视觉调整已完成（2026-12-25），负责人人工目测通过；远端复审通过，界面与公共主按钮文档已同步 |
-| 6 | 专项验收 | 对 SC-RDAC-01～24 逐项记录结果与证据，处理失败及阻断 | 24 项 NOT_RUN |
+| 6 | 专项验收 | 对 SC-RDAC-01～24 逐项记录结果与证据，处理失败及阻断 | 已登记，待执行。24 项 NOT_RUN |
 | 7 | 实现批准与基线收口 | 负责人接受后同步功能及受影响项目基线，完成一致性检查 | 未开始 |
 
 #### 已登记任务
@@ -49,6 +49,7 @@
 | 5 | [SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R1](./prompts/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R1.md) | 2026-12-25 完成 P06、P07。Agent 回报定向 96 项、全量 1383 项及构建通过，三个视口已核验只读框宽度、卡片字号及操作栏位置。代码及报告已随本次交付发布，负责人已人工目测通过；见 [R1 报告](./reports/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R1/REPORT.md)。 |
 | 5 | [SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R2](./prompts/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R2.md) | 2026-12-25 完成 P08。Agent 回报定向 102 项、全量 1389 项及构建通过，三个视口编辑前后分类行高及位置最大差为 0，保存成功重载仅隔离模拟。代码和报告已随本次交付发布，负责人已人工目测通过；见 [R2 报告](./reports/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R2/REPORT.md)。 |
 | 5 | [SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R3](./prompts/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R3.md) | 2026-12-25 完成 P09～P13：保存确认弹窗采用两列布局（配置项/变更内容），原值与新值纵向排列；按方案 B 新增显式接入的公共主按钮样式，仅在中心端配置使用。Agent 回报定向 111 项、全量 1398 项及构建通过，见 [R3 报告](./reports/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R3/REPORT.md)。代码及报告已随本次交付发布，P01～P13 负责人人工目测确认通过；负责人在页面执行过一次保存并观察到保存成功提示及页面状态恢复，不扩大为数据库事务专项验收通过。24 项专项验收仍为 NOT_RUN。 |
+| 6 | [SERVER-CONFIG-REDESIGN-ACCEPTANCE-001](./prompts/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001.md) | 2026-12-25 已登记，待执行。负责人确认 03 按固定菜单复验，09 按迁移时点核实 003 特批修正。开发现场只读，保存与异常场景隔离验证，逐项记录证据。 |
 | 建立功能入口 | [SERVER-CONFIG-README-001 · 补建功能 README](./prompts/SERVER-CONFIG-README-001.md) | 已补建功能入口并更新总索引，相对链接已核对。 |
 
 ## 当前行为与边界
