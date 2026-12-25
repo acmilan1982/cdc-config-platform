@@ -1,0 +1,74 @@
+/* 公共主操作按钮预设（全仓唯一来源）。
+ *
+ * 契约：唯一 opt-in 类为 `.app-primary-button`。在需要该视觉的组件中显式引入本文件
+ * （`import '@/styles/buttons/app-primary-button.css'`），并仅给目标按钮挂该类；
+ * 样式只命中 `.app-primary-button` 自身，不依赖任何功能祖先选择器，未挂该类的按钮
+ * 零命中、零视觉变化。本文件不覆盖全局 `.el-button`、不修改主题变量或默认主色，
+ * 不使用 `!important` / `@import`，不通过 `main.ts` 全局引入。
+ *
+ * 与 Element Plus 弹窗传送兼容：选择器不依赖组件作用域或页面祖先，弹窗传送到 body
+ * 后仍按类命中。
+ *
+ * 状态矩阵（类名/属性由 Element Plus 按钮提供，本层只负责视觉）：
+ * - 正常：背景与边框 #09090b、白字、圆角 6px、字重 500；
+ * - 悬停/聚焦：背景与边框 #27272a；
+ * - 按下：背景与边框 #18181b；
+ * - 键盘焦点：focus-visible 轮廓 2px solid #2563eb（不消除既有焦点可见性）；
+ * - 禁用（`.is-disabled`）：浅灰底 #f4f4f5、浅灰边框、清晰灰字 #71717a；
+ * - 加载（`.is-loading`）：深灰底 #52525b、白字；
+ * - 加载与禁用同时存在（`.is-loading.is-disabled`）：加载态优先；
+ * - 禁用或加载态不响应悬停/按下：正常态悬停/按下选择器以
+ *   `:not(.is-disabled):not(.is-loading)` 排除，禁用/加载规则亦显式声明悬停/按下不变色。
+ *
+ * 文案、图标、可见与禁用条件、加载态、事件与防重复提交语义均由接入组件提供；
+ * 本文件不接管任何行为。Element Plus 加载态自身的 `pointer-events` / `::before`
+ * 遮罩处理保持不变，本文件不触碰其内部实现。 */
+
+.app-primary-button:not(.is-disabled):not(.is-loading) {
+  background: #09090b;
+  border-color: #09090b;
+  color: #ffffff;
+  border-radius: 6px;
+  font-weight: 500;
+}
+
+.app-primary-button:not(.is-disabled):not(.is-loading):hover,
+.app-primary-button:not(.is-disabled):not(.is-loading):focus {
+  background: #27272a;
+  border-color: #27272a;
+  color: #ffffff;
+}
+
+.app-primary-button:not(.is-disabled):not(.is-loading):active {
+  background: #18181b;
+  border-color: #18181b;
+  color: #ffffff;
+}
+
+.app-primary-button:not(.is-disabled):not(.is-loading):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.app-primary-button.is-disabled:not(.is-loading),
+.app-primary-button.is-disabled:not(.is-loading):hover,
+.app-primary-button.is-disabled:not(.is-loading):active {
+  background: #f4f4f5;
+  border-color: #d4d4d8;
+  color: #71717a;
+  border-radius: 6px;
+  font-weight: 500;
+}
+
+.app-primary-button.is-loading:not(.is-disabled),
+.app-primary-button.is-loading:not(.is-disabled):hover,
+.app-primary-button.is-loading:not(.is-disabled):active,
+.app-primary-button.is-loading.is-disabled,
+.app-primary-button.is-loading.is-disabled:hover,
+.app-primary-button.is-loading.is-disabled:active {
+  background: #52525b;
+  border-color: #52525b;
+  color: #ffffff;
+  border-radius: 6px;
+  font-weight: 500;
+}

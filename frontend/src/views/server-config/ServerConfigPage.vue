@@ -55,7 +55,7 @@
           <div class="definition-error-actions">
             <el-button
               type="primary"
-              class="retry-load-btn"
+              class="retry-load-btn app-primary-button"
               :disabled="loading"
               :loading="loading"
               @click="reloadAfterDefinitionError"
@@ -86,7 +86,12 @@
       <el-icon class="state-icon"><WarningFilled /></el-icon>
       <p class="state-text">配置加载失败</p>
       <p class="state-desc">{{ loadError.message }}</p>
-      <el-button size="small" type="primary" class="retry-load-btn" @click="loadPage">
+      <el-button
+        size="small"
+        type="primary"
+        class="retry-load-btn app-primary-button"
+        @click="loadPage"
+      >
         重试
       </el-button>
     </div>
@@ -106,9 +111,9 @@
             <span class="meta-label">中心端 ID</span>
             <code class="server-id">{{ page.serverId }}</code>
           </span>
-          <span class="meta-item">共 {{ totalCount }} 项</span>
-          <span class="meta-item">可编辑 {{ editableCount }}</span>
-          <span class="meta-item">只读 {{ readonlyCount }}</span>
+          <span class="meta-item">共 <strong class="meta-num">{{ totalCount }}</strong> 项</span>
+          <span class="meta-item">可编辑 <strong class="meta-num">{{ editableCount }}</strong> 项</span>
+          <span class="meta-item">只读 <strong class="meta-num">{{ readonlyCount }}</strong> 项</span>
         </div>
       </header>
 
@@ -167,19 +172,23 @@
             >
               <span class="nav-name">{{ group.categoryName }}</span>
               <span class="nav-meta">
-                <span
-                  v-if="group.dirtyCount > 0"
-                  class="nav-dirty"
-                  :title="`${group.dirtyCount} 项未保存`"
-                  :aria-label="`${group.dirtyCount} 项未保存`"
-                >{{ group.dirtyCount }} 项未保存</span>
-                <span
-                  v-if="group.invalidCount > 0"
-                  class="nav-error"
-                  :title="`${group.invalidCount} 项配置值无效`"
-                  :aria-label="`${group.invalidCount} 项配置值无效`"
-                >
-                  <el-icon :size="13"><WarningFilled /></el-icon>
+                <span class="nav-dirty-slot" :class="dirtySlotClass(group.items.length)">
+                  <span
+                    v-if="group.dirtyCount > 0"
+                    class="nav-dirty"
+                    :title="`${group.dirtyCount} 项未保存`"
+                    :aria-label="`${group.dirtyCount} 项未保存`"
+                  >{{ group.dirtyCount }}</span>
+                </span>
+                <span class="nav-error-slot">
+                  <span
+                    v-if="group.invalidCount > 0"
+                    class="nav-error"
+                    :title="`${group.invalidCount} 项配置值无效`"
+                    :aria-label="`${group.invalidCount} 项配置值无效`"
+                  >
+                    <el-icon :size="13"><WarningFilled /></el-icon>
+                  </span>
                 </span>
                 <span
                   class="nav-count"
@@ -273,7 +282,7 @@
           </el-button>
           <el-button
             type="primary"
-            class="save-btn"
+            class="save-btn app-primary-button"
             :disabled="!canSave"
             :loading="saving"
             @click="openConfirm"
@@ -299,6 +308,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { InfoFilled, Loading, WarningFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import '@/styles/buttons/app-primary-button.css'
 import { fetchServerConfigPage, saveServerConfig } from '@/api/serverConfig'
 import type {
   ServerConfigItemVO,
@@ -513,6 +523,11 @@ const changes = computed<SaveChange[]>(() =>
     }
   }),
 )
+
+function dirtySlotClass(total: number): string {
+  const digits = Math.min(Math.max(String(total).length, 1), 4)
+  return `nav-dirty-slot--d${digits}`
+}
 
 function categoryClass(categoryId: string | null | undefined): string {
   switch (categoryId) {
@@ -804,14 +819,22 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* P01：仅当前页存在时把系统白卡设为纵向 flex，使短页吸底栏贴齐卡片底部内边距；
+   页面切走后 :has 不再命中，不向其他页面外溢。 */
+:global(.content-card:has(> .server-config-page)) {
+  display: flex;
+  flex-direction: column;
+}
+
 .server-config-page {
   container-type: inline-size;
   container-name: server-config;
   display: flex;
   flex-direction: column;
+  flex: 1 0 auto;
   gap: 20px;
   min-width: 0;
-  min-height: 100%;
+  min-height: 0;
 }
 
 /* ---- 状态页 ---- */
@@ -1008,7 +1031,7 @@ onBeforeUnmount(() => {
 
 .summary-title {
   margin: 0;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
   color: #0f172a;
   line-height: 1.4;
@@ -1031,18 +1054,46 @@ onBeforeUnmount(() => {
 .summary-meta {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-  font-size: 12px;
+  flex-wrap: nowrap;
+  gap: 14px;
+  font-size: 13px;
   color: #64748b;
   min-width: 0;
 }
 
 .meta-item {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex: 0 0 auto;
   min-width: 0;
+  white-space: nowrap;
+}
+
+.meta-item.meta-id {
+  flex: 0 1 auto;
+  white-space: normal;
+}
+
+.meta-item + .meta-item {
+  padding-left: 14px;
+}
+
+.meta-item + .meta-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 14px;
+  background: #e2e8f0;
+  transform: translateY(-50%);
+}
+
+.meta-num {
+  font-weight: 600;
+  color: #334155;
 }
 
 .server-id {
@@ -1131,7 +1182,7 @@ onBeforeUnmount(() => {
 /* ---- 分类导航与当前组 ---- */
 .config-workspace {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: 280px minmax(0, 1fr);
   gap: 20px;
   align-items: start;
   min-width: 0;
@@ -1151,7 +1202,7 @@ onBeforeUnmount(() => {
 
 .nav-title {
   padding: 4px 8px 8px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: #64748b;
 }
@@ -1170,13 +1221,14 @@ onBeforeUnmount(() => {
   gap: 8px;
   width: 100%;
   min-width: 0;
+  min-height: 44px;
   padding: 10px 12px;
   box-sizing: border-box;
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
   color: #475569;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.4;
   text-align: left;
@@ -1214,26 +1266,59 @@ onBeforeUnmount(() => {
 
 .nav-meta {
   flex: 0 0 auto;
-  display: inline-flex;
+  display: inline-grid;
+  grid-auto-flow: column;
   align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
   gap: 6px;
   font-size: 11px;
   font-weight: 400;
 }
 
+.nav-dirty-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.nav-dirty-slot--d1 {
+  width: 20px;
+}
+
+.nav-dirty-slot--d2 {
+  width: 28px;
+}
+
+.nav-dirty-slot--d3 {
+  width: 36px;
+}
+
+.nav-dirty-slot--d4 {
+  width: 44px;
+}
+
 .nav-dirty {
   display: inline-flex;
   align-items: center;
-  padding: 1px 6px;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  box-sizing: border-box;
   border-radius: 999px;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
-  color: #1d4ed8;
+  background: #2563eb;
+  color: #fff;
   font-size: 11px;
-  line-height: 1.5;
+  font-weight: 600;
+  line-height: 1;
   white-space: nowrap;
+}
+
+.nav-error-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
 }
 
 .nav-error {
@@ -1243,9 +1328,17 @@ onBeforeUnmount(() => {
 }
 
 .nav-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #f1f5f9;
   color: #64748b;
   font-size: 12px;
   line-height: 1.5;
+  white-space: nowrap;
 }
 
 /* 分类配色（按 categoryId，未知归 OTHER） */
@@ -1325,7 +1418,7 @@ onBeforeUnmount(() => {
 
 .category-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
   color: var(--cat-text);
   line-height: 1.4;
@@ -1359,10 +1452,10 @@ onBeforeUnmount(() => {
 }
 
 .config-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+  column-gap: 24px;
+  align-items: start;
   padding: 18px 24px;
   border-bottom: 1px solid #f1f5f9;
   min-width: 0;
@@ -1379,13 +1472,11 @@ onBeforeUnmount(() => {
 }
 
 .config-row.is-card-row {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0;
 }
 
 .row-body {
-  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -1399,8 +1490,8 @@ onBeforeUnmount(() => {
 
 .row-title {
   min-width: 0;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: 600;
   line-height: 1.5;
   color: #0f172a;
   white-space: pre-wrap;
@@ -1448,8 +1539,9 @@ onBeforeUnmount(() => {
 }
 
 .row-desc {
-  margin: 6px 0 0;
-  font-size: 13px;
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 400;
   line-height: 1.6;
   color: #64748b;
   white-space: pre-wrap;
@@ -1458,11 +1550,11 @@ onBeforeUnmount(() => {
 }
 
 .row-control {
-  flex: 0 1 320px;
-  width: min(320px, 100%);
+  width: 100%;
   min-width: 0;
   display: flex;
-  justify-content: flex-end;
+  align-items: flex-start;
+  justify-content: flex-start;
 }
 
 .row-control :deep(.config-value-editor) {
@@ -1470,13 +1562,8 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-.row-control :deep(.switch-control) {
-  margin-left: auto;
-}
-
 .row-control--full,
 .config-row.is-card-row .row-control {
-  flex: 1 1 auto;
   width: 100%;
   max-width: 100%;
   margin-top: 12px;
@@ -1487,6 +1574,7 @@ onBeforeUnmount(() => {
   position: sticky;
   bottom: 0;
   z-index: 10;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1495,8 +1583,7 @@ onBeforeUnmount(() => {
   min-height: 60px;
   padding: 12px 24px;
   box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(6px);
+  background: #fff;
   border-top: 1px solid #e2e8f0;
   margin-top: auto;
   min-width: 0;
@@ -1557,6 +1644,19 @@ onBeforeUnmount(() => {
 
 /* ---- 窄屏（按实际内容宽度） ---- */
 @container server-config (max-width: 960px) {
+  .summary-meta {
+    flex-wrap: wrap;
+    gap: 6px 14px;
+  }
+
+  .meta-item + .meta-item {
+    padding-left: 0;
+  }
+
+  .meta-item + .meta-item::before {
+    display: none;
+  }
+
   .config-workspace {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1577,20 +1677,18 @@ onBeforeUnmount(() => {
   }
 
   .config-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px;
+  }
+
+  .config-row.is-card-row {
+    row-gap: 0;
   }
 
   .row-control {
-    flex: 1 1 auto;
     width: 100%;
     max-width: 100%;
     justify-content: flex-start;
-  }
-
-  .row-control :deep(.switch-control) {
-    margin-left: 0;
   }
 }
 

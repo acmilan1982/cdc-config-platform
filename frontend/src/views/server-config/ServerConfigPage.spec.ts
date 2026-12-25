@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { MockInstance } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { mount, flushPromises } from '@vue/test-utils'
 import ElementPlus, { ElMessage } from 'element-plus'
 import type { ApiResponse } from '@/types/monitor'
@@ -22,6 +22,7 @@ vi.mock('@/api/serverConfig', () => ({
 import { fetchServerConfigPage, saveServerConfig } from '@/api/serverConfig'
 import ServerConfigPage from '@/views/server-config/ServerConfigPage.vue'
 import SaveConfirmDialog from '@/views/server-config/SaveConfirmDialog.vue'
+import type { SaveChange } from '@/views/server-config/types'
 
 const mockedFetch = vi.mocked(fetchServerConfigPage)
 const mockedSave = vi.mocked(saveServerConfig)
@@ -225,6 +226,14 @@ function navByName(w: PageWrapper, name: string) {
   const item = navItems(w).find((btn) => btn.text().includes(name))
   expect(item).toBeTruthy()
   return item!
+}
+
+function expectNavDirtyBadge(w: PageWrapper, name: string, count: number) {
+  const badge = navByName(w, name).find('.nav-dirty')
+  expect(badge.exists()).toBe(true)
+  expect(badge.text()).toBe(String(count))
+  expect(badge.attributes('title')).toBe(`${count} 项未保存`)
+  expect(badge.attributes('aria-label')).toBe(`${count} 项未保存`)
 }
 
 async function selectCategory(w: PageWrapper, name: string) {
@@ -777,7 +786,7 @@ describe('跨组编辑、撤销与分组标记（SC-RDAC-07）', () => {
     expect(rowById(w, '001').find('.row-tag--dirty').text()).toBe('已修改')
     expect(w.find('.summary-dirty-pill').text()).toBe('1 项未保存')
     expect(w.find('.group-dirty').text()).toBe('1 项未保存')
-    expect(navByName(w, 'Kafka 配置').find('.nav-dirty').text()).toBe('1 项未保存')
+    expectNavDirtyBadge(w, 'Kafka 配置', 1)
     expect(w.find('.footer-status').text()).toBe('有 1 项配置未保存')
 
     await selectCategory(w, '性能配置')
@@ -795,9 +804,9 @@ describe('跨组编辑、撤销与分组标记（SC-RDAC-07）', () => {
     expect(mockedFetch).toHaveBeenCalledTimes(1)
     expect(dialogOf(w).props('visible')).toBe(false)
     expect(w.find('.summary-dirty-pill').text()).toBe('3 项未保存')
-    expect(navByName(w, 'Kafka 配置').find('.nav-dirty').text()).toBe('1 项未保存')
-    expect(navByName(w, '性能配置').find('.nav-dirty').text()).toBe('1 项未保存')
-    expect(navByName(w, '存储配置').find('.nav-dirty').text()).toBe('1 项未保存')
+    expectNavDirtyBadge(w, 'Kafka 配置', 1)
+    expectNavDirtyBadge(w, '性能配置', 1)
+    expectNavDirtyBadge(w, '存储配置', 1)
     expect(w.find('.footer-status').text()).toBe('有 3 项配置未保存')
     expect(w.findAll('.row-tag--dirty')).toHaveLength(1)
 
@@ -2323,7 +2332,7 @@ describe('R1 P03 主键按普通字符串处理（响应式 Map）', () => {
     ).toBe('300')
     expect(rowById(w, '007').find('.switch-text').text()).toBe('已关闭')
     expect(rowById(w, '7').find('.switch-text').text()).toBe('已关闭')
-    expect(navByName(w, 'A 组').find('.nav-dirty').text()).toBe('2 项未保存')
+    expectNavDirtyBadge(w, 'A 组', 2)
 
     await rowById(w, '__proto__').find('.integer-input').setValue('')
     await flushPromises()
@@ -2356,8 +2365,8 @@ describe('R1 P03 主键按普通字符串处理（响应式 Map）', () => {
     expect(rowById(w, '007').find('.switch-text').text()).toBe('已开启')
     expect(rowById(w, '7').find('.switch-text').text()).toBe('已关闭')
     expect(rowById(w, '7').classes()).not.toContain('is-dirty')
-    expect(navByName(w, 'A 组').find('.nav-dirty').text()).toBe('2 项未保存')
-    expect(navByName(w, 'B 组').find('.nav-dirty').text()).toBe('1 项未保存')
+    expectNavDirtyBadge(w, 'A 组', 2)
+    expectNavDirtyBadge(w, 'B 组', 1)
     expect(w.find('.summary-dirty-pill').text()).toBe('3 项未保存')
 
     await w.find('.revert-btn').trigger('click')
@@ -2503,6 +2512,204 @@ describe('R1 P03 主键按普通字符串处理（响应式 Map）', () => {
   })
 })
 
+describe('R2 P08 分类导航未保存徽标固定槽位与稳定布局', () => {
+  it('未保存数为纯数字徽标并保留悬停与可访问说明，无标记时保留空槽且不显示 0', async () => {
+    mockedFetch.mockResolvedValue(success(samplePage()))
+    const w = await mountPage()
+
+    for (const name of ['Kafka 配置', '性能配置', '存储配置', 'DDL 配置']) {
+      const nav = navByName(w, name)
+      const dirtySlot = nav.find('.nav-dirty-slot')
+      expect(dirtySlot.exists()).toBe(true)
+      expect(dirtySlot.classes()).toContain('nav-dirty-slot--d1')
+      expect(dirtySlot.text()).toBe('')
+      expect(nav.find('.nav-dirty').exists()).toBe(false)
+      expect(nav.find('.nav-error-slot').exists()).toBe(true)
+      expect(nav.find('.nav-error').exists()).toBe(false)
+      const count = nav.find('.nav-count')
+      expect(count.exists()).toBe(true)
+      expect(count.attributes('title')).toBe(`共 ${count.text()} 项`)
+      expect(count.attributes('aria-label')).toBe(`共 ${count.text()} 项`)
+    }
+    expect(navByName(w, 'Kafka 配置').find('.nav-count').text()).toBe('2')
+    expect(navByName(w, 'Kafka 配置').find('.nav-count').attributes('title')).toBe('共 2 项')
+
+    // 同组 1 → 2 → 0
+    await rowById(w, '001').find('.switch-control').trigger('click')
+    await flushPromises()
+    expectNavDirtyBadge(w, 'Kafka 配置', 1)
+    expect(navByName(w, 'Kafka 配置').find('.nav-dirty').text()).toBe('1')
+    expect(navByName(w, 'Kafka 配置').find('.nav-dirty-slot').text()).toBe('1')
+
+    await rowById(w, '002').find('.switch-control').trigger('click')
+    await flushPromises()
+    expectNavDirtyBadge(w, 'Kafka 配置', 2)
+    expect(navByName(w, 'Kafka 配置').find('.nav-dirty').text()).toBe('2')
+    expect(navByName(w, '性能配置').find('.nav-dirty').exists()).toBe(false)
+
+    await rowById(w, '001').find('.switch-control').trigger('click')
+    await flushPromises()
+    expectNavDirtyBadge(w, 'Kafka 配置', 1)
+
+    await rowById(w, '002').find('.switch-control').trigger('click')
+    await flushPromises()
+    expect(navByName(w, 'Kafka 配置').find('.nav-dirty').exists()).toBe(false)
+    expect(navByName(w, 'Kafka 配置').find('.nav-dirty-slot').exists()).toBe(true)
+    expect(navByName(w, 'Kafka 配置').find('.nav-dirty-slot').text()).toBe('')
+    expect(navByName(w, 'Kafka 配置').find('.nav-count').text()).toBe('2')
+
+    // 跨组编辑后切换分类，原组未保存数仍可识别
+    await selectCategory(w, '存储配置')
+    await setRadio(w, '005', 'PLAIN')
+    expectNavDirtyBadge(w, '存储配置', 1)
+    await selectCategory(w, '性能配置')
+    expectNavDirtyBadge(w, '存储配置', 1)
+    expect(navByName(w, '性能配置').find('.nav-dirty').exists()).toBe(false)
+    expect(navByName(w, '性能配置').find('.nav-dirty-slot').text()).toBe('')
+  })
+
+  it('无效值与未保存同时出现时错误图标与数字徽标并存，槽位各自独立且计数语义不变', async () => {
+    const page = samplePage()
+    page.items[0] = { ...page.items[0], configValue: 'TRUE' }
+    mockedFetch.mockResolvedValue(success(page))
+    const w = await mountPage()
+
+    expect(navByName(w, 'Kafka 配置').find('.nav-error').exists()).toBe(true)
+    expect(navByName(w, 'Kafka 配置').find('.nav-dirty').exists()).toBe(false)
+
+    await rowById(w, '002').find('.switch-control').trigger('click')
+    await flushPromises()
+    expectNavDirtyBadge(w, 'Kafka 配置', 1)
+    expect(navByName(w, 'Kafka 配置').find('.nav-error').exists()).toBe(true)
+    expect(navByName(w, 'Kafka 配置').find('.nav-error').attributes('title')).toBe('1 项配置值无效')
+    expect(navByName(w, 'Kafka 配置').find('.nav-count').text()).toBe('2')
+    expect(navByName(w, 'Kafka 配置').find('.nav-count').attributes('title')).toBe('共 2 项')
+  })
+
+  it('按组内总数位数为未保存槽预留宽度，9→10 为纯数字徽标且不新增文本', async () => {
+    const items: ServerConfigItemVO[] = []
+    for (let i = 1; i <= 10; i += 1) {
+      items.push(
+        cfg({
+          idServerConfig: String(i).padStart(3, '0'),
+          configKey: 'auto-create-table',
+          configName: `开关 ${i}`,
+          configValue: 'false',
+          editable: true,
+          categoryId: 'KAFKA',
+          sortNo: i,
+          controlType: 'SWITCH',
+        }),
+      )
+    }
+    items.push(
+      cfg({
+        idServerConfig: '011',
+        configKey: 'other-readonly',
+        configName: '只读项',
+        configValue: 'x',
+        editable: false,
+        categoryId: 'OTHER',
+        sortNo: 1,
+        controlType: 'TEXT',
+      }),
+    )
+    const page: ServerConfigPageVO = {
+      serverId: 'Server001',
+      configCount: items.length,
+      categories: [cat('KAFKA', 'Kafka 配置', 1), cat('OTHER', '其他配置', 2)],
+      items,
+    }
+    mockedFetch.mockResolvedValue(success(page))
+    const w = await mountPage()
+
+    expect(navByName(w, 'Kafka 配置').find('.nav-dirty-slot').classes()).toContain(
+      'nav-dirty-slot--d2',
+    )
+    expect(navByName(w, '其他配置').find('.nav-dirty-slot').classes()).toContain(
+      'nav-dirty-slot--d1',
+    )
+    expect(navByName(w, 'Kafka 配置').find('.nav-count').text()).toBe('10')
+    expect(navByName(w, 'Kafka 配置').find('.nav-count').attributes('title')).toBe('共 10 项')
+
+    await toggleSwitches(w, 9)
+    expectNavDirtyBadge(w, 'Kafka 配置', 9)
+    expect(navByName(w, 'Kafka 配置').find('.nav-dirty').text()).toBe('9')
+
+    await w.findAll('.switch-control')[9].trigger('click')
+    await flushPromises()
+    expectNavDirtyBadge(w, 'Kafka 配置', 10)
+    expect(navByName(w, 'Kafka 配置').find('.nav-dirty').text()).toBe('10')
+    expect(navByName(w, 'Kafka 配置').find('.nav-dirty-slot').classes()).toContain(
+      'nav-dirty-slot--d2',
+    )
+    expect(navByName(w, 'Kafka 配置').find('.nav-dirty-slot').text()).toBe('10')
+    expect(navByName(w, 'Kafka 配置').find('.nav-error-slot').text()).toBe('')
+    expect(navByName(w, 'Kafka 配置').find('.nav-count').text()).toBe('10')
+  })
+
+  it('长分类名完整保留可自然换行，编辑未保存不改变分类名文本与徽标结构', async () => {
+    const longName = 'Kafka 配置（含超长说明：consumer group / offset / retention / cleanup policy）'
+    const page = singleGroupPage(
+      [
+        cfg({
+          idServerConfig: '001',
+          configKey: 'auto-create-table',
+          configName: '自动建表',
+          configValue: 'false',
+          editable: true,
+          categoryId: 'KAFKA',
+          sortNo: 1,
+          controlType: 'SWITCH',
+        }),
+      ],
+      longName,
+    )
+    mockedFetch.mockResolvedValue(success(page))
+    const w = await mountPage()
+
+    const nav = () => w.find('.category-nav-item')
+    expect(nav().find('.nav-name').text()).toBe(longName)
+    expect(nav().find('.nav-name').exists()).toBe(true)
+    expect(nav().find('.nav-dirty').exists()).toBe(false)
+
+    await rowById(w, '001').find('.switch-control').trigger('click')
+    await flushPromises()
+    expect(nav().find('.nav-name').text()).toBe(longName)
+    expectNavDirtyBadge(w, longName, 1)
+    expect(nav().find('.nav-count').text()).toBe('1')
+    expect(nav().find('.category-nav-item, button button').exists()).toBe(false)
+    expect(nav().attributes('aria-current')).toBe('true')
+  })
+
+  it('保存成功重载后未保存徽标消失且空槽与布局结构恢复', async () => {
+    const initial = samplePage()
+    const reloaded = samplePage()
+    reloaded.items[0] = { ...reloaded.items[0], configValue: 'false' }
+    mockedFetch.mockResolvedValueOnce(success(initial))
+    mockedFetch.mockResolvedValueOnce(success(reloaded))
+    mockedSave.mockResolvedValue(okSave())
+    const w = await mountPage()
+
+    await rowById(w, '001').find('.switch-control').trigger('click')
+    await flushPromises()
+    expectNavDirtyBadge(w, 'Kafka 配置', 1)
+
+    await clickSaveAll(w)
+    await clickConfirm(w)
+    expect(mockedSave).toHaveBeenCalledTimes(1)
+
+    expect(mockedFetch).toHaveBeenCalledTimes(2)
+    expect(w.findAll('.nav-dirty')).toHaveLength(0)
+    for (const nav of navItems(w)) {
+      expect(nav.find('.nav-dirty-slot').exists()).toBe(true)
+      expect(nav.find('.nav-dirty-slot').text()).toBe('')
+      expect(nav.find('.nav-error-slot').exists()).toBe(true)
+    }
+    expect(navByName(w, 'Kafka 配置').find('.nav-count').text()).toBe('2')
+  })
+})
+
 describe('样式结构与安全静态约束', () => {
   const pageSrc = readFileSync(
     resolve(process.cwd(), 'src/views/server-config/ServerConfigPage.vue'),
@@ -2528,7 +2735,7 @@ describe('样式结构与安全静态约束', () => {
   it('页面实现批准的关键布局与视觉 token，吸底栏不使用 fixed 或视口 left:0', () => {
     expect(pageSrc).toMatch(/container-type:\s*inline-size/)
     expect(pageSrc).toMatch(/container-name:\s*server-config/)
-    expect(pageSrc).toMatch(/grid-template-columns:\s*240px minmax\(0, 1fr\)/)
+    expect(pageSrc).toMatch(/grid-template-columns:\s*280px minmax\(0, 1fr\)/)
     expect(pageSrc).toMatch(/\.category-nav\s*\{[^}]*position:\s*sticky;[^}]*top:\s*16px;/s)
     expect(pageSrc).toMatch(/background:\s*#e6ecf3/)
     expect(pageSrc).toMatch(/width:\s*4px/)
@@ -2572,8 +2779,8 @@ describe('样式结构与安全静态约束', () => {
   })
 
   it('确认框限制宽度、列表滚动并支持长文本折行和保存锁定', () => {
-    expect(dialogSrc).toMatch(/width="min\(680px, calc\(100vw - 32px\)\)"/)
-    expect(dialogSrc).toMatch(/max-height:\s*50vh/)
+    expect(dialogSrc).toMatch(/width="min\(860px, calc\(100vw - 32px\)\)"/)
+    expect(dialogSrc).toMatch(/max-height:\s*calc\(100vh - 8vh - 24px\)/)
     expect(dialogSrc).toMatch(/overflow-y:\s*auto/)
     expect(dialogSrc).toMatch(/overflow-wrap:\s*anywhere/)
     expect(dialogSrc).toMatch(/close-on-click-modal="!saving"/)
@@ -2606,5 +2813,597 @@ describe('样式结构与安全静态约束', () => {
     expect(pageSrc).toMatch(/edits\.value\.set\(/)
     expect(pageSrc).toMatch(/edits\.value\.delete\(/)
     expect(pageSrc).toMatch(/edits\.value\.clear\(/)
+  })
+
+  it('视觉调整 P01：白卡仅在当前页纵向 flex，吸底栏贴底且不透明', () => {
+    expect(pageSrc).toMatch(
+      /:global\(\.content-card:has\(> \.server-config-page\)\)\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;/s,
+    )
+    const rootBlock = pageSrc.match(/\.server-config-page\s*\{[^}]*\}/s)?.[0] ?? ''
+    expect(rootBlock).toMatch(/flex:\s*1 0 auto/)
+    expect(rootBlock).toMatch(/min-height:\s*0/)
+    expect(pageSrc).not.toMatch(/100vh/)
+    expect(pageSrc).not.toMatch(/calc\(100vh/)
+
+    const footerBlock = pageSrc.match(/\.page-footer\s*\{[^}]*\}/s)?.[0] ?? ''
+    expect(footerBlock).toMatch(/position:\s*sticky/)
+    expect(footerBlock).toMatch(/bottom:\s*0/)
+    expect(footerBlock).toMatch(/margin-top:\s*auto/)
+    expect(footerBlock).toMatch(/background:\s*#fff/)
+    expect(footerBlock).not.toMatch(/backdrop-filter/)
+    expect(footerBlock).not.toMatch(/rgba/)
+  })
+
+  it('视觉调整 P02：宽内容区两列 58fr/42fr、控件左对齐、只读值 13px、步进器约 180px 连体', () => {
+    expect(pageSrc).toMatch(
+      /\.config-row\s*\{[^}]*grid-template-columns:\s*minmax\(0, 58fr\) minmax\(0, 42fr\);[^}]*column-gap:\s*24px;/s,
+    )
+    expect(pageSrc).toMatch(
+      /\.config-row\.is-card-row\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/s,
+    )
+    const controlBlock = pageSrc.match(/\.row-control\s*\{[^}]*\}/s)?.[0] ?? ''
+    expect(controlBlock).toMatch(/justify-content:\s*flex-start/)
+    expect(pageSrc).not.toMatch(/switch-control\)\s*\{[^}]*margin-left:\s*auto/)
+    expect(editorSrc).toMatch(/\.raw-value\s*\{[^}]*font-size:\s*13px;/s)
+    expect(editorSrc).toMatch(/\.integer-editor\s*\{[^}]*width:\s*180px;/s)
+    expect(editorSrc).toMatch(
+      /\.integer-input\s*\{[^}]*font-size:\s*14px;[^}]*text-align:\s*center;/s,
+    )
+    expect(editorSrc).toMatch(/\.integer-step--minus\s*\{[^}]*border-radius:\s*6px 0 0 6px;/s)
+    expect(editorSrc).toMatch(/\.integer-step--plus\s*\{[^}]*border-radius:\s*0 6px 6px 0;/s)
+  })
+
+  it('视觉调整 P03：页面标题 18px、分类表头 17px、配置项标题 16px/600、描述 14px 且间距 8px', () => {
+    expect(pageSrc).toMatch(/\.summary-title\s*\{[^}]*font-size:\s*18px;[^}]*font-weight:\s*600;/s)
+    expect(pageSrc).toMatch(/\.category-title\s*\{[^}]*font-size:\s*17px;[^}]*font-weight:\s*600;/s)
+    expect(pageSrc).toMatch(
+      /\.row-title\s*\{[^}]*font-size:\s*16px;[^}]*font-weight:\s*600;[^}]*line-height:\s*1\.5;[^}]*color:\s*#0f172a;/s,
+    )
+    expect(pageSrc).toMatch(
+      /\.row-desc\s*\{[^}]*margin:\s*8px 0 0;[^}]*font-size:\s*14px;[^}]*font-weight:\s*400;/s,
+    )
+    expect(editorSrc).toMatch(/\.option-label\s*\{[^}]*font-size:\s*14px;[^}]*font-weight:\s*600;/s)
+    expect(editorSrc).toMatch(/\.option-desc\s*\{[^}]*font-size:\s*14px;/s)
+    expect(editorSrc).toMatch(/\.option-card\s*\{[^}]*padding:\s*12px 14px;/s)
+  })
+
+  it('视觉调整 P04：摘要动态值 13px、数字加粗、组间细竖线且窄屏隐藏分隔符', () => {
+    const metaBlock = pageSrc.match(/\.summary-meta\s*\{[^}]*\}/s)?.[0] ?? ''
+    expect(metaBlock).toMatch(/font-size:\s*13px/)
+    expect(pageSrc).toMatch(/\.meta-num\s*\{[^}]*font-weight:\s*600;/s)
+    expect(pageSrc).toMatch(/\.meta-item \+ \.meta-item::before\s*\{[^}]*width:\s*1px;/s)
+    expect(pageSrc).toContain('{{ totalCount }}')
+    expect(pageSrc).toContain('{{ editableCount }}')
+    expect(pageSrc).toContain('{{ readonlyCount }}')
+    const narrowBlock = pageSrc.match(/@container server-config \(max-width:\s*960px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''
+    expect(narrowBlock).toMatch(/\.summary-meta\s*\{[^}]*flex-wrap:\s*wrap;/s)
+    expect(narrowBlock).toMatch(/\.meta-item \+ \.meta-item::before\s*\{[^}]*display:\s*none;/s)
+  })
+
+  it('视觉调整 P05：导航标题 13px、分类名 14px、行高至少 44px、数量浅灰徽标', () => {
+    expect(pageSrc).toMatch(/\.nav-title\s*\{[^}]*font-size:\s*13px;/s)
+    expect(pageSrc).toMatch(/\.category-nav-item\s*\{[^}]*min-height:\s*44px;[^}]*font-size:\s*14px;/s)
+    expect(pageSrc).toMatch(
+      /\.nav-count\s*\{[^}]*border-radius:\s*999px;[^}]*background:\s*#f1f5f9;/s,
+    )
+  })
+
+  it('视觉调整 P06：只读文本值框最大宽度 400px、随列收缩、换行不截断', () => {
+    const rawBlock = editorSrc.match(/\.raw-value\s*\{[^}]*\}/s)?.[0] ?? ''
+    expect(rawBlock).toMatch(/width:\s*100%;/)
+    expect(rawBlock).toMatch(/max-width:\s*400px;/)
+    expect(rawBlock).toMatch(/box-sizing:\s*border-box;/)
+    expect(rawBlock).toMatch(/font-family:[^;]*monospace/)
+    expect(rawBlock).toMatch(/background:\s*#f8fafc;/)
+    expect(rawBlock).toMatch(/white-space:\s*pre-wrap;/)
+    expect(rawBlock).toMatch(/overflow-wrap:\s*anywhere;/)
+    expect(rawBlock).toMatch(/word-break:\s*break-word;/)
+    expect(rawBlock).not.toMatch(/text-overflow:\s*ellipsis/)
+    expect(rawBlock).not.toMatch(/overflow:\s*hidden/)
+    expect(rawBlock).not.toMatch(/white-space:\s*nowrap/)
+    expect(editorSrc).toMatch(/\.raw-value:focus-visible/)
+  })
+
+  it('视觉调整 P07：枚举卡片名称/描述 14px、标签 12px，长文本可换行且同行等高', () => {
+    expect(editorSrc).toMatch(
+      /\.option-label\s*\{[^}]*font-family:[^;]*monospace;[^}]*font-size:\s*14px;[^}]*font-weight:\s*600;/s,
+    )
+    expect(editorSrc).toMatch(/\.option-desc\s*\{[^}]*font-size:\s*14px;/s)
+    const tagBlock = editorSrc.match(/\.option-tag\s*\{[^}]*\}/s)?.[0] ?? ''
+    expect(tagBlock).toMatch(/font-size:\s*12px;/)
+    expect(tagBlock).toMatch(/white-space:\s*normal;/)
+    expect(tagBlock).toMatch(/max-width:\s*100%;/)
+    expect(tagBlock).toMatch(/overflow-wrap:\s*anywhere;/)
+    expect(tagBlock).not.toMatch(/white-space:\s*nowrap/)
+    expect(editorSrc).toMatch(/\.option-grid\s*\{[^}]*align-items:\s*stretch;/s)
+    expect(editorSrc).toMatch(/\.option-top\s*\{[^}]*flex-wrap:\s*wrap;/s)
+    expect(editorSrc).toMatch(
+      /\.option-desc\s*\{[^}]*white-space:\s*pre-wrap;[^}]*overflow-wrap:\s*anywhere;/s,
+    )
+    const cardBlock = editorSrc.match(/\.option-card\s*\{[^}]*\}/s)?.[0] ?? ''
+    expect(cardBlock).not.toMatch(/(?:^|\s)(?:min-)?height:/)
+  })
+
+  it('视觉调整 P08：导航列 280px，未保存/错误/总数独立槽位与纯数字徽标', () => {
+    expect(pageSrc).toMatch(
+      /\.config-workspace\s*\{[^}]*grid-template-columns:\s*280px minmax\(0, 1fr\);/s,
+    )
+    expect(pageSrc).toMatch(/@container server-config \(max-width:\s*960px\)/)
+    expect(pageSrc).toMatch(/@container server-config \(max-width:\s*640px\)/)
+    expect(pageSrc).toMatch(
+      /\.nav-meta\s*\{[^}]*display:\s*inline-grid;[^}]*grid-auto-flow:\s*column;/s,
+    )
+    expect(pageSrc).toMatch(/\.nav-dirty-slot--d1\s*\{[^}]*width:\s*20px;/s)
+    expect(pageSrc).toMatch(/\.nav-dirty-slot--d2\s*\{[^}]*width:\s*28px;/s)
+    expect(pageSrc).toMatch(/\.nav-dirty-slot--d3\s*\{[^}]*width:\s*36px;/s)
+    expect(pageSrc).toMatch(/\.nav-dirty-slot--d4\s*\{[^}]*width:\s*44px;/s)
+    const dirtyBlock = pageSrc.match(/\.nav-dirty\s*\{[^}]*\}/s)?.[0] ?? ''
+    expect(dirtyBlock).toMatch(/border-radius:\s*999px;/)
+    expect(dirtyBlock).toMatch(/background:\s*#2563eb;/)
+    expect(dirtyBlock).toMatch(/color:\s*#fff;/)
+    expect(dirtyBlock).toMatch(/font-weight:\s*600;/)
+    expect(pageSrc).toMatch(/\.nav-error-slot\s*\{[^}]*width:\s*16px;/s)
+    expect(pageSrc).toMatch(/class="nav-dirty-slot"/)
+    expect(pageSrc).toMatch(/:class="dirtySlotClass\(group\.items\.length\)"/)
+    expect(pageSrc).toMatch(/class="nav-error-slot"/)
+    expect(pageSrc).toContain(":title=\"`${group.dirtyCount} 项未保存`\"")
+    expect(pageSrc).toContain(":aria-label=\"`${group.dirtyCount} 项未保存`\"")
+    expect(pageSrc).toContain(":title=\"`共 ${group.items.length} 项`\"")
+    expect(pageSrc).toMatch(/function dirtySlotClass\(total: number\): string/)
+    expect(pageSrc).not.toMatch(/v-html/)
+    expect(pageSrc).not.toMatch(/:style\b/)
+    const navTemplate = pageSrc.match(/<nav class="category-nav"[\s\S]*?<\/nav>/)?.[0] ?? ''
+    expect(navTemplate).toMatch(/<button[\s\S]*class="category-nav-item"[\s\S]*<\/button>/)
+    expect(navTemplate.match(/<button/g) ?? []).toHaveLength(1)
+    expect(pageSrc).toMatch(/\.nav-name\s*\{[^}]*white-space:\s*pre-wrap;[^}]*overflow-wrap:\s*anywhere;/s)
+  })
+})
+
+describe('R3 P09～P13 保存确认两列表格与公共主操作按钮', () => {
+  it('P09/P10/P11：确认弹窗以两列表格展示实际变更、数量提示与主按钮类', async () => {
+    mockedFetch.mockResolvedValue(success(samplePage()))
+    const w = await mountPage()
+
+    await rowById(w, '001').find('.switch-control').trigger('click')
+    await flushPromises()
+    await selectCategory(w, '性能配置')
+    await rowById(w, '003').find('.integer-input').setValue(' 150 ')
+    await flushPromises()
+    await setCheckbox(w, '004', 'mysql', true)
+
+    await clickSaveAll(w)
+    const dlg = dialogOf(w)
+    expect(dlg.find('.confirm-tip').text()).toBe('即将保存以下 3 项配置修改，请核对变更内容。')
+
+    const table = dlg.find('table.change-table')
+    expect(table.exists()).toBe(true)
+    expect(table.element.tagName).toBe('TABLE')
+    expect(table.findAll('thead th').map((th) => th.text())).toEqual(['配置项', '变更内容'])
+    expect(table.findAll('colgroup col')).toHaveLength(2)
+
+    const rows = table.findAll('tbody tr.change-item')
+    expect(rows).toHaveLength(3)
+    for (const row of rows) {
+      expect(row.element.tagName).toBe('TR')
+      const cells = row.findAll('td')
+      expect(cells).toHaveLength(2)
+      expect(cells[0].find('.change-name').exists()).toBe(true)
+      const valueRows = cells[1].findAll('.change-value-row')
+      expect(valueRows).toHaveLength(2)
+      expect(valueRows[0].find('.value-label').text()).toBe('原值')
+      expect(valueRows[0].find('.change-from').exists()).toBe(true)
+      expect(valueRows[1].find('.value-label').text()).toBe('新值')
+      expect(valueRows[1].find('.change-to').exists()).toBe(true)
+    }
+    expect(rows.map((r) => r.find('.change-name').text())).toEqual([
+      '自动建表',
+      '快照批次大小',
+      '实时批量写入目标库类型',
+    ])
+    expect(rows.map((r) => r.find('.change-from').text())).toEqual([
+      'true',
+      '500',
+      'doris,oracle',
+    ])
+    expect(rows.map((r) => r.find('.change-to').text())).toEqual([
+      'false',
+      '150',
+      'doris,oracle,mysql',
+    ])
+    expect(rows[0].find('.key-icon').exists()).toBe(true)
+
+    expect(dlg.find('.confirm-ok').classes()).toContain('app-primary-button')
+    expect(dlg.find('.confirm-cancel').classes()).not.toContain('app-primary-button')
+
+    await dlg.find('.confirm-cancel').trigger('click')
+    await flushPromises()
+    expect(mockedSave).not.toHaveBeenCalled()
+    expect(w.find('.summary-dirty-pill').text()).toBe('3 项未保存')
+  })
+
+  it('P09/P10：空列表无表格并展示无变更；保存中禁用且保留主按钮类', async () => {
+    const w = mount(SaveConfirmDialog, {
+      attachTo: document.body,
+      props: { visible: true, changes: [] },
+      global: { plugins: [ElementPlus] },
+    })
+    try {
+      await flushPromises()
+      expect(w.find('.confirm-tip').text()).toBe('即将保存以下 0 项配置修改，请核对变更内容。')
+      expect(w.find('.change-empty').text()).toBe('无变更')
+      expect(w.find('.change-table').exists()).toBe(false)
+      expect(w.find('.confirm-ok').classes()).toContain('app-primary-button')
+      expect(w.find('.confirm-cancel').classes()).not.toContain('app-primary-button')
+
+      await w.setProps({ saving: true })
+      await flushPromises()
+      expect(w.find('.confirm-ok').text()).toBe('保存中…')
+      expect(w.find('.confirm-ok').attributes('disabled')).toBeDefined()
+      expect(w.find('.confirm-ok').classes()).toContain('app-primary-button')
+      expect(w.find('.confirm-cancel').attributes('disabled')).toBeDefined()
+    } finally {
+      w.unmount()
+    }
+  })
+
+  it('P09：长文本、空值占位、空白换行与特殊字符原样展示且不解析 HTML', async () => {
+    const longName = '超长配置项名称'.repeat(24)
+    const longValue = 'x'.repeat(240)
+    const changes: SaveChange[] = [
+      {
+        idServerConfig: 'L-1',
+        displayName: longName,
+        configKey: 'auto-create-table',
+        fromRaw: longValue,
+        toValue: ' 前导\n换行 尾部 ',
+      },
+      {
+        idServerConfig: 'L-2',
+        displayName: '空值与特殊字符',
+        configKey: null,
+        fromRaw: '',
+        toValue: '<b>加粗</b>&"引号"',
+      },
+    ]
+    const w = mount(SaveConfirmDialog, {
+      attachTo: document.body,
+      props: { visible: true, changes },
+      global: { plugins: [ElementPlus] },
+    })
+    try {
+      await flushPromises()
+      expect(w.find('.confirm-tip').text()).toBe('即将保存以下 2 项配置修改，请核对变更内容。')
+      const rows = w.findAll('tbody tr.change-item')
+      expect(rows).toHaveLength(2)
+      expect(rows[0].find('.change-name').element.textContent).toBe(longName)
+      expect(rows[0].find('.change-from').element.textContent).toBe(longValue)
+      expect(rows[0].find('.change-to').element.textContent).toBe(' 前导\n换行 尾部 ')
+      expect(rows[0].find('.key-icon').exists()).toBe(true)
+      expect(rows[1].find('.change-from').text()).toBe('（空值）')
+      expect(rows[1].find('.change-to').element.textContent).toBe('<b>加粗</b>&"引号"')
+      expect(rows[1].find('.change-to b').exists()).toBe(false)
+      expect(rows[1].find('.key-icon').exists()).toBe(false)
+    } finally {
+      w.unmount()
+    }
+  })
+
+  it('P11：保存全部与确认保存接入公共主按钮，撤销修改与取消保持次按钮', async () => {
+    mockedFetch.mockResolvedValue(success(samplePage()))
+    const w = await mountPage()
+
+    expect(w.find('.save-btn').classes()).toContain('app-primary-button')
+    expect(w.find('.revert-btn').classes()).not.toContain('app-primary-button')
+
+    await rowById(w, '001').find('.switch-control').trigger('click')
+    await flushPromises()
+    await clickSaveAll(w)
+    expect(dialogOf(w).find('.confirm-ok').classes()).toContain('app-primary-button')
+    expect(dialogOf(w).find('.confirm-cancel').classes()).not.toContain('app-primary-button')
+  })
+
+  it('P12：重新加载与重试接入公共主按钮，重试加载保持次按钮', async () => {
+    mockedFetch.mockResolvedValueOnce(
+      controlInvalid([{ idServerConfig: '001', displayName: '自动建表', reasons: ['根类型错误'] }]),
+    )
+    const definitionWrapper = await mountPage()
+    const reloadBtn = definitionWrapper.find('.definition-error-page .retry-load-btn')
+    expect(reloadBtn.text()).toBe('重新加载')
+    expect(reloadBtn.classes()).toContain('app-primary-button')
+
+    mockedFetch.mockRejectedValueOnce(new Error('network'))
+    const failureWrapper = await mountPage()
+    const retryBtn = failureWrapper.find('.page-state .retry-load-btn')
+    expect(retryBtn.text()).toBe('重试')
+    expect(retryBtn.classes()).toContain('app-primary-button')
+
+    mockedFetch.mockResolvedValueOnce(success(samplePage()))
+    mockedSave.mockResolvedValue(okSave())
+    const pageWrapper = await mountPage()
+    await rowById(pageWrapper, '001').find('.switch-control').trigger('click')
+    await flushPromises()
+    await clickSaveAll(pageWrapper)
+    mockedFetch.mockRejectedValueOnce(new Error('net down'))
+    await clickConfirm(pageWrapper)
+    const reloadAfterSaveBtn = pageWrapper.find('.save-reload-error .retry-load-btn')
+    expect(reloadAfterSaveBtn.exists()).toBe(true)
+    expect(reloadAfterSaveBtn.text()).toBe('重试加载')
+    expect(reloadAfterSaveBtn.classes()).not.toContain('app-primary-button')
+  })
+})
+
+describe('R3 公共主操作按钮与确认弹窗静态契约', () => {
+  const srcDir = resolve(process.cwd(), 'src')
+  const primaryCssPath = join(srcDir, 'styles/buttons/app-primary-button.css')
+  const primaryCssRaw = readFileSync(primaryCssPath, 'utf8')
+  const pageSrc = readFileSync(join(srcDir, 'views/server-config/ServerConfigPage.vue'), 'utf8')
+  const dialogSrc = readFileSync(join(srcDir, 'views/server-config/SaveConfirmDialog.vue'), 'utf8')
+  const mainSrc = readFileSync(join(srcDir, 'main.ts'), 'utf8')
+
+  function stripCssComments(text: string): string {
+    return text.replace(/\/\*[\s\S]*?\*\//g, '')
+  }
+
+  function parseRules(text: string): Array<{ selector: string; body: string }> {
+    return [...stripCssComments(text).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+      selector: (m[1] ?? '').trim(),
+      body: (m[2] ?? '').trim(),
+    }))
+  }
+
+  function selectorList(selector: string): string[] {
+    return selector.split(',').map((s) => s.trim())
+  }
+
+  function findRule(
+    rules: Array<{ selector: string; body: string }>,
+    exactSelector: string,
+  ): { selector: string; body: string } {
+    const hit = rules.find((r) => selectorList(r.selector).includes(exactSelector))
+    expect(hit, `缺规则：${exactSelector}`).toBeDefined()
+    return hit!
+  }
+
+  function normCss(text: string): string {
+    return text.replace(/\s+/g, ' ').trim()
+  }
+
+  function walkFiles(dir: string, out: string[] = []): string[] {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry)
+      if (statSync(full).isDirectory()) walkFiles(full, out)
+      else out.push(full)
+    }
+    return out
+  }
+
+  const primaryCss = stripCssComments(primaryCssRaw)
+  const publicRules = parseRules(primaryCssRaw)
+  const dialogStyle = dialogSrc.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? ''
+  const dialogRules = parseRules(dialogStyle)
+
+  it('公共样式仅命中 .app-primary-button，无祖先依赖、无全局覆盖与 !important', () => {
+    expect(existsSync(primaryCssPath)).toBe(true)
+    expect(primaryCssRaw).toContain('接入')
+    expect(primaryCssRaw).toContain('状态矩阵')
+    expect(primaryCss).not.toContain('!important')
+    expect(primaryCss).not.toContain('@import')
+    expect(primaryCss).not.toContain('retry-load-btn')
+    expect(publicRules.length).toBeGreaterThanOrEqual(6)
+    for (const rule of publicRules) {
+      for (const sel of selectorList(rule.selector)) {
+        expect(sel.startsWith('.app-primary-button'), sel).toBe(true)
+        expect(sel, sel).not.toContain('.el-')
+        expect(sel, sel).not.toContain('.server-config-page')
+        expect(sel, sel).not.toContain('.save-confirm-dialog')
+        expect(sel, sel).not.toMatch(/(^|[\s,>+~])(:root|html|body|\*)([\s,>+~:.[#]|$)/)
+      }
+    }
+  })
+
+  it('公共按钮状态矩阵：正常/悬停/按下/键盘焦点/禁用/加载且加载优先', () => {
+    const normal = normCss(
+      findRule(publicRules, '.app-primary-button:not(.is-disabled):not(.is-loading)').body,
+    )
+    expect(normal).toContain('background: #09090b')
+    expect(normal).toContain('border-color: #09090b')
+    expect(normal).toContain('color: #ffffff')
+    expect(normal).toContain('border-radius: 6px')
+    expect(normal).toContain('font-weight: 500')
+
+    const hoverFocus = findRule(
+      publicRules,
+      '.app-primary-button:not(.is-disabled):not(.is-loading):hover',
+    )
+    expect(selectorList(hoverFocus.selector).sort()).toEqual(
+      [
+        '.app-primary-button:not(.is-disabled):not(.is-loading):focus',
+        '.app-primary-button:not(.is-disabled):not(.is-loading):hover',
+      ].sort(),
+    )
+    expect(normCss(hoverFocus.body)).toContain('background: #27272a')
+    expect(normCss(hoverFocus.body)).toContain('border-color: #27272a')
+
+    const active = normCss(
+      findRule(publicRules, '.app-primary-button:not(.is-disabled):not(.is-loading):active').body,
+    )
+    expect(active).toContain('background: #18181b')
+    expect(active).toContain('border-color: #18181b')
+
+    const focusVisible = normCss(
+      findRule(publicRules, '.app-primary-button:not(.is-disabled):not(.is-loading):focus-visible')
+        .body,
+    )
+    expect(focusVisible).toContain('outline: 2px solid #2563eb')
+
+    const disabled = findRule(publicRules, '.app-primary-button.is-disabled:not(.is-loading)')
+    expect(normCss(disabled.body)).toContain('background: #f4f4f5')
+    expect(normCss(disabled.body)).toContain('color: #71717a')
+    for (const rule of publicRules) {
+      for (const sel of selectorList(rule.selector)) {
+        if (sel.includes('.is-disabled') && !sel.includes('.is-loading')) {
+          expect(sel).toContain(':not(.is-loading)')
+        }
+      }
+    }
+
+    const loadingRule = publicRules.find((r) =>
+      selectorList(r.selector).includes('.app-primary-button.is-loading.is-disabled'),
+    )
+    expect(loadingRule, '缺 loading+disabled 规则').toBeDefined()
+    expect(normCss(loadingRule!.body)).toContain('background: #52525b')
+    expect(normCss(loadingRule!.body)).toContain('color: #ffffff')
+  })
+
+  it('接入范围：仅中心端配置两组件显式引入并挂类，main.ts 与其他页面零污染', () => {
+    expect(pageSrc).toContain("import '@/styles/buttons/app-primary-button.css'")
+    expect(dialogSrc).toContain("import '@/styles/buttons/app-primary-button.css'")
+    expect(mainSrc).not.toContain('app-primary-button')
+    expect(mainSrc).not.toContain('styles/buttons')
+
+    const viewVueFiles = walkFiles(join(srcDir, 'views')).filter((file) => file.endsWith('.vue'))
+    const users = viewVueFiles
+      .filter((file) => readFileSync(file, 'utf8').includes('app-primary-button'))
+      .map((file) => file.slice(srcDir.length + 1).replace(/\\/g, '/'))
+      .sort()
+    expect(users).toEqual([
+      'views/server-config/SaveConfirmDialog.vue',
+      'views/server-config/ServerConfigPage.vue',
+    ])
+    const importers = viewVueFiles
+      .filter((file) =>
+        readFileSync(file, 'utf8').includes('styles/buttons/app-primary-button.css'),
+      )
+      .map((file) => file.slice(srcDir.length + 1).replace(/\\/g, '/'))
+      .sort()
+    expect(importers).toEqual(users)
+
+    expect(pageSrc.match(/class="retry-load-btn app-primary-button"/g) ?? []).toHaveLength(2)
+    expect(pageSrc).toMatch(/class="retry-load-btn app-primary-button"[\s\S]*?重新加载/)
+    expect(pageSrc).toMatch(/class="retry-load-btn app-primary-button"[\s\S]*?重试\s*</)
+    expect(pageSrc.match(/class="save-btn app-primary-button"/g) ?? []).toHaveLength(1)
+    expect(pageSrc).toMatch(/<el-button class="revert-btn" :disabled="!canRevert" @click="revert">/)
+
+    const reloadErrorBlock =
+      pageSrc.match(/<div v-if="reloadFailedAfterSave"[\s\S]*?<\/div>/)?.[0] ?? ''
+    expect(reloadErrorBlock).toContain('重试加载')
+    expect(reloadErrorBlock).toMatch(/class="retry-load-btn"/)
+    expect(reloadErrorBlock).not.toContain('app-primary-button')
+
+    expect(dialogSrc).toMatch(/class="confirm-ok app-primary-button"/)
+    expect(dialogSrc).toMatch(/class="confirm-cancel"/)
+    expect(dialogSrc).not.toContain('confirm-cancel app-primary-button')
+  })
+
+  it('P09/P10/P13：两列语义表格、比例、行高、表头、悬停与滚动样式契约', () => {
+    expect(dialogSrc).toMatch(/width="min\(860px, calc\(100vw - 32px\)\)"/)
+    expect(dialogSrc).toMatch(/:title="'确认保存'"/)
+    expect(dialogSrc).toContain('即将保存以下 {{ changes.length }} 项配置修改，请核对变更内容。')
+    expect(dialogSrc).toMatch(/<table class="change-table">/)
+    const headTexts = [...dialogSrc.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((m) => m[1])
+    expect(headTexts).toEqual(['配置项', '变更内容'])
+    expect(dialogSrc.match(/<col\b/g) ?? []).toHaveLength(2)
+    expect(dialogSrc).toContain('scope="col"')
+    expect(dialogSrc).toMatch(/close-on-click-modal="!saving"/)
+    expect(dialogSrc).toMatch(/close-on-press-escape="!saving"/)
+    expect(dialogSrc).toMatch(/show-close="!saving"/)
+    expect(dialogSrc).toMatch(/:disabled="saving"/)
+
+    for (const rule of dialogRules) {
+      for (const sel of selectorList(rule.selector)) {
+        expect(sel.startsWith('.save-confirm-dialog'), sel).toBe(true)
+      }
+    }
+    expect(dialogStyle).not.toContain('!important')
+
+    const dialogRoot = normCss(findRule(dialogRules, '.save-confirm-dialog').body)
+    expect(dialogRoot).toContain('display: flex')
+    expect(dialogRoot).toContain('flex-direction: column')
+    expect(dialogRoot).toContain('max-height: calc(100vh - 8vh - 24px)')
+
+    const title = normCss(findRule(dialogRules, '.save-confirm-dialog .el-dialog__title').body)
+    expect(title).toContain('font-size: 18px')
+    expect(title).toContain('font-weight: 600')
+
+    const body = normCss(findRule(dialogRules, '.save-confirm-dialog .el-dialog__body').body)
+    expect(body).toContain('min-height: 0')
+    expect(body).toContain('overflow: hidden')
+    const wrap = normCss(findRule(dialogRules, '.save-confirm-dialog .change-table-wrap').body)
+    expect(wrap).toContain('overflow-y: auto')
+    expect(wrap).toContain('min-height: 0')
+
+    const table = normCss(findRule(dialogRules, '.save-confirm-dialog .change-table').body)
+    expect(table).toContain('table-layout: fixed')
+    expect(table).toContain('width: 100%')
+    expect(normCss(findRule(dialogRules, '.save-confirm-dialog .change-col--name').body)).toContain(
+      'width: 40%',
+    )
+    expect(
+      normCss(findRule(dialogRules, '.save-confirm-dialog .change-col--detail').body),
+    ).toContain('width: 60%')
+
+    const th = normCss(findRule(dialogRules, '.save-confirm-dialog .change-th').body)
+    expect(th).toContain('position: sticky')
+    expect(th).toContain('top: 0')
+    expect(th).toContain('background: #ffffff')
+    expect(th).toContain('color: #0f172a')
+    expect(th).toContain('font-size: 14px')
+    expect(th).toContain('font-weight: 600')
+    expect(th).toContain('border-bottom: 1px solid #e2e8f0')
+
+    expect(normCss(findRule(dialogRules, '.save-confirm-dialog .change-item').body)).toContain(
+      'height: 64px',
+    )
+    expect(
+      normCss(findRule(dialogRules, '.save-confirm-dialog .change-item:hover > .change-cell').body),
+    ).toContain('background: #f4f4f5')
+
+    const cell = normCss(findRule(dialogRules, '.save-confirm-dialog .change-cell').body)
+    expect(cell).toContain('vertical-align: middle')
+    expect(cell).not.toContain('text-overflow')
+    expect(cell).not.toContain('overflow: hidden')
+
+    const name = normCss(findRule(dialogRules, '.save-confirm-dialog .change-name').body)
+    expect(name).toContain('font-size: 15px')
+    expect(name).toContain('font-weight: 600')
+    expect(name).toContain('white-space: pre-wrap')
+    expect(name).toContain('overflow-wrap: anywhere')
+    expect(name).not.toContain('text-overflow')
+    expect(name).not.toContain('white-space: nowrap')
+
+    const valueRow = normCss(findRule(dialogRules, '.save-confirm-dialog .change-value-row').body)
+    expect(valueRow).toContain('display: flex')
+    expect(valueRow).toContain('align-items: flex-start')
+    const label = normCss(findRule(dialogRules, '.save-confirm-dialog .value-label').body)
+    expect(label).toContain('flex: 0 0 32px')
+    expect(label).toContain('width: 32px')
+
+    const fromTo = normCss(findRule(dialogRules, '.save-confirm-dialog .change-from').body)
+    expect(fromTo).toContain('font-family:')
+    expect(fromTo).toContain('monospace')
+    expect(fromTo).toContain('font-size: 14px')
+    expect(fromTo).toContain('white-space: pre-wrap')
+    expect(fromTo).toContain('overflow-wrap: anywhere')
+    expect(fromTo).not.toContain('text-overflow')
+    expect(fromTo).not.toContain('white-space: nowrap')
+
+    const fromColor = normCss(
+      dialogRules
+        .filter((r) => selectorList(r.selector).includes('.save-confirm-dialog .change-from'))
+        .map((r) => r.body)
+        .join(' '),
+    )
+    expect(fromColor).toContain('color: #475569')
+    const to = normCss(
+      dialogRules
+        .filter((r) => selectorList(r.selector).includes('.save-confirm-dialog .change-to'))
+        .map((r) => r.body)
+        .join(' '),
+    )
+    expect(to).toContain('color: #1d4ed8')
+    expect(to).toContain('font-weight: 700')
+    expect(to).toContain('font-size: 14px')
+    expect(dialogStyle).not.toContain('text-overflow')
+    expect(dialogStyle).not.toMatch(/\.change-(?:from|to)\s*\{[^}]*white-space:\s*nowrap/s)
   })
 })

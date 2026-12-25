@@ -365,7 +365,7 @@ function onIntegerInput(event: Event) {
 .raw-value {
   display: block;
   width: 100%;
-  max-width: 100%;
+  max-width: 400px;
   padding: 4px 10px;
   box-sizing: border-box;
   border: 1px solid #e2e8f0;
@@ -373,11 +373,11 @@ function onIntegerInput(event: Event) {
   background: #f8fafc;
   color: #334155;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   cursor: default;
   outline: none;
 }
@@ -462,6 +462,7 @@ function onIntegerInput(event: Event) {
 /* ---- RADIO / CHECKBOX ---- */
 .option-grid {
   display: grid;
+  align-items: stretch;
   gap: 8px;
   width: 100%;
   min-width: 0;
@@ -486,7 +487,7 @@ function onIntegerInput(event: Event) {
   row-gap: 4px;
   align-items: center;
   min-width: 0;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
   background: #fff;
@@ -604,9 +605,10 @@ function onIntegerInput(event: Event) {
 }
 
 .option-label {
+  min-width: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
   color: #0f172a;
   overflow-wrap: anywhere;
 }
@@ -614,12 +616,16 @@ function onIntegerInput(event: Event) {
 .option-tag {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   padding: 1px 6px;
+  box-sizing: border-box;
   border: 1px solid transparent;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .option-tag--success {
@@ -654,37 +660,45 @@ function onIntegerInput(event: Event) {
 
 .option-desc {
   grid-area: desc;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.5;
   color: #64748b;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-/* ---- INTEGER ---- */
+/* ---- INTEGER：约 180px 的连体步进器，输入居中 14px ---- */
 .integer-editor {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: stretch;
+  width: 180px;
+  max-width: 100%;
+  gap: 0;
   min-width: 0;
 }
 
 .integer-input {
-  width: 100%;
+  flex: 1 1 auto;
+  width: auto;
   min-width: 0;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 8px;
   box-sizing: border-box;
   border: 1px solid #cbd5e1;
-  border-radius: 6px;
+  border-left: none;
+  border-right: none;
+  border-radius: 0;
   background: #fff;
   color: #0f172a;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
-  font-size: 13px;
+  font-size: 14px;
+  text-align: center;
   outline: none;
 }
 
 .integer-input:focus-visible {
+  position: relative;
+  z-index: 1;
   border-color: #2563eb;
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
 }
@@ -697,10 +711,11 @@ function onIntegerInput(event: Event) {
 
 .integer-step {
   flex: 0 0 auto;
-  width: 32px;
+  width: 36px;
   height: 32px;
+  padding: 0;
   border: 1px solid #cbd5e1;
-  border-radius: 6px;
+  border-radius: 0;
   background: #fff;
   color: #334155;
   font-size: 16px;
@@ -709,7 +724,17 @@ function onIntegerInput(event: Event) {
   outline: none;
 }
 
+.integer-step--minus {
+  border-radius: 6px 0 0 6px;
+}
+
+.integer-step--plus {
+  border-radius: 0 6px 6px 0;
+}
+
 .integer-step:focus-visible {
+  position: relative;
+  z-index: 1;
   border-color: #2563eb;
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
 }
