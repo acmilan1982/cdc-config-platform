@@ -16,7 +16,7 @@
 - 2026-12-24，项目负责人批准[详细设计版本 429140a6](https://github.com/acmilan1982/cdc-config-platform/commit/429140a6b7005783ff353d12982bcf6269cb3aca)（`429140a6b7005783ff353d12982bcf6269cb3aca`）。批准任务为 `SERVER-CONFIG-REDESIGN-DESIGN-APPROVAL-001`。批准范围（`APPROVED`）包括[总体设计 §20](./DESIGN.md#sc4-design)、[数据库 §19](./DATABASE.md#sc4-database)、[接口 §12](./API.md#sc4-api)和[界面 §21](./UI.md#sc4-ui)。项目级基线影响见数据库 §19.5，尚未改写物理现状。
 - 第 1 步材料已通过静态复审。第 2 步开发库迁移已于 2026-12-24 执行完成，前检、CTAS 备份、结构变更、初始化及 003 修正、显式提交与后检均通过，备份表 `CDC_SERVER_CONFIG_BAK_R1` 保留。24 项专项验收均为 NOT_RUN。
 
-- 第 2 步[执行报告](./reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)已发布并通过复审（515eb755）。[项目数据库基线](../../database/README.md)已同步至 [2bfdfca4](https://github.com/acmilan1982/cdc-config-platform/commit/2bfdfca4b3e9d4fc1dfc96b27f41c3b3e9387f61)。第 3 步后端 R1 已通过远端复审。第 4 步前端 R1 已通过远端复审。第 5 步按 R1 正常启动开发环境，初版未执行、已被替代。R1 已完成开发环境启动与只读核验，报告仍在开发机。收到四个分类的 Chrome 截图，已登记视觉调整，待本地预览和负责人确认，不得据此部署生产。外部 sync-server 兼容性仍待核实。
+- 第 2 步[执行报告](./reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)已发布并通过复审（515eb755）。[项目数据库基线](../../database/README.md)已同步至 [2bfdfca4](https://github.com/acmilan1982/cdc-config-platform/commit/2bfdfca4b3e9d4fc1dfc96b27f41c3b3e9387f61)。第 3 步后端 R1 已通过远端复审。第 4 步前端 R1 已通过远端复审。第 5 步按 R1 正常启动开发环境，初版未执行、已被替代。R1 已完成开发环境启动与只读核验，报告仍在开发机。P01～P05 已在开发机预览，负责人查看四组截图后同意追加 P06、P07。视觉调整 R1 已登记，待执行和复验，不得据此部署生产。外部 sync-server 兼容性仍待核实。
 
 #### 本轮实施计划
 
@@ -26,7 +26,7 @@
 | 2 | 开发库迁移与初始化 | 单独批准后先完成开发库 CTAS 全表备份并核对，再完成结构、文案、JSON、003 定向修正及其余原值未变复核 | 已完成（2026-12-24），见执行报告 |
 | 3 | 后端查询、编辑校验与保存 | 40212 汇总、003 范围、008 键、事务及接口测试通过并复审 | R1 远端复审通过（2026-12-24），真实环境联调留至第 5 步 |
 | 4 | 前端分类卡片改造 | 页面、跨组编辑、异常阻断与重载完成，构建测试通过并复审 | R1 远端复审通过（2026-12-25） |
-| 5 | 联调与视觉确认 | 接口与真实页面联调，负责人确认交互和视觉范围 | R1 已启动并通过查询核验，视觉调整已登记，待预览和人工确认 |
+| 5 | 联调与视觉确认 | 接口与真实页面联调，负责人确认交互和视觉范围 | 启动及查询核验完成，P01～P05 已本地预览，待视觉调整 R1 和人工复验 |
 | 6 | 专项验收 | 对 SC-RDAC-01～24 逐项记录结果与证据，处理失败及阻断 | 24 项 NOT_RUN |
 | 7 | 实现批准与基线收口 | 负责人接受后同步功能及受影响项目基线，完成一致性检查 | 未开始 |
 
@@ -44,7 +44,8 @@
 | 4 | [SERVER-CONFIG-REDESIGN-FRONTEND-001-R1](./prompts/SERVER-CONFIG-REDESIGN-FRONTEND-001-R1.md) | 2026-12-24 完成本地 P01～P03 修正、回归测试、全量测试与构建，见 [R1 报告](./reports/SERVER-CONFIG-REDESIGN-FRONTEND-001-R1/REPORT.md)。定向 89 项、全量 1376 项测试通过，`npm run build` 通过；未接真实库/接口、未启停服务，未改后端及公共模块。2026-12-25 [b44f99ee](https://github.com/acmilan1982/cdc-config-platform/commit/b44f99eec6341c62475975c40895dc7575308baf) 远端复审 REVIEW_PASS，24 项专项验收保持 NOT_RUN。 |
 | 5 | [SERVER-CONFIG-REDESIGN-DEV-RUNTIME-001](./prompts/SERVER-CONFIG-REDESIGN-DEV-RUNTIME-001.md) | 2026-12-25 初版未执行，已由下方 R1 完整替代，不再下发。 |
 | 5 | [SERVER-CONFIG-REDESIGN-DEV-RUNTIME-001-R1](./prompts/SERVER-CONFIG-REDESIGN-DEV-RUNTIME-001-R1.md) | 2026-12-25 已按开发配置正常启动，后端直连和前端代理只读核验通过。运行报告尚未发布，未代负责人保存。 |
-| 5 | [SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001](./prompts/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001.md) | 2026-12-25 根据四张截图登记 P01～P05。仅本地预览，待负责人确认后再同步视觉基线。24 项专项验收仍为 NOT_RUN。 |
+| 5 | [SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001](./prompts/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001.md) | 2026-12-25 P01～P05 已本地实现。Agent 回报定向 94 项、全量 1381 项及构建通过，三种视口四组按钮中心 Y 最大差均为 0。代码及报告未发布。负责人查看四组截图后同意追加下方 R1。 |
+| 5 | [SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R1](./prompts/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R1.md) | 2026-12-25 已登记，待执行。P06 限制只读文本宽度，P07 放大枚举卡片文字。保留原现场，待负责人复验后再同步视觉基线。24 项专项验收仍为 NOT_RUN。 |
 | 建立功能入口 | [SERVER-CONFIG-README-001 · 补建功能 README](./prompts/SERVER-CONFIG-README-001.md) | 已补建功能入口并更新总索引，相对链接已核对。 |
 
 ## 当前行为与边界
