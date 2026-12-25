@@ -8,15 +8,16 @@
 
 ### 2026-12-24 分类卡片改版（需求、验收标准与详细设计已批准）
 
-阶段 5 已完成。本轮需求与验收依据为[需求 §21](./REQUIREMENTS.md#sc-redesign)与[验收 §7](./ACCEPTANCE.md#sc-redesign-ac)。下方当前行为及原有任务记录仍对应已接受版本。
+第 5 步已完成，下一步为第 6 步专项验收。本轮需求与验收依据为[需求 §21](./REQUIREMENTS.md#sc-redesign)与[验收 §7](./ACCEPTANCE.md#sc-redesign-ac)。本轮界面以[UI §21](./UI.md#sc4-ui)为准。2026-08-29 的验收结论只适用于旧版。
 
 - 迁移前初查阶段已收到开发库只读核验结果，8 条记录均属于 Server001。未读取配置值，当时尚未核验 003、008 的存量值兼容性。后续结果见第 2 步。
 - 本轮需求包括增加分类表及五个展示字段，调整 003 上限和 008 配置键。任一控件配置异常时整页显示错误，禁止弹窗和部分展示。
-- 2026-12-24，项目负责人批准提交 [a51e19eb](https://github.com/acmilan1982/cdc-config-platform/commit/a51e19eb53bfc62a679e505b0e3e730590cc4beb)（`a51e19eb53bfc62a679e505b0e3e730590cc4beb`）中的需求 §21 和验收标准 §7。批准任务为 `SERVER-CONFIG-REDESIGN-BASELINE-APPROVAL-001`。本次批准仅覆盖需求与验收标准，详细设计待审，实施未开始，24 项专项验收均为 `NOT_RUN`。
-- 2026-12-24，项目负责人批准[详细设计版本 429140a6](https://github.com/acmilan1982/cdc-config-platform/commit/429140a6b7005783ff353d12982bcf6269cb3aca)（`429140a6b7005783ff353d12982bcf6269cb3aca`）。批准任务为 `SERVER-CONFIG-REDESIGN-DESIGN-APPROVAL-001`。批准范围（`APPROVED`）包括[总体设计 §20](./DESIGN.md#sc4-design)、[数据库 §19](./DATABASE.md#sc4-database)、[接口 §12](./API.md#sc4-api)和[界面 §21](./UI.md#sc4-ui)。项目级基线影响见数据库 §19.5，尚未改写物理现状。
+- 2026-12-24，项目负责人批准提交 [a51e19eb](https://github.com/acmilan1982/cdc-config-platform/commit/a51e19eb53bfc62a679e505b0e3e730590cc4beb)（`a51e19eb53bfc62a679e505b0e3e730590cc4beb`）中的需求 §21 和验收标准 §7。批准任务为 `SERVER-CONFIG-REDESIGN-BASELINE-APPROVAL-001`。当时仅批准需求与验收标准，详细设计待审，实施未开始，24 项专项验收均为 `NOT_RUN`。
+- 2026-12-24，项目负责人批准[详细设计版本 429140a6](https://github.com/acmilan1982/cdc-config-platform/commit/429140a6b7005783ff353d12982bcf6269cb3aca)（`429140a6b7005783ff353d12982bcf6269cb3aca`）。批准任务为 `SERVER-CONFIG-REDESIGN-DESIGN-APPROVAL-001`。批准范围（`APPROVED`）包括[总体设计 §20](./DESIGN.md#sc4-design)、[数据库 §19](./DATABASE.md#sc4-database)、[接口 §12](./API.md#sc4-api)和[界面 §21](./UI.md#sc4-ui)。项目级基线影响见数据库 §19.5，批准设计时尚未改写物理现状。
 - 第 1 步材料已通过静态复审。第 2 步开发库迁移已于 2026-12-24 执行完成，前检、CTAS 备份、结构变更、初始化及 003 修正、显式提交与后检均通过，备份表 `CDC_SERVER_CONFIG_BAK_R1` 保留。24 项专项验收均为 NOT_RUN。
 
-- 第 2 步[执行报告](./reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)已发布并通过复审（515eb755）。[项目数据库基线](../../database/README.md)已同步至 [2bfdfca4](https://github.com/acmilan1982/cdc-config-platform/commit/2bfdfca4b3e9d4fc1dfc96b27f41c3b3e9387f61)。第 3 步后端 R1 已通过远端复审。第 4 步前端 R1 已通过远端复审。第 5 步开发环境 R1 已完成正常启动与只读接口/代理核验，运行报告已发布，服务保持运行；视觉调整初版、R1、R2、R3 均已完成，P01～P13 已由负责人人工目测确认通过，代码及五份报告随本次交付提交。新增公共主按钮样式（方案 B），仅在中心端配置页面显式接入；保存确认弹窗采用两列布局，原值与新值纵向排列。负责人在页面执行过一次保存并观察到保存成功提示及页面状态恢复，该观察不得扩大为数据库事务专项验收通过。下一步为远端代码复审、相关基线同步及专项验收。SC-RDAC-01～24 保持 NOT_RUN，历史 66 项验收结论不变，不得据此部署生产。外部 sync-server 兼容性仍待核实。
+- 第 2 步[执行报告](./reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)已发布并通过复审（515eb755）。[项目数据库基线](../../database/README.md)已同步至 [2bfdfca4](https://github.com/acmilan1982/cdc-config-platform/commit/2bfdfca4b3e9d4fc1dfc96b27f41c3b3e9387f61)。第 3 步后端 R1 已通过远端复审。第 4 步前端 R1 已通过远端复审。第 5 步开发环境 R1 已完成正常启动与只读接口/代理核验，运行报告已发布，交付时服务保持运行。视觉调整初版、R1、R2、R3 均已完成，P01～P13 已由负责人人工目测确认通过，代码及五份报告随本次交付提交。新增公共主按钮样式（方案 B），仅在中心端配置页面显式接入；保存确认弹窗采用两列布局，原值与新值纵向排列。负责人在页面执行过一次保存并观察到保存成功提示及页面状态恢复，该观察不得扩大为数据库事务专项验收通过。
+- 2026-12-25，[c7f72061](https://github.com/acmilan1982/cdc-config-platform/commit/c7f720616ab66f0c046e8cb84b8a24f545bb4141) 远端复审通过（`REVIEW_PASS`）。已同步[本轮界面规则](./UI.md#sc4-ui)及[公共主按钮使用规范](../../baseline/primary-button-visual-template/README.md)。本次复审核对代码、五份报告及引用，未重跑测试。下一步按[验收 §7](./ACCEPTANCE.md#sc-redesign-ac)执行专项验收。SC-RDAC-01～24 保持 NOT_RUN，历史 66 项验收结论不变，不得据此部署生产。外部 sync-server 兼容性仍待核实。
 
 #### 本轮实施计划
 
@@ -26,7 +27,7 @@
 | 2 | 开发库迁移与初始化 | 单独批准后先完成开发库 CTAS 全表备份并核对，再完成结构、文案、JSON、003 定向修正及其余原值未变复核 | 已完成（2026-12-24），见执行报告 |
 | 3 | 后端查询、编辑校验与保存 | 40212 汇总、003 范围、008 键、事务及接口测试通过并复审 | R1 远端复审通过（2026-12-24），真实环境联调留至第 5 步 |
 | 4 | 前端分类卡片改造 | 页面、跨组编辑、异常阻断与重载完成，构建测试通过并复审 | R1 远端复审通过（2026-12-25） |
-| 5 | 联调与视觉确认 | 接口与真实页面联调，负责人确认交互和视觉范围 | 开发环境 R1 已完成，P01～P13 视觉调整已完成（2026-12-25），负责人人工目测通过；下一步远端代码复审、相关基线同步及专项验收 |
+| 5 | 联调与视觉确认 | 接口与真实页面联调，负责人确认交互和视觉范围 | 开发环境 R1 已完成，P01～P13 视觉调整已完成（2026-12-25），负责人人工目测通过；远端复审通过，界面与公共主按钮文档已同步 |
 | 6 | 专项验收 | 对 SC-RDAC-01～24 逐项记录结果与证据，处理失败及阻断 | 24 项 NOT_RUN |
 | 7 | 实现批准与基线收口 | 负责人接受后同步功能及受影响项目基线，完成一致性检查 | 未开始 |
 
@@ -52,6 +53,10 @@
 
 ## 当前行为与边界
 
+分类卡片改版按[需求 §21](./REQUIREMENTS.md#sc-redesign)分组、排序和校验，页面交互见[UI §21](./UI.md#sc4-ui)。
+
+以下三条仅记录 2026-08-29 已接受版本的行为。
+
 - 页面从 `CDC_SERVER` 确定唯一中心端，按其 `SERVER_ID` 读取 `CDC_SERVER_CONFIG`，并按 `ID_SERVER_CONFIG` 升序展示。
 - 只读配置仅展示；可编辑配置只允许修改 `CONFIG_VALUE`。具体配置键的编辑条件和允许值见[需求基线 §10–12](./REQUIREMENTS.md)。
 - 保存时服务端逐项重查配置归属、可编辑性和值。整批在一个事务中保存，任一项失败则整批回滚。见[数据库设计 §11](./DATABASE.md)。
@@ -72,6 +77,9 @@
 | 位置 | 用途 |
 |---|---|
 | [ServerConfigPage.vue](../../../frontend/src/views/server-config/ServerConfigPage.vue) | 页面展示、配置编辑与保存交互 |
+| [ConfigValueEditor.vue](../../../frontend/src/views/server-config/ConfigValueEditor.vue) | 只读值、开关、数字及选项卡片 |
+| [SaveConfirmDialog.vue](../../../frontend/src/views/server-config/SaveConfirmDialog.vue) | 两列变更明细、原值与新值纵向对齐 |
+| [公共主按钮](../../baseline/primary-button-visual-template/README.md) | 接入方式、视觉状态及后续复用检查 |
 | [serverConfig.ts](../../../frontend/src/api/serverConfig.ts) | 前端查询与保存请求 |
 | [ServerConfigController.java](../../../backend/src/main/java/com/bsoft/cdcconfig/serverconfig/controller/ServerConfigController.java) | `GET /api/server-config` 和 `POST /api/server-config/save` |
 | [ServerConfigServiceImpl.java](../../../backend/src/main/java/com/bsoft/cdcconfig/serverconfig/service/impl/ServerConfigServiceImpl.java) | 服务端加载、校验及事务保存 |

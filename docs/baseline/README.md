@@ -48,6 +48,7 @@
 | 只读查询列表页的布局、查询、刷新和公共交互 | [查询列表页模板](./query-list-page-template/README.md) | 命中 [CLAUDE.md](../../CLAUDE.md) §3.4 时，还须完整读取[公共组件设计](./query-list-page-template/SHARED_COMPONENT_DESIGN.md)和[迁移清单](./query-list-page-template/MIGRATION.md)。 |
 | 页面主表格的表头、行高、间距和长文本 | [列表表格视觉模板](./list-table-visual-template/README.md) | 按表格区域评估视觉规则和可选样式，适用于管理页或查询页的主表格。 |
 | 新增／编辑业务主弹窗的标签、主提交按钮和字段错误提示 | [新增／编辑弹窗视觉模板](./create-edit-dialog-visual-template/README.md) | 核对主弹窗的适用范围。删除确认框和业务子弹窗另行评估。 |
+| 页面主操作、业务确认弹窗主按钮或异常页主重试操作 | [公共主操作按钮样式](./primary-button-visual-template/README.md) | 显式引入 CSS 并为目标按钮添加 `.app-primary-button`。当前仅中心端配置接入。既有新增、编辑按钮沿用各自模板，扩展前核对接入范围测试。 |
 
 管理列表模板的整体基线状态为 `NOT_APPROVED`。探针端管理与数据源管理主列表各自接入的指定样式已通过负责人视觉验收。其他页面接入前，须单独评估适用项并取得负责人授权。
 
