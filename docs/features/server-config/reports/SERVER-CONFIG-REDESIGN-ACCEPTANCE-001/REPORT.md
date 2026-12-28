@@ -367,7 +367,7 @@
 | 初始 `300` | 值 `300`，无脏；加减可用 |
 | 点击加 | `400`，摘要“1 项未保存” |
 | 点击减 | `300`，回到原值，脏清除 |
-| 手输 `150` | 值 `150`，加可用、减可用，脏“1 项未保存” |
+| 手输 `150` | 原记录：值 `150`，加可用、减可用，脏“1 项未保存”；2026-12-28 R1 复测更正：值 `150`，加可用、**减禁用**，脏“1 项未保存”（见 [R1 报告 SC-RDAC-12](../SERVER-CONFIG-REDESIGN-ACCEPTANCE-001-R1/REPORT.md#sc-rdac-12)） |
 | 从 150 加 → 250 → 减 → 150 | 步进 100，值随步进变化，脏保持 |
 | 手输 `100` | 接受，减少按钮禁用，脏保持 |
 | 手输 `500` | 接受，增加按钮禁用，脏保持 |
@@ -493,7 +493,8 @@
   - **Part A**：标题显示 `<b>标题</b>`；描述显示 `<script>…</script><img …>` 原文；只读值显示 `<i>原始值</i>`；选项说明显示 `<b>选项说明</b><img …>` 与 `<script>…` 字面量；行内注入元素 0、选项内注入元素 0、页面注入脚本 0；`window.__xss` 未定义；选项说明 `innerHTML` 为转义文本。请求：GET 1、POST 0。
   - **Part B（加载阻断）**：`GET` 返回 40212，错误项 `004`、名称“原始消息存储策略”、原因“第 2 个选项的 value 超出允许值域”；页面为阻断页“中心端配置加载失败”，说明检查 `CONTROL_CONFIG` 字段修复后重新加载；仅“重新加载”按钮；摘要/工作区/导航/配置行/底栏/弹窗/消息均为 0；请求 GET 1、POST 0。
   - **后端直调**：`GET` 遇到 `NONE/BOGUS` 选项 → 40212，错误 `[004]`，原因“第 2 个选项的 value 超出允许值域”，响应仅错误数据、无 `BOGUS`/原始选项/配置值；直调保存非法选项 `DELETE`/`none` → 40226 无更新；伪造展示元数据 → 40227 无更新；合法 `COMPRESS` → 200 并更新为 `COMPRESS`。
-- **证据**：隔离探针场景 17；后端夹具 `item17_forgedMetadataAndIllegalOptionDirectPost`、`item17_getIllegalOptionDefinitionBlocked`；[ServerConfigPage.spec.ts](../../../../../frontend/src/views/server-config/ServerConfigPage.spec.ts) 只读值 HTML 用例与“页面与子组件不包含 v-html…”；后端 [ServerConfigControlConfigValidatorTest.java](../../../../../backend/src/test/java/com/bsoft/cdcconfig/serverconfig/validator/ServerConfigControlConfigValidatorTest.java)。
+  - **R1 补证（BOGUS 保存拒绝）**：上述原 GET 夹具与 GET 遇到 `NONE/BOGUS` → 40212 是查询拒绝；原保存夹具实际提交 `DELETE`/`none` 被拒（40226），并非 POST `BOGUS`。新增独立服务层证据：`ServerConfigServiceImplTest#save_doesNotRelyOnControlConfigOptionsOrJson`（[测试源码](../../../../../backend/src/test/java/com/bsoft/cdcconfig/serverconfig/service/ServerConfigServiceImplTest.java)）合成记录 `R1` 的 Key 为 `raw-message-storage-strategy`、控件为 `RADIO`、控件定义为损坏 JSON `{broken`；测试先对 `R1=PLAIN` 等合法保存并验证 `update` 调用 2 次，随后 `service.save(request(item("R1", "BOGUS")))` 直接提交非法值 `BOGUS`，断言抛出 `BusinessException` 且业务码为 `VALUE_FORMAT_INVALID`（40226）。该证据使用与原 GET 不同的夹具，属于独立服务层拒绝证据，不代表同一 HTTP 请求、真实数据库结果，也不表示该断言单独验证了更新次数。初版报告 §3.4 所列 7 类 111 项测试（含 `ServerConfigServiceImplTest` 29 项）已通过，本轮未重复执行；见 [R1 报告 SC-RDAC-17](../SERVER-CONFIG-REDESIGN-ACCEPTANCE-001-R1/REPORT.md#sc-rdac-17)。
+- **证据**：隔离探针场景 17；后端夹具 `item17_forgedMetadataAndIllegalOptionDirectPost`、`item17_getIllegalOptionDefinitionBlocked`；[ServerConfigPage.spec.ts](../../../../../frontend/src/views/server-config/ServerConfigPage.spec.ts) 只读值 HTML 用例与“页面与子组件不包含 v-html…”；后端 [ServerConfigControlConfigValidatorTest.java](../../../../../backend/src/test/java/com/bsoft/cdcconfig/serverconfig/validator/ServerConfigControlConfigValidatorTest.java)；服务层补证 [ServerConfigServiceImplTest.java](../../../../../backend/src/test/java/com/bsoft/cdcconfig/serverconfig/service/ServerConfigServiceImplTest.java) `save_doesNotRelyOnControlConfigOptionsOrJson`。
 - **测试方法/请求摘要**：Part A 与 Part B 各为隔离浏览器本地拦截 GET 1、POST 0；后端直调 GET/POST 仅命中内存 mock，非法保存未触达真实地址。
 - **结论**：PASS。
 

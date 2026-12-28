@@ -8,7 +8,7 @@
 
 ### 2026-12-24 分类卡片改版（需求、验收标准与详细设计已批准）
 
-第 5 步已完成；第 6 步专项验收已于 2026-12-25 执行完成，材料已发布，远端复审要求补证。2026-12-28 已登记[验收 R1](./prompts/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001-R1.md)，待定向复核后再决定是否进入第 7 步。本轮需求与验收依据为[需求 §21](./REQUIREMENTS.md#sc-redesign)与[验收 §7](./ACCEPTANCE.md#sc-redesign-ac)。本轮界面以[UI §21](./UI.md#sc4-ui)为准。2026-08-29 的验收结论只适用于旧版。
+第 5 步已完成；第 6 步专项验收已于 2026-12-25 执行完成，初版材料已发布，远端复审要求补证。2026-12-28 [验收 R1](./prompts/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001-R1.md)已完成定向复核：SC-RDAC-12 复测并更正 150 减号状态、SC-RDAC-17 补充服务层 BOGUS 保存拒绝证据，两项维持 PASS，见 [R1 报告](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001-R1/REPORT.md#summary)；待远端复审后再决定是否进入第 7 步。本轮需求与验收依据为[需求 §21](./REQUIREMENTS.md#sc-redesign)与[验收 §7](./ACCEPTANCE.md#sc-redesign-ac)。本轮界面以[UI §21](./UI.md#sc4-ui)为准。2026-08-29 的验收结论只适用于旧版。
 
 - 迁移前初查阶段已收到开发库只读核验结果，8 条记录均属于 Server001。未读取配置值，当时尚未核验 003、008 的存量值兼容性。后续结果见第 2 步。
 - 本轮需求包括增加分类表及五个展示字段，调整 003 上限和 008 配置键。任一控件配置异常时整页显示错误，禁止弹窗和部分展示。
@@ -28,7 +28,7 @@
 | 3 | 后端查询、编辑校验与保存 | 40212 汇总、003 范围、008 键、事务及接口测试通过并复审 | R1 远端复审通过（2026-12-24），真实环境联调留至第 5 步 |
 | 4 | 前端分类卡片改造 | 页面、跨组编辑、异常阻断与重载完成，构建测试通过并复审 | R1 远端复审通过（2026-12-25） |
 | 5 | 联调与视觉确认 | 接口与真实页面联调，负责人确认交互和视觉范围 | 开发环境 R1 已完成，P01～P13 视觉调整已完成（2026-12-25），负责人人工目测通过；远端复审通过，界面与公共主按钮文档已同步 |
-| 6 | 专项验收 | 对 SC-RDAC-01～24 逐项记录结果与证据，处理失败及阻断 | 2026-12-25 已执行完成：24 PASS / 0 FAIL / 0 BLOCKED / 0 NOT_RUN，初版材料已发布，待 R1 复测 12、补证 17；见[执行报告](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#summary) |
+| 6 | 专项验收 | 对 SC-RDAC-01～24 逐项记录结果与证据，处理失败及阻断 | 2026-12-25 已执行完成：24 PASS / 0 FAIL / 0 BLOCKED / 0 NOT_RUN；初版材料已发布，2026-12-28 R1 已完成 12 复测与 17 补证（两项维持 PASS），待远端复审；见[执行报告](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#summary)与 [R1 报告](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001-R1/REPORT.md#summary) |
 | 7 | 实现批准与基线收口 | 负责人接受后同步功能及受影响项目基线，完成一致性检查 | 未开始 |
 
 #### 已登记任务
@@ -50,7 +50,7 @@
 | 5 | [SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R2](./prompts/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R2.md) | 2026-12-25 完成 P08。Agent 回报定向 102 项、全量 1389 项及构建通过，三个视口编辑前后分类行高及位置最大差为 0，保存成功重载仅隔离模拟。代码和报告已随本次交付发布，负责人已人工目测通过；见 [R2 报告](./reports/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R2/REPORT.md)。 |
 | 5 | [SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R3](./prompts/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R3.md) | 2026-12-25 完成 P09～P13：保存确认弹窗采用两列布局（配置项/变更内容），原值与新值纵向排列；按方案 B 新增显式接入的公共主按钮样式，仅在中心端配置使用。Agent 回报定向 111 项、全量 1398 项及构建通过，见 [R3 报告](./reports/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R3/REPORT.md)。代码及报告已随本次交付发布，P01～P13 负责人人工目测确认通过；负责人在页面执行过一次保存并观察到保存成功提示及页面状态恢复，不扩大为数据库事务专项验收通过。24 项专项验收仍为 NOT_RUN。 |
 | 6 | [SERVER-CONFIG-REDESIGN-ACCEPTANCE-001](./prompts/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001.md) | 2026-12-25 已按提示词执行完成：SC-RDAC-01～24 共 24 项全部 PASS（24 PASS / 0 FAIL / 0 BLOCKED / 0 NOT_RUN）。负责人确认 03 按固定菜单复验，09 按迁移时点核实 003 特批修正；开发现场只读，保存与异常场景隔离验证，逐项记录证据，未修改业务代码，服务保持运行。见[执行报告](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#summary)。[发布版本 6b6b37b2](https://github.com/acmilan1982/cdc-config-platform/commit/6b6b37b2fb631083be2dac045c35ee7574056ebc) 远端复审为 `CHANGES_REQUIRED`，上述统计为初版执行结果，未正式接受。 |
-| 6 | [SERVER-CONFIG-REDESIGN-ACCEPTANCE-001-R1](./prompts/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001-R1.md) | 2026-12-28 已登记，待执行。复测 SC-RDAC-12 步进按钮边界，补充 SC-RDAC-17 同一非法值的独立保存拒绝证据。保留原始记录，待复审。 |
+| 6 | [SERVER-CONFIG-REDESIGN-ACCEPTANCE-001-R1](./prompts/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001-R1.md) | 2026-12-28 已完成定向复核：SC-RDAC-12 真实浏览器复测 7 个手输值及 150/450 步进边界，150 减号实测为禁用，初版报告该行已就地勘误并保留原记录；SC-RDAC-17 补充 `ServerConfigServiceImplTest#save_doesNotRelyOnControlConfigOptionsOrJson` 的独立服务层 `BOGUS` 保存拒绝证据。两项维持 PASS，24 项统计与历史 66 项不变；未改业务代码、未重跑全部验收、未启停服务。见 [R1 报告](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001-R1/REPORT.md#summary)。待远端复审。 |
 | 建立功能入口 | [SERVER-CONFIG-README-001 · 补建功能 README](./prompts/SERVER-CONFIG-README-001.md) | 已补建功能入口并更新总索引，相对链接已核对。 |
 
 ## 当前行为与边界
