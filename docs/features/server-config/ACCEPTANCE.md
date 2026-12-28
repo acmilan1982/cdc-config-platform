@@ -1,6 +1,7 @@
 # 中心端配置 Feature 验收基线（ACCEPTANCE）
 
-> [2026-12-24 分类卡片改版](#sc-redesign-ac)的需求与验收标准已获批准。下方原有章节状态仅适用于上一版。
+> **当前版本 · 2026-12-28**　项目负责人已正式批准[分类卡片改版 §7](#sc-redesign-ac)的实现及验收结果。文档 `APPROVED`，实现 `IMPLEMENTED_ACCEPTED`，正式验收 `ACCEPTED`，验收执行 `PASS`。
+> 本轮[专项验收 §7](#sc-redesign-ac)为 24 PASS / 0 FAIL / 0 BLOCKED / 0 NOT_RUN。前文旧版状态与历史 66 项验收单独保留。规则冲突时以本轮章节为准。
 
 ## 1. 文档元数据与状态
 
@@ -246,11 +247,17 @@
 
 ## 7. 分类卡片改版专项验收（2026-12-24 已批准）
 
-2026-12-24，项目负责人批准提交 [a51e19eb](https://github.com/acmilan1982/cdc-config-platform/commit/a51e19eb53bfc62a679e505b0e3e730590cc4beb)（`a51e19eb53bfc62a679e505b0e3e730590cc4beb`）中的需求 §21 和验收标准 §7。批准任务为 `SERVER-CONFIG-REDESIGN-BASELINE-APPROVAL-001`。本次批准仅覆盖需求与验收标准，详细设计待审，实施未开始，24 项专项验收均为 `NOT_RUN`。 003、008 存量值兼容性待迁移前另行核验。
+2026-12-24，项目负责人批准提交 [a51e19eb](https://github.com/acmilan1982/cdc-config-platform/commit/a51e19eb53bfc62a679e505b0e3e730590cc4beb)（`a51e19eb53bfc62a679e505b0e3e730590cc4beb`）中的需求 §21 和验收标准 §7。批准任务为 `SERVER-CONFIG-REDESIGN-BASELINE-APPROVAL-001`。当日先批准需求和验收标准，随后批准详细设计。003、008 的开发库核验及获批例外见[数据库 §19](./DATABASE.md#sc4-database)。
 
-`APPROVED` · 2026-12-25 已执行专项验收 `SERVER-CONFIG-REDESIGN-ACCEPTANCE-001`：24 项 `PASS`，`FAIL` 0，`BLOCKED` 0，`NOT_RUN` 0（逐项结果与证据见[执行报告](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#summary)）。该执行结果不构成正式接受，待远端复审及另行发布授权。批准时点（2026-12-24）24 项均为 `NOT_RUN`；§1–6 的 66 项 PASS 仅属于上轮。本轮按[需求 §21](./REQUIREMENTS.md#sc-redesign)独立判定，旧版表格、全局排序、控件、旧 Key、10000 上限及无迁移预期不沿用。
+`APPROVED` · 2026-12-25 已执行专项验收 `SERVER-CONFIG-REDESIGN-ACCEPTANCE-001`：24 项 `PASS`，`FAIL` 0，`BLOCKED` 0，`NOT_RUN` 0（逐项结果与证据见[执行报告](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#summary)）。2026-12-28，验收 R1 [8323828e](https://github.com/acmilan1982/cdc-config-platform/commit/8323828edf6df358e96a0266c2aff1252679f76a) 远端复审通过（`REVIEW_PASS`），负责人正式接受本轮实现及验收结果。批准时点（2026-12-24）24 项均为 `NOT_RUN`；§1–6 的 66 项 PASS 仅属于上轮。本轮按[需求 §21](./REQUIREMENTS.md#sc-redesign)独立判定，旧版表格、全局排序、控件、旧 Key、10000 上限及无迁移预期不沿用。
 
 范围覆盖重做的页面、查询扩展、元数据迁移及两个值域调整。相邻回归选择唯一中心端、空态、显示兜底、权限、确认、事务与重载，因其共享加载和保存链路。其余未变历史用例不计入本轮统计。默认以 §21 的八项样例、唯一中心端和合法值为前置，异常场景用模拟响应或隔离数据。实际数据库变更、真实写入另行授权。执行时记录版本、环境、截图或请求与测试证据，视觉结果由负责人确认。
+
+**最终复核记录**　[R1 报告](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001-R1/REPORT.md#summary)仅复核两项，结论均为 PASS。其余 22 项沿用初版证据。
+
+- [SC-RDAC-12](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001-R1/REPORT.md#sc-rdac-12) 在隔离浏览器中复测 7 个手输值。150 时减号禁用，450 时加号禁用。原报告保留勘误前记录，以复测结果为准。
+- [SC-RDAC-17](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001-R1/REPORT.md#sc-rdac-17) 的 GET 定义异常（40212）与服务层拒绝保存 `BOGUS`（40226）使用独立数据。保存断言不单独证明更新次数。
+- SC-RDAC-10 以模拟事务管理器和 mock Mapper 验证回滚路径。专项验收现场只读，保存与故障场景隔离验证，未执行真实 Oracle 写入或回滚。
 
 2026-12-25，负责人批准修订 SC-RDAC-03、09。03 依据[实际布局](./UI.md#sc4-ui)检查固定菜单和容器断点，只有折叠操作不适用。09 依据[开发库迁移报告](./reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)核对当次获批例外，以迁移前和提交后即时结果为准。该例外不改变 SC-RD-06、07 的一般保值要求，不允许程序自动改值或其他环境照搬。两项状态仍为 `NOT_RUN`（该状态为批准时点记录；2026-12-25 执行结果见上方摘要与下表）。
 

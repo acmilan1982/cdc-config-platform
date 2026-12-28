@@ -1,6 +1,7 @@
 # 中心端配置 UI 详细设计（UI）
 
-> [本轮分类卡片设计](#sc4-ui)已获批准。此前各章的批准、实现与验收状态仅对应上一版。
+> **当前版本 · 2026-12-28**　项目负责人已正式批准[分类卡片改版 §21](#sc4-ui)的实现及验收结果。文档 `APPROVED`，实现 `IMPLEMENTED_ACCEPTED`，正式验收 `ACCEPTED`，验收执行 `PASS`。
+> 本轮[专项验收 §7](./ACCEPTANCE.md#sc-redesign-ac)为 24 PASS / 0 FAIL / 0 BLOCKED / 0 NOT_RUN。前文旧版状态与历史 66 项验收单独保留。规则冲突时以本轮章节为准。
 
 ## 1. 文档元数据与状态
 
@@ -265,7 +266,7 @@
 
 2026-12-24，项目负责人批准[详细设计版本 429140a6](https://github.com/acmilan1982/cdc-config-platform/commit/429140a6b7005783ff353d12982bcf6269cb3aca)（`429140a6b7005783ff353d12982bcf6269cb3aca`）。批准任务为 `SERVER-CONFIG-REDESIGN-DESIGN-APPROVAL-001`。
 
-2026-12-25，负责人确认 P01～P13 视觉效果，交付版本 [c7f72061](https://github.com/acmilan1982/cdc-config-platform/commit/c7f720616ab66f0c046e8cb84b8a24f545bb4141) 远端复审通过（`REVIEW_PASS`）。开发库迁移与 003、008 核验见[迁移报告](./reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)。视觉确认与正式验收分开记录，SC-RDAC-01～24 仍为 `NOT_RUN`。
+2026-12-25，负责人确认 P01～P13 视觉效果，交付版本 [c7f72061](https://github.com/acmilan1982/cdc-config-platform/commit/c7f720616ab66f0c046e8cb84b8a24f545bb4141) 远端复审通过（`REVIEW_PASS`）。开发库迁移与 003、008 核验见[迁移报告](./reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)。视觉确认时尚未执行专项验收，最终结果见[验收 §7](./ACCEPTANCE.md#sc-redesign-ac)。
 
 ### 21.1 主界面
 
@@ -303,7 +304,7 @@
 
 按 SC-RDAC-02、03、06–08、11–16、18、21–24 检查宽窄屏、键盘操作、跨组保存和异常页面。当前外壳无折叠入口，按实际容器宽度核验并记录适用范围。保留视觉证据与测试版本。
 
-2026-12-25 负责人已确认 P01～P13。复验依据包括[初版](./reports/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001/REPORT.md)、[R1](./reports/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R1/REPORT.md)、[R2](./reports/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R2/REPORT.md)和[R3](./reports/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R3/REPORT.md)。负责人观察到保存成功提示及页面状态恢复。报告中的保存成功、失败及重载异常模拟不证明真实事务结果，专项验收另行取证。
+2026-12-25 负责人已确认 P01～P13。复验依据包括[初版](./reports/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001/REPORT.md)、[R1](./reports/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R1/REPORT.md)、[R2](./reports/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R2/REPORT.md)和[R3](./reports/SERVER-CONFIG-REDESIGN-UI-ADJUSTMENT-001-R3/REPORT.md)。负责人观察到保存成功提示及页面状态恢复。报告中的保存成功、失败及重载异常模拟不证明真实事务结果，专项验收的事务证据范围见[验收 §7](./ACCEPTANCE.md#sc-redesign-ac)。
 
 ### 21.5 保存确认与操作按钮
 

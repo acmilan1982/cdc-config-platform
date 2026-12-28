@@ -1,6 +1,7 @@
 # 中心端配置数据库使用设计（DATABASE）
 
-> [本轮分类卡片设计](#sc4-database)已获批准。此前各章的批准、实现与验收状态仅对应上一版。
+> **当前版本 · 2026-12-28**　项目负责人已正式批准[分类卡片改版 §19](#sc4-database)的实现及验收结果。文档 `APPROVED`，实现 `IMPLEMENTED_ACCEPTED`，正式验收 `ACCEPTED`，验收执行 `PASS`。
+> 本轮[专项验收 §7](./ACCEPTANCE.md#sc-redesign-ac)为 24 PASS / 0 FAIL / 0 BLOCKED / 0 NOT_RUN。前文旧版状态与历史 66 项验收单独保留。规则冲突时以本轮章节为准。
 
 ## 1. 文档元数据与状态
 
@@ -213,9 +214,9 @@
 
 ## 19. 展示元数据与迁移（2026-12-24 已批准）
 
-`APPROVED` · 依据 [需求 §21](./REQUIREMENTS.md#sc-redesign) 与 [验收 §7](./ACCEPTANCE.md#sc-redesign-ac)，批准记录 `d1a9606e7169ea401ba7006d1bb14dcad5340795`。本章为本轮目标设计，覆盖前文冲突条款，未涉及的契约延续。
+`APPROVED` · 依据 [需求 §21](./REQUIREMENTS.md#sc-redesign) 与 [验收 §7](./ACCEPTANCE.md#sc-redesign-ac)，批准记录 `d1a9606e7169ea401ba7006d1bb14dcad5340795`。本章记录已接受的实现，覆盖前文冲突条款，未涉及的契约延续。
 
-2026-12-24，项目负责人批准[详细设计版本 429140a6](https://github.com/acmilan1982/cdc-config-platform/commit/429140a6b7005783ff353d12982bcf6269cb3aca)（`429140a6b7005783ff353d12982bcf6269cb3aca`）。批准任务为 `SERVER-CONFIG-REDESIGN-DESIGN-APPROVAL-001`。本轮实现未开始，24 项专项验收均为 `NOT_RUN`。003、008 存量兼容性待核验，数据库变更需单独授权。
+2026-12-24，项目负责人批准[详细设计版本 429140a6](https://github.com/acmilan1982/cdc-config-platform/commit/429140a6b7005783ff353d12982bcf6269cb3aca)（`429140a6b7005783ff353d12982bcf6269cb3aca`）。批准任务为 `SERVER-CONFIG-REDESIGN-DESIGN-APPROVAL-001`。后续开发库迁移已单独获批并完成，见[迁移报告](./reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)。
 
 ### 19.1 目标结构与维护责任
 
@@ -254,12 +255,16 @@
 
 ### 19.4 迁移、恢复与环境差异
 
-1. **只读预检。** 开发库报告中一表五列均不存在，8 行均属 Server001，未读取值。执行前重新核对身份、对象、列定义、主键、依赖及写入方是否使用不带列名的 INSERT。按实际中心端与 Key 确认每条目标记录，记录主键映射。不能假定生产 ID 与开发库相同。缺失、多匹配、旧键差异或部分结构已存在时列差异，禁止盲目重跑。
+1. **只读预检。** 开发库首次只读核验时一表五列均不存在，8 行均属 Server001，未读取值。执行前重新核对身份、对象、列定义、主键、依赖及写入方是否使用不带列名的 INSERT。按实际中心端与 Key 确认每条目标记录，记录主键映射。不能假定生产 ID 与开发库相同。缺失、多匹配、旧键差异或部分结构已存在时列差异，禁止盲目重跑。
 2. **存量兼容。** 在另获授权的环境中检查 003 是否为 100～500 的合法整数，008 是否符合非空数据库类型集合及规范化规则。仅报告匹配数与异常原因。不能用默认值覆盖异常值。生产库由负责人安排人工执行。
 3. **备份与结构。** 协调暂停元数据维护，保存原结构、目标行原始说明、归属、键及本次涉及字段的变更前镜像，核对可读和可恢复。按批准脚本分步建表、加列及注释。Oracle DDL 存在隐式提交，每步核对元数据，失败停在已核实位置。
-4. **初始化。** 结构完成后单独开启 DML 事务，初始化五类及已核对目标记录。按主键、归属、Key 和变更前状态保护更新，每条必须命中一行。事务内复查映射、文案、排序、JSON 和非目标列不变，任一失败回滚 DML。提交后独立复查。不得修改 CONFIG_VALUE、CONFIG_KEY、IS_EDITABLE、SERVER_ID 或原主键。
+4. **初始化。** 结构完成后单独开启 DML 事务，初始化五类及已核对目标记录。按主键、归属、Key 和变更前状态保护更新，每条必须命中一行。事务内复查映射、文案、排序、JSON 和非目标列不变，任一失败回滚 DML。提交后独立复查。除下述开发库 003 单次特批外，不得修改 CONFIG_VALUE、CONFIG_KEY、IS_EDITABLE、SERVER_ID 或原主键。
 5. **恢复。** DML 提交后若需退回，先停止新版入口，检查是否有后续人工修改。按镜像只恢复本轮变更字段，避免覆盖后来保存的业务值。出现差异先核实。结构回退须单独审查依赖和授权，不自动删表删列。旧程序仍有 003 范围及 008 Key 差异，切回前复核可用性。
 
 ### 19.5 项目级数据库基线影响
 
-待物理变更获准、执行并复核后，更新 docs/database 下 README、SCHEMA、tables/CDC_SERVER_CONFIG.md，新增 tables/CDC_SERVER_CONFIG_CATEGORY.md。RELATIONS 补分类逻辑关联，CODE_VALUES 核对控件码、008 Key 与 003 新范围，DATA_PROFILE 区分环境快照，VERIFICATION 补结构及孤立关联核验，CHANGELOG 按实际执行登记。同步检查项目 ARCHITECTURE、DOMAIN_GLOSSARY 和 PROJECT_STATUS 中的对象数与功能描述。当前仅评估，不将目标结构记为现状。
+2026-12-24，[开发库迁移](./reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)在执行 DDL 前通过 CTAS 备份全部 8 行并双向比对，交付时保留 `CDC_SERVER_CONFIG_BAK_R1`。迁移新增分类表、五列及九条注释。提交后核验通过，共 5 类、8 项，其中 3 项含控件 JSON，共 8 个选项。
+
+003 存量整数越界，负责人单独批准在该次初始化事务内修正为 500。008 合法，其余七项值和非目标字段与备份一致。该结论只描述迁移提交后即时状态，后续页面保存可改变配置值。
+
+[项目数据库基线](../../database/README.md)已随 [2bfdfca4](https://github.com/acmilan1982/cdc-config-platform/commit/2bfdfca4b3e9d4fc1dfc96b27f41c3b3e9387f61) 同步。生产迁移模板尚未执行，现场映射、备份、恢复方案及外部 sync-server 兼容性仍须独立核对。

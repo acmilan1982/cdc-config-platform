@@ -1,6 +1,7 @@
 # 中心端配置 API 契约设计（API）
 
-> [本轮分类卡片设计](#sc4-api)已获批准。此前各章的批准、实现与验收状态仅对应上一版。
+> **当前版本 · 2026-12-28**　项目负责人已正式批准[分类卡片改版 §12](#sc4-api)的实现及验收结果。文档 `APPROVED`，实现 `IMPLEMENTED_ACCEPTED`，正式验收 `ACCEPTED`，验收执行 `PASS`。
+> 本轮[专项验收 §7](./ACCEPTANCE.md#sc-redesign-ac)为 24 PASS / 0 FAIL / 0 BLOCKED / 0 NOT_RUN。前文旧版状态与历史 66 项验收单独保留。规则冲突时以本轮章节为准。
 
 ## 1. 文档元数据与状态
 
@@ -317,9 +318,9 @@
 
 ## 12. 分类查询及控件错误契约（2026-12-24 已批准）
 
-`APPROVED` · 依据 [需求 §21](./REQUIREMENTS.md#sc-redesign) 与 [验收 §7](./ACCEPTANCE.md#sc-redesign-ac)，批准记录 `d1a9606e7169ea401ba7006d1bb14dcad5340795`。本章为本轮目标设计，覆盖前文冲突条款，未涉及的契约延续。
+`APPROVED` · 依据 [需求 §21](./REQUIREMENTS.md#sc-redesign) 与 [验收 §7](./ACCEPTANCE.md#sc-redesign-ac)，批准记录 `d1a9606e7169ea401ba7006d1bb14dcad5340795`。本章记录已接受的实现，覆盖前文冲突条款，未涉及的契约延续。
 
-2026-12-24，项目负责人批准[详细设计版本 429140a6](https://github.com/acmilan1982/cdc-config-platform/commit/429140a6b7005783ff353d12982bcf6269cb3aca)（`429140a6b7005783ff353d12982bcf6269cb3aca`）。批准任务为 `SERVER-CONFIG-REDESIGN-DESIGN-APPROVAL-001`。本轮实现未开始，24 项专项验收均为 `NOT_RUN`。003、008 存量兼容性待核验，数据库变更需单独授权。
+2026-12-24，项目负责人批准[详细设计版本 429140a6](https://github.com/acmilan1982/cdc-config-platform/commit/429140a6b7005783ff353d12982bcf6269cb3aca)（`429140a6b7005783ff353d12982bcf6269cb3aca`）。批准任务为 `SERVER-CONFIG-REDESIGN-DESIGN-APPROVAL-001`。后续开发库迁移已单独获批并完成，见[迁移报告](./reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)。
 
 ### 12.1 GET /api/server-config
 
@@ -357,7 +358,7 @@
 
 缺卡片定义、错误根类型、无有效数组、非对象选项、缺字段、类型错误、重复值、越界值或无效标签类型均按对应原因报告。缺少可解析父节点时只报该层错误，继续检查其余记录。当前值不合法不产生 40212，仍按正常数据返回，保留原值。
 
-现有 ApiResponse.fail 默认无 data。建议在本功能控制器捕获结构化定义异常，用响应对象的 setData 填充专用错误 VO，返回 ApiResponse<?>，不改全局异常处理。前端在功能 API 层区分成功、定义失败和其他错误，避免错误体误作 ServerConfigPageVO。验收检查实际序列化后的 HTTP 响应及重试，不能只验证异常对象。
+现有 ApiResponse.fail 默认无 data。本功能控制器捕获结构化定义异常，用响应对象的 setData 填充专用错误 VO，返回 ApiResponse<?>，不改全局异常处理。前端在功能 API 层区分成功、定义失败和其他错误，避免错误体误作 ServerConfigPageVO。验收检查实际序列化后的 HTTP 响应及重试，不能只验证异常对象。
 
 ### 12.3 POST /api/server-config/save
 

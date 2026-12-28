@@ -1,6 +1,7 @@
 # 中心端配置 Feature 需求基线（REQUIREMENTS）
 
-> [2026-12-24 分类卡片改版](#sc-redesign)的需求与验收标准已获批准。下方原有章节状态仅适用于上一版。
+> **当前版本 · 2026-12-28**　项目负责人已正式批准[分类卡片改版 §21](#sc-redesign)的实现及验收结果。文档 `APPROVED`，实现 `IMPLEMENTED_ACCEPTED`，正式验收 `ACCEPTED`，验收执行 `PASS`。
+> 本轮[专项验收 §7](./ACCEPTANCE.md#sc-redesign-ac)为 24 PASS / 0 FAIL / 0 BLOCKED / 0 NOT_RUN。前文旧版状态与历史 66 项验收单独保留。规则冲突时以本轮章节为准。
 
 ## 1. 元数据与文档状态
 
@@ -415,9 +416,9 @@
 
 ## 21. 中心端参数分类与卡片改版（2026-12-24 已批准）
 
-2026-12-24，项目负责人批准提交 [a51e19eb](https://github.com/acmilan1982/cdc-config-platform/commit/a51e19eb53bfc62a679e505b0e3e730590cc4beb)（`a51e19eb53bfc62a679e505b0e3e730590cc4beb`）中的需求 §21 和验收标准 §7。批准任务为 `SERVER-CONFIG-REDESIGN-BASELINE-APPROVAL-001`。本次批准仅覆盖需求与验收标准，详细设计待审，实施未开始，24 项专项验收均为 `NOT_RUN`。 003、008 存量值兼容性待迁移前另行核验。
+2026-12-24，项目负责人批准提交 [a51e19eb](https://github.com/acmilan1982/cdc-config-platform/commit/a51e19eb53bfc62a679e505b0e3e730590cc4beb)（`a51e19eb53bfc62a679e505b0e3e730590cc4beb`）中的需求 §21 和验收标准 §7。批准任务为 `SERVER-CONFIG-REDESIGN-BASELINE-APPROVAL-001`。当日先批准需求和验收标准，随后批准详细设计。003、008 的开发库核验及获批例外见[数据库 §19](./DATABASE.md#sc4-database)。
 
-**状态**　`APPROVED` · 实现未开始 · 本轮验收未执行。基准 `ee675435be32cb135ca6e15b10da4246b90844a7`。配套[验收 §7](./ACCEPTANCE.md#sc-redesign-ac)。
+**状态**　`APPROVED` · 2026-12-28 实现和验收结果已获正式批准。原需求基准 `ee675435be32cb135ca6e15b10da4246b90844a7`。配套[验收 §7](./ACCEPTANCE.md#sc-redesign-ac)。
 
 §1–20 保留上一版批准范围和历史结论。本节规则更新 §2、§4–5、§7、§9–14、§16–18 中涉及的展示、排序、编辑和迁移要求。其余规则继续适用，包括唯一中心端、只更新既有配置值、整批事务与失败回滚。本节不授予数据库操作权限。
 
@@ -435,7 +436,7 @@
 
 分类按 KAFKA（Kafka 通道配置，10，蓝）、PERFORMANCE（快照与写入性能，20，橙）、STORAGE（数据存储与删除策略，30，紫）、DDL（表结构自动化，40，绿）、OTHER（其他配置，90，灰）初始化。
 
-**SC-RD-07**　下表依据负责人转交的开发库只读结果拟定。ID 为开发库对照，其他环境须核对归属与实际 Key。初始化不覆盖当前值。开发库未查询 CONFIG_VALUE，迁移前需另行核验 003、008，发现不兼容值不自动修正。
+**SC-RD-07**　下表依据负责人转交的开发库只读结果拟定。ID 为开发库对照，其他环境须核对归属与实际 Key。初始化不覆盖当前值。各环境迁移前单独核验 003、008，发现不兼容值不自动修正。开发库迁移时仅 003 获单独授权修正为 500，008 合法且未改值。
 
 | ID | CONFIG_KEY | 分类 / 排序 | CONTROL_TYPE | CONFIG_NAME | CONFIG_DESC |
 |---|---|---|---|---|---|
