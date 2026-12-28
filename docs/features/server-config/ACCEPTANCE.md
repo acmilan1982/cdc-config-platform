@@ -248,35 +248,35 @@
 
 2026-12-24，项目负责人批准提交 [a51e19eb](https://github.com/acmilan1982/cdc-config-platform/commit/a51e19eb53bfc62a679e505b0e3e730590cc4beb)（`a51e19eb53bfc62a679e505b0e3e730590cc4beb`）中的需求 §21 和验收标准 §7。批准任务为 `SERVER-CONFIG-REDESIGN-BASELINE-APPROVAL-001`。本次批准仅覆盖需求与验收标准，详细设计待审，实施未开始，24 项专项验收均为 `NOT_RUN`。 003、008 存量值兼容性待迁移前另行核验。
 
-`APPROVED` · 本轮 24 项，全部 NOT_RUN，执行证据待补。§1–6 的 66 项 PASS 仅属于上轮。本轮按[需求 §21](./REQUIREMENTS.md#sc-redesign)独立判定，旧版表格、全局排序、控件、旧 Key、10000 上限及无迁移预期不沿用。
+`APPROVED` · 2026-12-25 已执行专项验收 `SERVER-CONFIG-REDESIGN-ACCEPTANCE-001`：24 项 `PASS`，`FAIL` 0，`BLOCKED` 0，`NOT_RUN` 0（逐项结果与证据见[执行报告](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#summary)）。该执行结果不构成正式接受，待远端复审及另行发布授权。批准时点（2026-12-24）24 项均为 `NOT_RUN`；§1–6 的 66 项 PASS 仅属于上轮。本轮按[需求 §21](./REQUIREMENTS.md#sc-redesign)独立判定，旧版表格、全局排序、控件、旧 Key、10000 上限及无迁移预期不沿用。
 
 范围覆盖重做的页面、查询扩展、元数据迁移及两个值域调整。相邻回归选择唯一中心端、空态、显示兜底、权限、确认、事务与重载，因其共享加载和保存链路。其余未变历史用例不计入本轮统计。默认以 §21 的八项样例、唯一中心端和合法值为前置，异常场景用模拟响应或隔离数据。实际数据库变更、真实写入另行授权。执行时记录版本、环境、截图或请求与测试证据，视觉结果由负责人确认。
 
-2026-12-25，负责人批准修订 SC-RDAC-03、09。03 依据[实际布局](./UI.md#sc4-ui)检查固定菜单和容器断点，只有折叠操作不适用。09 依据[开发库迁移报告](./reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)核对当次获批例外，以迁移前和提交后即时结果为准。该例外不改变 SC-RD-06、07 的一般保值要求，不允许程序自动改值或其他环境照搬。两项状态仍为 `NOT_RUN`。
+2026-12-25，负责人批准修订 SC-RDAC-03、09。03 依据[实际布局](./UI.md#sc4-ui)检查固定菜单和容器断点，只有折叠操作不适用。09 依据[开发库迁移报告](./reports/SERVER-CONFIG-REDESIGN-DEV-MIGRATION-001/REPORT.md)核对当次获批例外，以迁移前和提交后即时结果为准。该例外不改变 SC-RD-06、07 的一般保值要求，不允许程序自动改值或其他环境照搬。两项状态仍为 `NOT_RUN`（该状态为批准时点记录；2026-12-25 执行结果见上方摘要与下表）。
 
 | 用例 | 对应 SC-RD | 条件与操作 | 预期结果 | 状态 | 证据 |
 |---|---|---|---|---|---|
-| SC-RDAC-01 | 01 | 分别模拟零个、多个、唯一但无配置的中心端，访问原菜单和路由 | 分别显示未注册、多中心端、暂无配置项，均不可保存，不误报控件故障 | NOT_RUN | — |
-| SC-RDAC-02 | 01,02 | 加载八项初始化样例，检查首次请求与导航 | 一次查询，标题“中心端参数配置”，Server001、共 8 可编辑 6 只读 2，四组各 2 项，默认 Kafka，隐藏空 OTHER | NOT_RUN | — |
-| SC-RDAC-03 | 02,05 | 在固定 220px 系统菜单下切换宽窄视口及内容容器，滚动至末项（当前无折叠入口，折叠操作不适用） | 导航与表头同名同色系，右侧仅当前组，窄屏上下排列，吸底栏不遮挡菜单或末项，无额外操作 | NOT_RUN | — |
-| SC-RDAC-04 | 03 | 打乱接口顺序，构造同序分类、组内同序及空排序、重复 Key | 分类按排序和分类 ID，组内按排序及字符串主键，空序最后，按记录完整展示 | NOT_RUN | — |
-| SC-RDAC-05 | 03,08 | 分别提供空关联、失效关联、显式 OTHER、缺 OTHER 记录和未知 Key | 全部归入唯一兜底组或对应有效分类，未知 Key 只读，不能漏项或重复计数 | NOT_RUN | — |
-| SC-RDAC-06 | 04 | 分别清空名称、说明、Key，加入纯空白、长值、LF、CRLF 和 HTML 文本 | 按名称、说明、Key、占位顺序回退，不重复或留空行，换行折行正确，文本不执行，悬停可读完整 Key 或只读值 | NOT_RUN | — |
-| SC-RDAC-07 | 05 | 在两个分类共改三项后切到第三组，观察请求与标记，再撤销 | 无切换请求和弹窗，标记与分组及全局计数正确，撤销恢复全部，按钮禁用 | NOT_RUN | — |
-| SC-RDAC-08 | 05,06 | 跨组修改，先取消确认再确认并快速重复点击 | 仅保存全部打开明细，取消保留修改，确认仅一次 POST，仅提交变更的 ID 与新值 | NOT_RUN | — |
-| SC-RDAC-09 | 06,07 | 核对获批开发库迁移当时的前检、CTAS、执行与提交后核验记录，区分迁移和后续人工保存 | 新增一表五字段，无选项表和 JSON 约束，五类八项及三组八个选项匹配 §21，原键、主键、归属和编辑标志不变，仅本次开发库经单独批准的 003 越界值修正为 500，其余七项值在迁移前后不变 | NOT_RUN | — |
-| SC-RDAC-10 | 06,08 | 尝试提交额外元数据、只读或非归属记录，并模拟批内失败 | 不能写入展示字段，非法项拒绝，整批失败无部分更新，编辑保留 | NOT_RUN | — |
-| SC-RDAC-11 | 08 | 切换 006、007，模拟只读标志、未知控件、未知 Key | 开关文字正确且保存小写布尔值，受限项只读，不能靠修改展示字段开放未知 Key | NOT_RUN | — |
-| SC-RDAC-12 | 09 | 对 003 手输 100、150、399、500，操作步进并核对保存 | 含两端及非整百整数均可保存，步进 100，无自动覆盖 | NOT_RUN | — |
-| SC-RDAC-13 | 09 | 前端与直调保存分别提交 99、501、10000、100.5、1e2、+100、负数、空值 | 均拒绝，不舍入、不截断，失败不产生更新 | NOT_RUN | — |
-| SC-RDAC-14 | 10 | 对比 008 新旧 Key，选多项后尝试取消最后一项，再直交空值和未知类型 | 仅实际 Key 支持编辑，最后一项保留，非法提交拒绝，不提示默认 Doris | NOT_RUN | — |
-| SC-RDAC-15 | 10,11 | 倒序展示 008，改变点击顺序，再测试大小写、空格、重复 Token | 按 JSON 顺序展示，保存按业务固定顺序小写去重，等价集合不算修改 | NOT_RUN | — |
-| SC-RDAC-16 | 11 | 点击 004、005、008 整卡并核对全部八个选项 | 单选互斥，多选独立，英文标题同值，中文说明正确，推荐与慎用标签常显，警示态明确 | NOT_RUN | — |
-| SC-RDAC-17 | 11,12 | 将卡片描述设为 HTML 文字，向 JSON 加入不支持的选项并直调保存该值 | 文字安全呈现，非法选项触发加载阻断，后端独立拒绝非法保存 | NOT_RUN | — |
-| SC-RDAC-18 | 12,13 | 仅给未选中组一项提供破损 JSON，其余正常，首次进入 | 专用业务错误码，页内展示该项 ID、名称、原因及检查提示和重新加载，无弹窗、摘要、分类、配置项和操作栏 | NOT_RUN | — |
-| SC-RDAC-19 | 12 | 逐组测试卡片 NULL、空白、错误根类型、缺 options、非数组、空数组、非对象元素 | 逐例阻断并返回对应原因，普通 TEXT、INTEGER、SWITCH 的 NULL 正常 | NOT_RUN | — |
-| SC-RDAC-20 | 12 | 逐项构造缺失、空白或类型错误的 value、label，以及重复和越界选项 | 逐例整页阻断且指出异常项及原因 | NOT_RUN | — |
-| SC-RDAC-21 | 12,13 | 跨组同时注入多条错误，含只读项非法 JSON，逐步修复并重试 | 一次列出所有异常项，不泄露堆栈、原始 JSON 或值，部分修复仍阻断，全部修复后恢复，每次只查询 | NOT_RUN | — |
-| SC-RDAC-22 | 13 | 保存成功后模拟查询返回控件定义异常，再点击重新加载 | 明确保存已成功，仅保留错误页面和重试，旧数据不可操作，不重复提交 | NOT_RUN | — |
-| SC-RDAC-23 | 14 | 定义合法，模拟 003 为 600、008 为空和非法布尔值，切到其他组 | 页面可用，未静默替换，分类提示和全局数量正确，可定位，全部修正后才可保存 | NOT_RUN | — |
-| SC-RDAC-24 | 05,13 | 分别模拟普通查询失败、保存失败、成功后网络重载失败 | 区别于定义错误，查询可重试，保存失败保留编辑，成功后重载失败禁止重复保存并允许重查 | NOT_RUN | — |
+| SC-RDAC-01 | 01 | 分别模拟零个、多个、唯一但无配置的中心端，访问原菜单和路由 | 分别显示未注册、多中心端、暂无配置项，均不可保存，不误报控件故障 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-01) |
+| SC-RDAC-02 | 01,02 | 加载八项初始化样例，检查首次请求与导航 | 一次查询，标题“中心端参数配置”，Server001、共 8 可编辑 6 只读 2，四组各 2 项，默认 Kafka，隐藏空 OTHER | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-02) |
+| SC-RDAC-03 | 02,05 | 在固定 220px 系统菜单下切换宽窄视口及内容容器，滚动至末项（当前无折叠入口，折叠操作不适用） | 导航与表头同名同色系，右侧仅当前组，窄屏上下排列，吸底栏不遮挡菜单或末项，无额外操作 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-03) |
+| SC-RDAC-04 | 03 | 打乱接口顺序，构造同序分类、组内同序及空排序、重复 Key | 分类按排序和分类 ID，组内按排序及字符串主键，空序最后，按记录完整展示 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-04) |
+| SC-RDAC-05 | 03,08 | 分别提供空关联、失效关联、显式 OTHER、缺 OTHER 记录和未知 Key | 全部归入唯一兜底组或对应有效分类，未知 Key 只读，不能漏项或重复计数 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-05) |
+| SC-RDAC-06 | 04 | 分别清空名称、说明、Key，加入纯空白、长值、LF、CRLF 和 HTML 文本 | 按名称、说明、Key、占位顺序回退，不重复或留空行，换行折行正确，文本不执行，悬停可读完整 Key 或只读值 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-06) |
+| SC-RDAC-07 | 05 | 在两个分类共改三项后切到第三组，观察请求与标记，再撤销 | 无切换请求和弹窗，标记与分组及全局计数正确，撤销恢复全部，按钮禁用 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-07) |
+| SC-RDAC-08 | 05,06 | 跨组修改，先取消确认再确认并快速重复点击 | 仅保存全部打开明细，取消保留修改，确认仅一次 POST，仅提交变更的 ID 与新值 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-08) |
+| SC-RDAC-09 | 06,07 | 核对获批开发库迁移当时的前检、CTAS、执行与提交后核验记录，区分迁移和后续人工保存 | 新增一表五字段，无选项表和 JSON 约束，五类八项及三组八个选项匹配 §21，原键、主键、归属和编辑标志不变，仅本次开发库经单独批准的 003 越界值修正为 500，其余七项值在迁移前后不变 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-09) |
+| SC-RDAC-10 | 06,08 | 尝试提交额外元数据、只读或非归属记录，并模拟批内失败 | 不能写入展示字段，非法项拒绝，整批失败无部分更新，编辑保留 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-10) |
+| SC-RDAC-11 | 08 | 切换 006、007，模拟只读标志、未知控件、未知 Key | 开关文字正确且保存小写布尔值，受限项只读，不能靠修改展示字段开放未知 Key | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-11) |
+| SC-RDAC-12 | 09 | 对 003 手输 100、150、399、500，操作步进并核对保存 | 含两端及非整百整数均可保存，步进 100，无自动覆盖 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-12) |
+| SC-RDAC-13 | 09 | 前端与直调保存分别提交 99、501、10000、100.5、1e2、+100、负数、空值 | 均拒绝，不舍入、不截断，失败不产生更新 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-13) |
+| SC-RDAC-14 | 10 | 对比 008 新旧 Key，选多项后尝试取消最后一项，再直交空值和未知类型 | 仅实际 Key 支持编辑，最后一项保留，非法提交拒绝，不提示默认 Doris | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-14) |
+| SC-RDAC-15 | 10,11 | 倒序展示 008，改变点击顺序，再测试大小写、空格、重复 Token | 按 JSON 顺序展示，保存按业务固定顺序小写去重，等价集合不算修改 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-15) |
+| SC-RDAC-16 | 11 | 点击 004、005、008 整卡并核对全部八个选项 | 单选互斥，多选独立，英文标题同值，中文说明正确，推荐与慎用标签常显，警示态明确 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-16) |
+| SC-RDAC-17 | 11,12 | 将卡片描述设为 HTML 文字，向 JSON 加入不支持的选项并直调保存该值 | 文字安全呈现，非法选项触发加载阻断，后端独立拒绝非法保存 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-17) |
+| SC-RDAC-18 | 12,13 | 仅给未选中组一项提供破损 JSON，其余正常，首次进入 | 专用业务错误码，页内展示该项 ID、名称、原因及检查提示和重新加载，无弹窗、摘要、分类、配置项和操作栏 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-18) |
+| SC-RDAC-19 | 12 | 逐组测试卡片 NULL、空白、错误根类型、缺 options、非数组、空数组、非对象元素 | 逐例阻断并返回对应原因，普通 TEXT、INTEGER、SWITCH 的 NULL 正常 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-19) |
+| SC-RDAC-20 | 12 | 逐项构造缺失、空白或类型错误的 value、label，以及重复和越界选项 | 逐例整页阻断且指出异常项及原因 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-20) |
+| SC-RDAC-21 | 12,13 | 跨组同时注入多条错误，含只读项非法 JSON，逐步修复并重试 | 一次列出所有异常项，不泄露堆栈、原始 JSON 或值，部分修复仍阻断，全部修复后恢复，每次只查询 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-21) |
+| SC-RDAC-22 | 13 | 保存成功后模拟查询返回控件定义异常，再点击重新加载 | 明确保存已成功，仅保留错误页面和重试，旧数据不可操作，不重复提交 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-22) |
+| SC-RDAC-23 | 14 | 定义合法，模拟 003 为 600、008 为空和非法布尔值，切到其他组 | 页面可用，未静默替换，分类提示和全局数量正确，可定位，全部修正后才可保存 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-23) |
+| SC-RDAC-24 | 05,13 | 分别模拟普通查询失败、保存失败、成功后网络重载失败 | 区别于定义错误，查询可重试，保存失败保留编辑，成功后重载失败禁止重复保存并允许重查 | PASS | [证据](./reports/SERVER-CONFIG-REDESIGN-ACCEPTANCE-001/REPORT.md#sc-rdac-24) |
