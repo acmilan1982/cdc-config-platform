@@ -449,6 +449,7 @@ Flink 作业的唯一标识（32 位 hex 字符串），存储在 `FAILED_JOB_ID
 
 | 步骤 | 任务 | 状态 |
 |---|---|---|
+| 独立测试稳定性修复 | [JOB-FAILURE-TEST-STABILITY-001](./prompts/JOB-FAILURE-TEST-STABILITY-001.md) | 2026-12-29 待执行。消除 Oracle 日期映射和故障服务七项测试对变化数据的依赖，验证两个副本全量构建，保留工作区待复审。业务及验收状态不变。 |
 | 承接现行设计与接口 | [JOB-FAILURE-DESIGN-API-001](./prompts/JOB-FAILURE-DESIGN-API-001.md) | 已承接并校验。 |
 | 迁移历史原件 | [JOB-FAILURE-HISTORY-MIGRATION-001](./prompts/JOB-FAILURE-HISTORY-MIGRATION-001.md) | 已归档并校验四份原件及其引用。历史导航见[旧模块 README](./reports/legacy-module/README.md)。 |
 | 归档数据库专题稿 | [任务提示词](./prompts/JOB-FAILURE-DATABASE-REPORTS-001.md) | 已完成，索引与旧问题的核对结论见[现行设计](./DESIGN.md)。 |
