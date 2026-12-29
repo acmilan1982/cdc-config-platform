@@ -2,6 +2,12 @@
 
 [项目基线入口](../../baseline/README.md) → [功能总索引](../README.md) → 数据同步统计大屏
 
+## 独立测试隔离修复（2026-12-29）
+
+|步骤|任务|目的|状态与下一步|
+|---|---|---|---|
+|缺陷复现与修复|[LARGE-SCREEN-A03-TEST-ISOLATION-001](prompts/LARGE-SCREEN-A03-TEST-ISOLATION-001.md)|在独立基线复核普通 Spring 测试加载 A03 配置导致的 Bean 冲突，验证最小隔离修复并保护 CDC 在途工作副本|待执行。基准 [96af665](https://github.com/acmilan1982/cdc-config-platform/commit/96af665ed6abcf12c2a5b0314dc35c5a45555589)。完成后提交差异供复审，不改变下方大屏收口结论。|
+
 ## 当前阶段与验收边界（2026-12-24）
 
 - **阶段与最终决定。** 2026-12-24 项目负责人接受大屏 Kafka 统计写入优化及展示优化当前实现，批准本次功能调整验收收口；本次功能调整实现状态记为 `IMPLEMENTED_ACCEPTED`。任务 `LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001` 已完成证据复核、基线修订与发布，记录见[验收收尾报告](reports/LARGE-SCREEN-KAFKA-FLUSH-ACCEPTANCE-CLOSEOUT-001/REPORT.md)与 [ACCEPTANCE 收尾记录](ACCEPTANCE.md#flush-acceptance-closeout)。实现接受不等同于单项正式验收全部执行，也不代表已完成生产部署。
