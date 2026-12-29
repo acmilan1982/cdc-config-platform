@@ -1,8 +1,8 @@
 # CDC 节点状态｜节点列表接口契约
 
-> 2026-12-29 · ZK-NODE-MONITOR-DESIGN-001 · 设计草案 `DRAFT_PENDING_USER_REVIEW` · 本轮实现 `NOT_STARTED` · 验收执行 `NOT_RUN`
+> 2026-12-29 · ZK-NODE-MONITOR-DESIGN-APPROVAL-001 · 设计基线 `APPROVED` · 本轮实现 `NOT_STARTED` · 验收执行 `NOT_RUN`
 >
-> 依据 [已批准需求](REQUIREMENTS.md) 和 [验收清单](ACCEPTANCE.md)，基准 [1f8051c](https://github.com/acmilan1982/cdc-config-platform/commit/1f8051cc289e3ab1dd5f3f1904420ce8cd296b51)。返回[功能入口](README.md)。
+> 项目负责人已批准[阶段 4 草案](https://github.com/acmilan1982/cdc-config-platform/commit/622b058abd561ff7581d932a4b07c97f0c05d84f)及 D01～D05 修订。依据 [已批准需求](REQUIREMENTS.md) 和 [验收清单](ACCEPTANCE.md)，基准 [1f8051c](https://github.com/acmilan1982/cdc-config-platform/commit/1f8051cc289e3ab1dd5f3f1904420ce8cd296b51)。返回[功能入口](README.md)。
 
 ## 1. GET /api/monitor/zookeeper/clients
 
@@ -39,7 +39,7 @@ status 必填，其他标量无值返回 null，errors 无错误返回空数组�
 |PARSE_FAILED|failedAt、errors|清单异常，未接触源库|
 |FAILED|reason 及一个事件时间|已尝试连接或执行取 queryEndedAt，参数、提交等前置失败取 failedAt|
 
-reason 为白名单脱敏原因，区分地址、端口、服务名、凭据类型、类型不支持、连接、权限、执行、超时和提交失败。errors 按订阅记录 ID 和原位置排序。每项含字符串 sourceId、subscriptionId、field、code、reason、脱敏摘要 excerpt 及可空整数 position。整条清单为空时 position 为 null，摘要说明为空。禁止返回凭据、连接串、原始清单、SQL、堆栈或原始异常。
+reason 为白名单脱敏原因，区分地址、端口、服务名、凭据类型、类型不支持、连接、权限、执行、超时和提交失败。D03-04 要求连接参数校验一次返回全部原因，沿用 reason 字符串，每条独占一行，以 LF 分隔，errors 保持空数组。队列满返回“后台查询任务队列已满”。连接、读取及 SQL 超时按可识别的阶段给出原因，无法确定时说明超时，不猜测。解析失败的 errors 按订阅记录 ID 和原位置排序。每项含字符串 sourceId、subscriptionId、field、code、reason、脱敏摘要 excerpt 及可空整数 position。整条清单为空时 position 为 null，摘要说明为空。禁止返回凭据、连接串、原始清单、SQL、堆栈或原始异常。
 
 解析失败的任务字段示例
 
@@ -81,7 +81,7 @@ reason 为白名单脱敏原因，区分地址、端口、服务名、凭据类�
 
 ## 附录 变更前实现记录
 
-以下保留旧版原文以便追溯。本轮目标以附录前的草案为准，旧记录不作为本轮验收依据。
+以下保留旧版原文以便追溯。本轮目标以附录前的批准正文为准，旧记录不作为本轮验收依据。
 
 ## CDC 节点状态接口
 

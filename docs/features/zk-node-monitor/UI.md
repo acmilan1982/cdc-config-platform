@@ -1,8 +1,8 @@
 # CDC 节点状态｜节点监控页面交互
 
-> 2026-12-29 · ZK-NODE-MONITOR-DESIGN-001 · 设计草案 `DRAFT_PENDING_USER_REVIEW` · 本轮实现 `NOT_STARTED` · 验收执行 `NOT_RUN`
+> 2026-12-29 · ZK-NODE-MONITOR-DESIGN-APPROVAL-001 · 设计基线 `APPROVED` · 本轮实现 `NOT_STARTED` · 验收执行 `NOT_RUN`
 >
-> 依据 [已批准需求](REQUIREMENTS.md) 和 [验收清单](ACCEPTANCE.md)，基准 [1f8051c](https://github.com/acmilan1982/cdc-config-platform/commit/1f8051cc289e3ab1dd5f3f1904420ce8cd296b51)。返回[功能入口](README.md)。
+> 项目负责人已批准[阶段 4 草案](https://github.com/acmilan1982/cdc-config-platform/commit/622b058abd561ff7581d932a4b07c97f0c05d84f)及 D01～D05 修订。依据 [已批准需求](REQUIREMENTS.md) 和 [验收清单](ACCEPTANCE.md)，基准 [1f8051c](https://github.com/acmilan1982/cdc-config-platform/commit/1f8051cc289e3ab1dd5f3f1904420ce8cd296b51)。返回[功能入口](README.md)。
 
 ## 1. 入口和工具栏
 
@@ -45,6 +45,10 @@
 |PARSE_FAILED|红色“订阅表解析失败”|失败时间 failedAt，逐条显示源库 ID、订阅记录 ID、原位置、脱敏内容及原因。整条为空显示 DATA_SOURCE_TABLE，不编造序号|
 |FAILED|红色“查询失败”|实际尝试访问显示查询结束时间 queryEndedAt，否则显示失败时间 failedAt，均附脱敏原因|
 
+D03-04。FAILED 的 reason 按换行逐条展示全部脱敏原因，长列表允许滚动。队列满时显示失败时间和“后台查询任务队列已满”。解析异常仍用 errors 逐项定位。
+
+D05-01～07。展示格式统一为 yyyy-MM-dd HH:mm:ss。SCN 更新时间沿用原逻辑，订阅表时间保留源库原值，平台时间为北京时间。即使源库时间晚于刷新或上报时间，也不自动校正、不计算两列差值、不增加提示、颜色或告警。保留原 SCN 超时提示。
+
 ## 5. 人工复核
 
 按 AC01～11、AC19～32、AC40～47、AC62～86、G-A、G-D～J 验证。重点在双列下检查长时间与多选折叠、零任务和九任务滚动、未知与离线区分、连续刷新时的草稿、切换与关闭页签、失败恢复、跨行浮层和表头无提示。后台完成时页面不跳变，下一次正式请求才读到结果。
@@ -53,7 +57,7 @@
 
 ## 附录 变更前实现记录
 
-以下保留旧版原文以便追溯。本轮目标以附录前的草案为准，旧记录不作为本轮验收依据。
+以下保留旧版原文以便追溯。本轮目标以附录前的批准正文为准，旧记录不作为本轮验收依据。
 
 ## CDC 节点状态页面
 

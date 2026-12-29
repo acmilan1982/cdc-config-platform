@@ -1,8 +1,8 @@
 # CDC 节点状态｜聚合与异步调度
 
-> 2026-12-29 · ZK-NODE-MONITOR-DESIGN-001 · 设计草案 `DRAFT_PENDING_USER_REVIEW` · 本轮实现 `NOT_STARTED` · 验收执行 `NOT_RUN`
+> 2026-12-29 · ZK-NODE-MONITOR-DESIGN-APPROVAL-001 · 设计基线 `APPROVED` · 本轮实现 `NOT_STARTED` · 验收执行 `NOT_RUN`
 >
-> 依据 [已批准需求](REQUIREMENTS.md) 和 [验收清单](ACCEPTANCE.md)，基准 [1f8051c](https://github.com/acmilan1982/cdc-config-platform/commit/1f8051cc289e3ab1dd5f3f1904420ce8cd296b51)。返回[功能入口](README.md)。
+> 项目负责人已批准[阶段 4 草案](https://github.com/acmilan1982/cdc-config-platform/commit/622b058abd561ff7581d932a4b07c97f0c05d84f)及 D01～D05 修订。依据 [已批准需求](REQUIREMENTS.md) 和 [验收清单](ACCEPTANCE.md)，基准 [1f8051c](https://github.com/acmilan1982/cdc-config-platform/commit/1f8051cc289e3ab1dd5f3f1904420ce8cd296b51)。返回[功能入口](README.md)。
 
 ## 1. 一次页面请求
 
@@ -38,7 +38,21 @@
 
 ## 4. 容量、恢复和诊断
 
-建议专用固定 10 个工作线程、容量 200 的有界队列、AbortPolicy。典型 50 个独立源库约五批，最多同时占用 10 个源库连接。大量测试数据可能拒绝提交，按 E30～E34 提示。禁止请求线程代跑。连接、读取和 SQL 限制见 [DATABASE](DATABASE.md)。遇到阻塞记录耗时，即使前端超时或取消也要等实际任务结束再释放。
+D01-01～04、D02-01～05、D04-03。实施时在后端 application.yml 的现有层级下合并以下固定值，不增加环境变量占位符、热更新或页面入口。修改后重启生效。仅作用于本功能的异步源库任务。
+
+```yaml
+cdc:
+  monitor:
+    source-modification:
+      pool-size: 10
+      queue-capacity: 200
+      connect-timeout-ms: 5000
+      read-timeout-ms: 10000
+      query-timeout-seconds: 5
+      table-batch-size: 500
+```
+
+核心与最大线程数均取 pool-size，线程名前缀为 cdc-source-modification-。采用专用固定 10 个工作线程、容量 200 的有界队列、AbortPolicy。典型 50 个独立源库约五批，最多同时占用 10 个源库连接。大量测试数据可能拒绝提交，按 E30～E34 提示。禁止请求线程代跑。连接、读取和 SQL 限制见 [DATABASE](DATABASE.md)。遇到阻塞记录耗时，即使前端超时或取消也要等实际任务结束再释放。
 
 停机先停止接收、限时等待，再取消未启动工作并按令牌清理，运行项在退出时清理。回退时前后端配套恢复旧版本并重启，内存结果自然消失，无库表回滚。沿用现有日志，记录请求标识、各阶段耗时、范围计数、脱敏源库标识、队列深度、去重及拒绝次数、失败阶段。禁止凭据、连接串、清单原文、原始异常和 SQL 外泄。
 
@@ -48,13 +62,18 @@
 - AC12～26、AC48～64、AC80～86、EX30～34 用可阻塞任务验证原子准入、失败释放和旧配置写回。
 - AC27～47、EX01～29、G-B、G-C、G-I、G-J 核对关联、严格解析、零连接和浮层定位。
 
-线程池和超时为建议初值，待评审与实测。源库时间口径及现场核对见数据库设计。
+补充验证按批准设计执行，正式验收状态保持不变。
+
+- D01、D02。阻塞工作线程并填满队列，验证拒绝、失败覆盖及释放。分别模拟连接、读取和 SQL 超时，确认不自动重试且实际结束前不重入。
+- D03。空订阅、坏清单和多项连接错误交叉组合，核对优先级、零连接和同类错误完整展示。
+- D04。按去重后 500、501、1200 对核对 1、2、3 批。模拟第二批失败，确认第三批未执行，首批结果丢弃。
+- D05。使用存在时差的样本验证无换算、无新增告警及 SCN 阈值边界。现场核对见 [数据库设计](DATABASE.md)。
 
 ---
 
 ## 附录 变更前实现记录
 
-以下保留旧版原文以便追溯。本轮目标以附录前的草案为准，旧记录不作为本轮验收依据。
+以下保留旧版原文以便追溯。本轮目标以附录前的批准正文为准，旧记录不作为本轮验收依据。
 
 ## ZooKeeper 节点监控详细设计
 
