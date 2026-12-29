@@ -1,8 +1,93 @@
-# CDC 节点状态接口
+# CDC 节点状态｜节点列表接口契约
+
+> 2026-12-29 · ZK-NODE-MONITOR-DESIGN-001 · 设计草案 `DRAFT_PENDING_USER_REVIEW` · 本轮实现 `NOT_STARTED` · 验收执行 `NOT_RUN`
+>
+> 依据 [已批准需求](REQUIREMENTS.md) 和 [验收清单](ACCEPTANCE.md)，基准 [1f8051c](https://github.com/acmilan1982/cdc-config-platform/commit/1f8051cc289e3ab1dd5f3f1904420ce8cd296b51)。返回[功能入口](README.md)。
+
+## 1. GET /api/monitor/zookeeper/clients
+
+沿用监控访问权限。无请求体，响应 Cache-Control 为 no-store。可选参数 clientId 为重复字符串键，每项单独 URL 编码。例如 `?clientId=A&clientId=B`。读取原始参数数组，按解码后的 ID 精确去重，不做逗号拆分。全部省略该键，禁止用空串或特殊 ID 表示全部。显式空白项返回 400。未命中启用配置的非空 ID 按 R72～73 处理，绝不直接用请求值拼 ZK 路径。
+
+首次、查询、手动、自动、重试采用相同契约。只读且无业务写入，重复调用可触发下一轮异步采样。前端沿用 10 秒 HTTP 超时，无透明重试。超时不撤销已提交任务。节点页不再请求 GET /api/monitor/zookeeper/health，保留其现有契约供故障监控使用。无新增轮询接口。
+
+## 2. 响应
+
+沿用 ApiResponse，code 是整数，message 为字符串，timestamp 为平台 LocalDateTime 的 ISO 字符串。成功 HTTP 200、code 200、message 为 success。所有 ID、PID、SCN 为字符串，时间展示到秒，布尔值不得按真假简写丢弃 null。成功 data 如下。
+
+|字段|类型与含义|
+|---|---|
+|clientOptions|字符串数组，所有启用探针 ID 升序，前端另加“全部”|
+|appliedClientIds|字符串数组，具体选择返回有效交集的升序列表，空数组代表动态全部|
+|selectionReset|布尔，传入具体选择且全部失效时为 true，含空候选场景|
+|clients|实际范围内的卡片数组，按 clientName 升序。统计由前端据此计算|
+|source、refreshedAt|字符串，前者只标识 ZK clients 根路径，后者为本轮成功聚合时间|
+|zkUnavailable、partialFailure、warnings|整体失联标志、任意 ZK 读取异常标志及脱敏字符串数组。整体失联两标志均真。源库错误独立放在对应行|
+
+保留附录中的客户端和任务字段。路径、标识、展示名为字符串，ip、状态码、说明、脱敏详情和上报时间为可空字符串。pid、instanceId、startTime 缺失用 `--`。jobs 为按 jobName 升序的数组。online 和 running 均为 boolean 或 null，依次表示确认存在、确认不存在或未知。前端须将 online 扩为可空。readStatus 为 OK、PARTIAL、ERROR，分别表示正常、部分字段异常、无法可靠读取状态，warnings 为脱敏字符串数组。明确缺失 alive 属正常判定。
+
+scn、scnUpdateTime 可空。scnStale 仅 true 提示，false 或 null 不提示。scnStaleThresholdHours 和 scnStaleDurationSeconds 为可空整数，单位分别为小时和秒。每项任务增加必返对象 sourceModification。保留无参调用，列表成员来源和失联语义改变，前后端配套发布。
+
+## 3. sourceModification
+
+status 必填，其他标量无值返回 null，errors 无错误返回空数组。只传同一结果的字段。latestModifiedTime、queryEndedAt、failedAt、refreshedAt 统一为 yyyy-MM-dd HH:mm:ss，时间来源见 [DATABASE](DATABASE.md)。
+
+|status|非空业务字段|含义|
+|---|---|---|
+|PENDING|无|无终态且已占用|
+|NO_SUBSCRIPTION|无|没有有效订阅记录|
+|SUCCESS|queryEndedAt|latestModifiedTime 有值为匹配最大时间，null 为成功无记录|
+|PARSE_FAILED|failedAt、errors|清单异常，未接触源库|
+|FAILED|reason 及一个事件时间|已尝试连接或执行取 queryEndedAt，参数、提交等前置失败取 failedAt|
+
+reason 为白名单脱敏原因，区分地址、端口、服务名、凭据类型、类型不支持、连接、权限、执行、超时和提交失败。errors 按订阅记录 ID 和原位置排序。每项含字符串 sourceId、subscriptionId、field、code、reason、脱敏摘要 excerpt 及可空整数 position。整条清单为空时 position 为 null，摘要说明为空。禁止返回凭据、连接串、原始清单、SQL、堆栈或原始异常。
+
+解析失败的任务字段示例
+
+```json
+{
+  "status": "PARSE_FAILED",
+  "latestModifiedTime": null,
+  "queryEndedAt": null,
+  "failedAt": "2026-12-29 10:02:03",
+  "reason": null,
+  "errors": [
+    {
+      "sourceId": "S",
+      "subscriptionId": "SUB1",
+      "field": "DATA_SOURCE_TABLE",
+      "position": 3,
+      "code": "E29",
+      "excerpt": "S.***.",
+      "reason": "缺少表名"
+    }
+  ]
+}
+```
+
+## 4. 失败与验收
+
+|HTTP / code|返回与调用方行为|
+|---|---|
+|200 / 200|配置读取成功。正常空态、ZK 异常、源库失败及拒绝均可返回，按字段分别呈现|
+|400 / 400|参数无效，data 为 null，不访问配置或下游|
+|503 / 50301|配置数据加载失败，data 为 null。清结果及统计，保留重试和计时|
+|500 / 500|其他未预期错误，data 为 null，仅给安全摘要|
+
+配置失败由专用异常映射，前端核对 HTTP 和业务码，不能把网关 503 或网络中断误判为配置异常。请求设置 skipGlobalErrorPopup，由页面统一反馈。请求和错误恢复见 [UI](UI.md)，快照与准入见 [DESIGN](DESIGN.md)。
+
+对应 AC01～10、AC15～32、AC62～79、AC83～86、EX13～17、EX24～34、G-E～J。核对重复键、缺省与失效、布尔空值、失败时间互斥和数据脱敏。
+
+---
+
+## 附录 变更前实现记录
+
+以下保留旧版原文以便追溯。本轮目标以附录前的草案为准，旧记录不作为本轮验收依据。
+
+## CDC 节点状态接口
 
 本文按仓库 `c76364e` 的控制器、服务和响应对象记录现行接口。两个 GET 都无请求体和查询参数，返回公共 `ApiResponse<T>`（`code`、`message`、`data`、`timestamp`）。正常返回的业务码为 200，连接状态和读取告警位于 `data` 内。
 
-## GET /api/monitor/zookeeper/clients
+### GET /api/monitor/zookeeper/clients
 
 CDC 节点状态页调用本接口，只读聚合客户端及其采集任务。客户端按名称升序，各客户端的任务按任务名升序。
 
@@ -23,11 +108,11 @@ CDC 节点状态页调用本接口，只读聚合客户端及其采集任务。�
 
 `detailInfo` 和 SCN 可在离线时展示上次上报值。快照阶段 SCN 为空时，`scn` 和 `scnUpdateTime` 均为空。运行中的任务有可解析的更新时间时，后端以秒计算 `scnStaleDurationSeconds`；非负耗时严格超过 `scnStaleThresholdHours` 对应的秒数时才将 `scnStale` 设为 true。其余路径允许该标记为空。
 
-## GET /api/monitor/zookeeper/health
+### GET /api/monitor/zookeeper/health
 
 节点状态页和故障监控页均调用本接口检查平台与 ZooKeeper 的连接。返回 `connected`、`connectString`、`rootPath`、`checkedAt` 和 `errorMessage`。检查返回未连接时，`connected=false`，错误说明为“ZooKeeper 未连接”；检查抛错时也返回 false，并携带异常消息。调用方应读取 `data.connected` 判断连接状态。
 
-## 实现依据
+### 实现依据
 
 - [控制器](../../../backend/src/main/java/com/bsoft/cdcconfig/monitor/zookeeper/controller/ZooKeeperMonitorController.java)、[聚合与状态判定](../../../backend/src/main/java/com/bsoft/cdcconfig/monitor/zookeeper/service/impl/ZooKeeperMonitorServiceImpl.java)、[后端响应对象](../../../backend/src/main/java/com/bsoft/cdcconfig/monitor/zookeeper/vo)
 - [前端请求](../../../frontend/src/api/monitor.ts)、[前端类型](../../../frontend/src/types/monitor.ts)。前端当前把 `online` 声明为 `boolean`，后端实际允许 `null`；消费方需保留未知状态。
