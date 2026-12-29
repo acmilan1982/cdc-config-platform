@@ -2,16 +2,17 @@
 
 ## 本轮进度 · 2026-12-29
 
-> 2026-12-29 · `DRAFT_PENDING_USER_REVIEW` · 本轮实现 `NOT_STARTED` · 验收 `NOT_RUN`
-> 现行实现核对基准为 develop `918b543890a5d61c14c3c4b04e90061f6b75be76`。本稿待项目负责人审批，未替代已接受版本。
+> 2026-12-29 · 需求基线 `APPROVED` · 验收基线 `APPROVED` · 本轮实现 `NOT_STARTED` · 验收执行 `NOT_RUN`
+>
+> 批准任务 `ZK-NODE-MONITOR-REQUIREMENTS-ACCEPTANCE-APPROVAL-001`。项目负责人正式批准 [4fe8e8922223b88f0fae1e23312f820220a14698](https://github.com/acmilan1982/cdc-config-platform/commit/4fe8e8922223b88f0fae1e23312f820220a14698) 中的本轮需求及验收标准，含部分解析异常且查询返回 NULL 的处理（需求 §6、用例 G-I）。本次批准不含设计、实现或验收通过。现行实现核对基准为 `918b543890a5d61c14c3c4b04e90061f6b75be76`。
 
 |范围|进度与下一步|
 |---|---|
 |上一轮|原节点监控已实现并有历史验收记录，范围见 §11。下文 §1～§8 描述现有版本。|
 |本轮目标|按启用配置展示卡片和任务，增加探针端多选与订阅表最近修改时间，区分在线、离线及未知。|
-|需求与验收|[需求草案](REQUIREMENTS.md) 86 条业务规则、34 条异常规则。[验收草案](ACCEPTANCE.md) 130 项全部 NOT_RUN。已核对编号、映射与文档一致性。|
-|待决定|负责人复核需求 §9 的组合场景，并决定是否批准本轮需求与验收标准。|
-|批准后|进入设计阶段，修订 DESIGN、API、UI 并补充 DATABASE，明确现场时区、并发与超时。设计批准后再登记实施任务。本次无实施任务。|
+|需求与验收|[需求基线](REQUIREMENTS.md) 86 条业务规则、34 条异常规则。[验收基线](ACCEPTANCE.md) 130 项全部 NOT_RUN。已核对编号、映射与文档一致性。|
+|阶段 3 已完成|部分表解析异常且有效部分返回 NULL 时，灰色显示“暂无修改监控记录”，单元格悬停展示查询完成时间、有效及异常表数和具体原因。|
+|下一步|进入阶段 4（设计与契约），修订 DESIGN、API、UI 并补充 DATABASE，明确现场时区、并发与超时。设计批准后再登记实施任务。本次无实施任务。|
 
 现行版只读 ZK。本轮引入配置库三表只读快照，每次查询或刷新重新读取。管理平台按源库异步解析订阅并查询 Oracle，仅共享最近结果和任务占用状态。没有全局配置缓存、解析缓存、后台轮询或新写入。旧报告和下方历史记录不能用作本轮验收证据。
 
@@ -102,8 +103,8 @@ CDC 同步客户端进程在运行时将自身状态信息注册到 ZooKeeper �
 | 文档 | 说明 |
 |---|---|
 | `README.md`（本文件） | 功能入口、定位、边界、代码位置 |
-| [REQUIREMENTS.md](REQUIREMENTS.md) | 本轮目标及保留规则（待审） |
-| [ACCEPTANCE.md](ACCEPTANCE.md) | 本轮验收用例与证据状态 |
+| [REQUIREMENTS.md](REQUIREMENTS.md) | 本轮目标及保留规则（已批准） |
+| [ACCEPTANCE.md](ACCEPTANCE.md) | 本轮验收标准已批准，执行状态见清单 |
 | [PROJECT.md](../../baseline/PROJECT.md) | 项目总览 |
 | [ENVIRONMENT.md](../../baseline/ENVIRONMENT.md) | ZooKeeper 连接信息、地址、版本 |
 | [ARCHITECTURE.md](../../baseline/ARCHITECTURE.md) | ZK 监控数据模型（§5） |
