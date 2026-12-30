@@ -62,25 +62,25 @@ public final class SubscriptionTableParser {
             String[] parts = item.split("\\.", -1);
             if (parts.length != 3) {
                 errors.add(error(sourceId, subscriptionId, position, "E27",
-                        maskExcerpt(item), "源表格式错误，应为源库ID.Schema.表名"));
+                        maskExcerpt(sourceId, item), "源表格式错误，应为源库ID.Schema.表名"));
                 continue;
             }
             if (!parts[0].trim().equals(sourceId)) {
                 errors.add(error(sourceId, subscriptionId, position, "E28",
-                        maskExcerpt(item), "表项前缀与源库 ID 不匹配"));
+                        maskExcerpt(sourceId, item), "表项前缀与源库 ID 不匹配"));
                 continue;
             }
             String schema = parts[1].trim();
             String table = parts[2].trim();
             if (schema.isEmpty() && table.isEmpty()) {
                 errors.add(error(sourceId, subscriptionId, position, "E29",
-                        maskExcerpt(item), "缺少 Schema 和表名"));
+                        maskExcerpt(sourceId, item), "缺少 Schema 和表名"));
             } else if (schema.isEmpty()) {
                 errors.add(error(sourceId, subscriptionId, position, "E29",
-                        maskExcerpt(item), "缺少 Schema"));
+                        maskExcerpt(sourceId, item), "缺少 Schema"));
             } else if (table.isEmpty()) {
                 errors.add(error(sourceId, subscriptionId, position, "E29",
-                        maskExcerpt(item), "缺少表名"));
+                        maskExcerpt(sourceId, item), "缺少表名"));
             } else {
                 String key = schema.length() + ":" + schema + ":" + table;
                 if (!pairs.containsKey(key)) {
@@ -100,10 +100,15 @@ public final class SubscriptionTableParser {
     }
 
     /**
-     * 保留首段（源库 ID 定位）与空段位置，其余非空段以 *** 脱敏。
-     * 例：S.H. -> S.***.；S1.INVALID -> S1.***。
+     * 仅回显确认为当前源库 ID 的首段与空段结构，其余非空段以 *** 脱敏。
+     * 无点号、陌生前缀、换行/控制字符或无法辨识的输入不整段回显。
+     * 例：S.H. -> S.***.；S1.INVALID -> S1.***；S2.H.T -> ***.***.***。
      */
-    static String maskExcerpt(String item) {
+    static String maskExcerpt(String sourceId, String item) {
+        if (item == null || item.indexOf('.') < 0 || hasLineBreakOrControl(item)) {
+            return "***";
+        }
+        String safeSourceId = safeSourceId(sourceId);
         String[] parts = item.split("\\.", -1);
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < parts.length; i++) {
@@ -111,12 +116,37 @@ public final class SubscriptionTableParser {
                 builder.append('.');
             }
             if (i == 0) {
-                builder.append(parts[0]);
+                if (parts[0].isEmpty()) {
+                    continue;
+                }
+                if (safeSourceId != null && parts[0].trim().equals(safeSourceId)) {
+                    builder.append(safeSourceId);
+                } else {
+                    builder.append("***");
+                }
             } else if (!parts[i].isEmpty()) {
                 builder.append("***");
             }
         }
         return builder.toString();
+    }
+
+    private static String safeSourceId(String sourceId) {
+        if (sourceId == null || sourceId.trim().isEmpty() || hasLineBreakOrControl(sourceId)
+                || sourceId.indexOf('.') >= 0) {
+            return null;
+        }
+        return sourceId.trim();
+    }
+
+    private static boolean hasLineBreakOrControl(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '\r' || c == '\n' || Character.isISOControl(c)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static final class ParseOutcome {

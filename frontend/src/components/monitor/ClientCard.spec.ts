@@ -199,6 +199,28 @@ describe('ClientCard 详情复制与空态', () => {
     expect(writeText).toHaveBeenCalledWith('line1\nline2')
     expect(successSpy).toHaveBeenCalledWith('已复制到剪贴板')
   })
+
+  it('复制后端脱敏后的多行诊断文本，保留安全错误码且不额外改写内容', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true
+    })
+    const safeText =
+      'SQLException: ORA-00257: [异常详情已脱敏]\narchive log full\n[SQL 已脱敏]\n[异常位置已省略]'
+    const wrapper = await mountCard(baseClient({ detailInfo: safeText }))
+    const rendered = wrapper.find('.detail-content').text()
+    expect(rendered).toContain('ORA-00257')
+    expect(rendered).toContain('archive log full')
+    expect(rendered).not.toContain('jdbc:')
+    expect(rendered).not.toContain('SELECT ')
+
+    await wrapper.find('.detail-header button').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith(safeText)
+    expect(writeText.mock.calls[0][0]).not.toContain('password')
+    expect(successSpy).toHaveBeenCalledWith('已复制到剪贴板')
+  })
 })
 
 describe('ClientCard 任务表与第五列', () => {
@@ -335,7 +357,7 @@ describe('ClientCard 任务表与第五列', () => {
           field: 'DATA_SOURCE_TABLE',
           position: 3,
           code: 'E29',
-          excerpt: 'S1.HIS.',
+          excerpt: 'S1.***.',
           reason: '缺少表名'
         }
       ]
@@ -354,9 +376,49 @@ describe('ClientCard 任务表与第五列', () => {
     expect(text).toContain('原因：订阅表清单为空')
     expect(text).toContain('订阅记录 ID：SUB2')
     expect(text).toContain('原位置：3')
-    expect(text).toContain('脱敏内容：S1.HIS.')
+    expect(text).toContain('脱敏内容：S1.***.')
     expect(text).toContain('原因：缺少表名')
     expect(text).not.toContain('查询结束时间')
+  })
+
+  it('PARSE_FAILED 弹层仅展示脱敏摘要，不泄露错误前缀或敏感表名', async () => {
+    const sm: SourceModificationVO = {
+      status: 'PARSE_FAILED',
+      latestModifiedTime: null,
+      queryEndedAt: null,
+      failedAt: '2026-12-29 10:02:03',
+      reason: null,
+      errors: [
+        {
+          sourceId: 'S1',
+          subscriptionId: 'SUB1',
+          field: 'DATA_SOURCE_TABLE',
+          position: 1,
+          code: 'E28',
+          excerpt: '***.***.***',
+          reason: '表项前缀与源库 ID 不匹配'
+        },
+        {
+          sourceId: 'S1',
+          subscriptionId: 'SUB2',
+          field: 'DATA_SOURCE_TABLE',
+          position: 2,
+          code: 'E27',
+          excerpt: 'S1.***',
+          reason: '源表格式错误，应为源库ID.Schema.表名'
+        }
+      ]
+    }
+    const wrapper = await mountCard(baseClient({ jobs: [baseJob({ sourceModification: sm })] }))
+    const pop = await hoverSmCell(wrapper)
+    expect(pop).toBeTruthy()
+    const text = pop.textContent ?? ''
+    expect(text).toContain('脱敏内容：***.***.***')
+    expect(text).toContain('脱敏内容：S1.***')
+    expect(text).toContain('表项前缀与源库 ID 不匹配')
+    expect(text).not.toContain('S2.')
+    expect(text).not.toContain('SECRET')
+    expect(pop.querySelector('img')).toBeNull()
   })
 
   it('FAILED 已访问源库展示查询结束时间，原因按换行逐条展示且按纯文本安全渲染', async () => {

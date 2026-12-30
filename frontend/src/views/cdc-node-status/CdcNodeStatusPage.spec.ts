@@ -5,7 +5,7 @@ import { createPinia } from 'pinia'
 import { createRouter, createMemoryHistory, type Router } from 'vue-router'
 import ElementPlus from 'element-plus'
 import CdcNodeStatusPage from './CdcNodeStatusPage.vue'
-import { ALL_OPTION } from './selection'
+import { ALL_OPTION, fromOptionValue, toOptionValue } from './selection'
 import type {
   ApiResponse,
   ZooKeeperClientMonitorResponse,
@@ -147,7 +147,8 @@ function intervalSelect(wrapper: VueWrapper) {
 }
 
 async function changeProbe(wrapper: VueWrapper, next: string[]): Promise<void> {
-  probeSelect(wrapper).vm.$emit('change', next)
+  const uiNext = next.map((value) => (value === ALL_OPTION ? ALL_OPTION : toOptionValue(value)))
+  probeSelect(wrapper).vm.$emit('change', uiNext)
   await nextTick()
   await flushAsync()
 }
@@ -160,8 +161,46 @@ async function changeInterval(wrapper: VueWrapper, value: number): Promise<void>
   await flushAsync()
 }
 
-function probeModel(wrapper: VueWrapper): string[] {
+function rawProbeModel(wrapper: VueWrapper): string[] {
   return probeSelect(wrapper).props('modelValue') as string[]
+}
+
+function probeModel(wrapper: VueWrapper): string[] {
+  return rawProbeModel(wrapper).map((value) => {
+    if (value === ALL_OPTION) return ALL_OPTION
+    return fromOptionValue(value) ?? value
+  })
+}
+
+function visibleProbeOptions(): string[] {
+  const intervalLabels = ['1 分钟', '30 分钟', '60 分钟']
+  return (Array.from(document.querySelectorAll('.el-select-dropdown__item')) as HTMLElement[])
+    .filter((item) => {
+      const popper = item.closest('.el-popper') as HTMLElement | null
+      return !popper || popper.style.display !== 'none'
+    })
+    .map((item) => item.textContent?.trim() ?? '')
+    .filter((text) => text.length > 0 && !intervalLabels.includes(text))
+}
+
+async function openProbeDropdown(wrapper: VueWrapper): Promise<void> {
+  if (visibleProbeOptions().length === 0) {
+    const wrapperEl = probeSelect(wrapper).find('.el-select__wrapper')
+    if (!wrapperEl.exists()) throw new Error('probe select wrapper not found')
+    await wrapperEl.trigger('click')
+    await flushAsync()
+  }
+}
+
+async function clickProbeOption(wrapper: VueWrapper, label: string): Promise<void> {
+  await openProbeDropdown(wrapper)
+  const item = (Array.from(document.querySelectorAll('.el-select-dropdown__item')) as HTMLElement[])
+    .find((el) => el.textContent?.trim() === label)
+  if (!item) {
+    throw new Error(`probe option not found: ${label}; available=${visibleProbeOptions().join(',')}`)
+  }
+  item.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await flushAsync()
 }
 
 function statText(wrapper: VueWrapper): string {
@@ -687,6 +726,186 @@ describe('CDC 节点状态页面：候选校正与 selectionReset', () => {
     )
     await clickButton(wrapper, '刷新')
     expect(mockedFetchClients.mock.calls[3][0]).toEqual(['A'])
+  })
+})
+
+describe('CDC 节点状态页面：探针端真实下拉交互与编码边界', () => {
+  it('真实点击弹层可区分“全部”与真实 ID __ALL__/all/id:foo，互斥移除清空均生效且选择不发请求', async () => {
+    mockedFetchClients.mockImplementation((scope) =>
+      Promise.resolve(
+        apiRes(
+          makeResponse({
+            clientOptions: ['id:foo', 'all', '__ALL__', 'A'],
+            appliedClientIds: [...(scope ?? [])],
+            clients: [client('A', true)]
+          })
+        )
+      )
+    )
+    const { wrapper } = await mountPage()
+    expect(rawProbeModel(wrapper)).toEqual([ALL_OPTION])
+    expect(mockedFetchClients).toHaveBeenCalledTimes(1)
+
+    await openProbeDropdown(wrapper)
+    expect(visibleProbeOptions()).toEqual(['全部', 'A', '__ALL__', 'all', 'id:foo'])
+
+    await clickProbeOption(wrapper, '__ALL__')
+    expect(rawProbeModel(wrapper)).toEqual([toOptionValue('__ALL__')])
+    expect(probeModel(wrapper)).toEqual(['__ALL__'])
+    expect(mockedFetchClients).toHaveBeenCalledTimes(1)
+
+    await clickProbeOption(wrapper, 'A')
+    expect(rawProbeModel(wrapper)).toEqual(
+      expect.arrayContaining([toOptionValue('__ALL__'), toOptionValue('A')])
+    )
+    expect(rawProbeModel(wrapper)).toHaveLength(2)
+    expect(mockedFetchClients).toHaveBeenCalledTimes(1)
+
+    await clickProbeOption(wrapper, '全部')
+    expect(rawProbeModel(wrapper)).toEqual([ALL_OPTION])
+
+    await clickProbeOption(wrapper, 'all')
+    expect(rawProbeModel(wrapper)).toEqual([toOptionValue('all')])
+    await clickProbeOption(wrapper, 'id:foo')
+    expect(rawProbeModel(wrapper)).toEqual(
+      expect.arrayContaining([toOptionValue('all'), toOptionValue('id:foo')])
+    )
+    expect(rawProbeModel(wrapper)).toHaveLength(2)
+
+    await clickProbeOption(wrapper, 'id:foo')
+    expect(rawProbeModel(wrapper)).toEqual([toOptionValue('all')])
+    await clickProbeOption(wrapper, 'all')
+    expect(rawProbeModel(wrapper)).toEqual([ALL_OPTION])
+    expect(mockedFetchClients).toHaveBeenCalledTimes(1)
+  })
+
+  it('真实 __ALL__ 选中后查询与刷新发送原始参数，选择“全部”省略参数且未提交草稿不改变刷新范围', async () => {
+    mockedFetchClients.mockImplementation((scope) =>
+      Promise.resolve(
+        apiRes(
+          makeResponse({
+            clientOptions: ['__ALL__', 'A'],
+            appliedClientIds: [...(scope ?? [])],
+            clients: [client('A', true)]
+          })
+        )
+      )
+    )
+    const { wrapper } = await mountPage()
+
+    await clickProbeOption(wrapper, '__ALL__')
+    await clickButton(wrapper, '查询')
+    expect(mockedFetchClients.mock.calls[1][0]).toEqual(['__ALL__'])
+
+    // 草稿另选 A 未提交：刷新仍使用已生效的原始 __ALL__
+    await clickProbeOption(wrapper, 'A')
+    expect(probeModel(wrapper)).toEqual(expect.arrayContaining(['__ALL__', 'A']))
+    await clickButton(wrapper, '刷新')
+    expect(mockedFetchClients.mock.calls[2][0]).toEqual(['__ALL__'])
+    expect(probeModel(wrapper)).toEqual(expect.arrayContaining(['__ALL__', 'A']))
+
+    // 提交查询后发送两个原始 ID，不二次过滤 __ALL__
+    await clickButton(wrapper, '查询')
+    expect(Array.from(mockedFetchClients.mock.calls[3][0] ?? []).sort()).toEqual(['A', '__ALL__'])
+
+    // 草稿切到“全部”未提交：刷新仍使用已生效范围
+    await clickProbeOption(wrapper, '全部')
+    expect(rawProbeModel(wrapper)).toEqual([ALL_OPTION])
+    await clickButton(wrapper, '刷新')
+    expect(Array.from(mockedFetchClients.mock.calls[4][0] ?? []).sort()).toEqual(['A', '__ALL__'])
+
+    // 提交“全部”：省略 clientId 参数
+    await clickButton(wrapper, '查询')
+    expect(mockedFetchClients.mock.calls[5][0]).toEqual([])
+    expect(mockedFetchClients.mock.calls[5][0] as string[]).not.toContain(ALL_OPTION)
+    expect(mockedFetchClients.mock.calls[5][0] as string[]).not.toContain('__ALL__')
+  })
+
+  it('请求失败后重试沿用已生效的原始 __ALL__ 范围，真实 ID 不被当作“全部”丢弃', async () => {
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(makeResponse({ clientOptions: ['__ALL__', 'A'], clients: [client('A', true)] }))
+    )
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          clientOptions: ['__ALL__', 'A'],
+          appliedClientIds: ['__ALL__'],
+          clients: [client('A', true)]
+        })
+      )
+    )
+    const failPending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(failPending.promise)
+    const retryPending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(retryPending.promise)
+    const { wrapper } = await mountPage()
+
+    await clickProbeOption(wrapper, '__ALL__')
+    await clickButton(wrapper, '查询')
+    expect(mockedFetchClients.mock.calls[1][0]).toEqual(['__ALL__'])
+
+    await clickButton(wrapper, '刷新')
+    expect(mockedFetchClients.mock.calls[2][0]).toEqual(['__ALL__'])
+    failPending.reject(httpError(500, 500))
+    await flushAsync()
+    expect(wrapper.text()).toContain('加载失败')
+    expect(findButton(wrapper, '重试').exists()).toBe(true)
+
+    await clickButton(wrapper, '重试')
+    expect(mockedFetchClients.mock.calls[3][0]).toEqual(['__ALL__'])
+    retryPending.resolve(
+      apiRes(
+        makeResponse({
+          clientOptions: ['__ALL__', 'A'],
+          appliedClientIds: ['__ALL__'],
+          clients: [client('A', true)]
+        })
+      )
+    )
+    await flushAsync()
+    expect(probeModel(wrapper)).toEqual(['__ALL__'])
+    expect(mockedFetchClients.mock.calls[3][0]).toEqual(['__ALL__'])
+  })
+
+  it('候选变化后草稿校正保留真实 __ALL__，不误判为本地“全部”', async () => {
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          clientOptions: ['__ALL__', 'A'],
+          clients: [client('A', true)]
+        })
+      )
+    )
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          clientOptions: ['__ALL__', 'A'],
+          appliedClientIds: ['__ALL__', 'A'],
+          clients: [client('A', true)]
+        })
+      )
+    )
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          clientOptions: ['__ALL__', 'B'],
+          appliedClientIds: ['__ALL__'],
+          clients: [client('A', true)]
+        })
+      )
+    )
+    const { wrapper } = await mountPage()
+
+    await clickProbeOption(wrapper, '__ALL__')
+    await clickProbeOption(wrapper, 'A')
+    await clickButton(wrapper, '查询')
+    expect(Array.from(mockedFetchClients.mock.calls[1][0] ?? []).sort()).toEqual(['A', '__ALL__'])
+
+    await clickButton(wrapper, '刷新')
+    expect(mockedFetchClients.mock.calls[2][0]).toEqual(['__ALL__', 'A'])
+    expect(probeModel(wrapper)).toEqual(['__ALL__'])
+    expect(rawProbeModel(wrapper)).toEqual([toOptionValue('__ALL__')])
+    expect(mockedWarning).not.toHaveBeenCalled()
   })
 })
 

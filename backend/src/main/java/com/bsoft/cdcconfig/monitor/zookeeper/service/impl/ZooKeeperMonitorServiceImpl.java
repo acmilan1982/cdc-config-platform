@@ -9,6 +9,7 @@ import com.bsoft.cdcconfig.monitor.zookeeper.snapshot.ConfigSnapshotReader;
 import com.bsoft.cdcconfig.monitor.zookeeper.source.SourceModificationResult;
 import com.bsoft.cdcconfig.monitor.zookeeper.source.SourceModificationScheduler;
 import com.bsoft.cdcconfig.monitor.zookeeper.source.SourceTaskInput;
+import com.bsoft.cdcconfig.monitor.zookeeper.support.MonitorTextMasker;
 import com.bsoft.cdcconfig.monitor.zookeeper.support.MonitorTime;
 import com.bsoft.cdcconfig.monitor.zookeeper.vo.SourceModificationVO;
 import com.bsoft.cdcconfig.monitor.zookeeper.vo.ZooKeeperClientMonitorResponse;
@@ -384,9 +385,9 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
             }
             JsonNode json = parser.parseJson(data);
             if (json != null) {
-                vo.setStatusCode(parser.getTextField(json, "code"));
-                vo.setStatusMessage(parser.getTextField(json, "description"));
-                vo.setDetailInfo(parser.getTextField(json, "detailInfo"));
+                vo.setStatusCode(MonitorTextMasker.sanitize(parser.getTextField(json, "code")));
+                vo.setStatusMessage(MonitorTextMasker.sanitize(parser.getTextField(json, "description")));
+                vo.setDetailInfo(MonitorTextMasker.sanitize(parser.getTextField(json, "detailInfo")));
                 vo.setUpdateTime(parser.getTextField(json, "updateTime"));
             } else {
                 vo.addWarning("status 数据解析失败");
@@ -402,11 +403,16 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
     private void readClientAliveData(QueryContext ctx, ZooKeeperClientVO vo, String path) {
         try {
             String data = zkClient.getNodeDataAsString(path);
+            if (!parser.hasContent(data)) {
+                return;
+            }
             JsonNode json = parser.parseJson(data);
             if (json != null) {
                 vo.setPid(placeholder(parser.getTextField(json, "pid")));
                 vo.setInstanceId(placeholder(parser.getTextField(json, "instanceId")));
                 vo.setStartTime(placeholder(parser.getTextField(json, "startTime")));
+            } else {
+                vo.addWarning("alive 数据解析失败");
             }
         } catch (Exception e) {
             log.warn("Failed to read alive data for client={} error={}",
@@ -485,13 +491,19 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
         if (!ctx.globalDown) {
             try {
                 String statusData = zkClient.getNodeDataAsString(jobPath + "/status");
-                JsonNode statusJson = parser.parseJson(statusData);
-                if (statusJson != null) {
-                    if (Boolean.TRUE.equals(job.getRunning())) {
-                        job.setStatusCode(parser.getTextField(statusJson, "code"));
-                        job.setStatusMessage(parser.getTextField(statusJson, "description"));
+                if (parser.hasContent(statusData)) {
+                    JsonNode statusJson = parser.parseJson(statusData);
+                    if (statusJson != null) {
+                        if (Boolean.TRUE.equals(job.getRunning())) {
+                            job.setStatusCode(MonitorTextMasker.sanitize(parser.getTextField(statusJson, "code")));
+                            job.setStatusMessage(
+                                    MonitorTextMasker.sanitize(parser.getTextField(statusJson, "description")));
+                        }
+                        job.setDetailInfo(
+                                MonitorTextMasker.sanitize(parser.getTextField(statusJson, "detailInfo")));
+                    } else {
+                        job.addWarning("job status 数据解析失败");
                     }
-                    job.setDetailInfo(parser.getTextField(statusJson, "detailInfo"));
                 }
             } catch (Exception e) {
                 log.warn("Failed to read job status for job={} error={}",
@@ -504,13 +516,19 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
         if (!ctx.globalDown) {
             try {
                 String jobNodeData = zkClient.getNodeDataAsString(jobPath);
-                JsonNode jobNodeJson = parser.parseJson(jobNodeData);
-                String dataSourceOrg = jobNodeJson == null
-                        ? null : parser.getTextField(jobNodeJson, "dataSourceOrg");
-                if (dataSourceOrg != null && !dataSourceOrg.trim().isEmpty()) {
-                    job.setDisplayName(dataSourceOrg.trim());
-                } else {
-                    job.setDisplayName(fallbackDisplayName(jobId, dataSource));
+                if (parser.hasContent(jobNodeData)) {
+                    JsonNode jobNodeJson = parser.parseJson(jobNodeData);
+                    if (jobNodeJson == null) {
+                        job.addWarning("job 元数据解析失败");
+                        job.setDisplayName(fallbackDisplayName(jobId, dataSource));
+                    } else {
+                        String dataSourceOrg = parser.getTextField(jobNodeJson, "dataSourceOrg");
+                        if (dataSourceOrg != null && !dataSourceOrg.trim().isEmpty()) {
+                            job.setDisplayName(MonitorTextMasker.sanitize(dataSourceOrg.trim()));
+                        } else {
+                            job.setDisplayName(fallbackDisplayName(jobId, dataSource));
+                        }
+                    }
                 }
             } catch (Exception e) {
                 log.warn("Failed to read job metadata for job={} error={}",
@@ -524,12 +542,16 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
         if (!ctx.globalDown) {
             try {
                 String scnData = zkClient.getNodeDataAsString(jobPath + "/scn");
-                JsonNode scnJson = parser.parseJson(scnData);
-                if (scnJson != null) {
-                    String scnValue = parser.getTextField(scnJson, "scn");
-                    if (scnValue != null && !scnValue.isEmpty()) {
-                        job.setScn(scnValue);
-                        job.setScnUpdateTime(parser.getTextField(scnJson, "updateTime"));
+                if (parser.hasContent(scnData)) {
+                    JsonNode scnJson = parser.parseJson(scnData);
+                    if (scnJson != null) {
+                        String scnValue = parser.getTextField(scnJson, "scn");
+                        if (scnValue != null && !scnValue.isEmpty()) {
+                            job.setScn(scnValue);
+                            job.setScnUpdateTime(parser.getTextField(scnJson, "updateTime"));
+                        }
+                    } else {
+                        job.addWarning("SCN 数据解析失败");
                     }
                 }
             } catch (Exception e) {
@@ -558,7 +580,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
         }
         LocalDateTime scnTime;
         try {
-            scnTime = LocalDateTime.parse(scnUpdateTime, MonitorTime.FORMATTER);
+            scnTime = LocalDateTime.parse(scnUpdateTime, MonitorTime.STRICT_FORMATTER);
         } catch (DateTimeParseException e) {
             log.debug("SCN update time parse failed for job={}", MonitorTime.maskId(job.getJobName()));
             return;

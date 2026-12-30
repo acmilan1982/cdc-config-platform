@@ -16,13 +16,13 @@
 |阶段 3 已完成|严格解析修订已批准。没有有效订阅记录时显示“暂无订阅表”。任一有效记录清单整体为空或任一表项非法时，该源库不连接、不执行 SQL，修改时间列显示红色“订阅表解析失败”，悬停定位错误。|
 |阶段 5 已完成|2026-12-29 · ZK-NODE-MONITOR-DESIGN-APPROVAL-001 · 四份设计基线 `APPROVED`。项目负责人正式批准[阶段 4 草案](https://github.com/acmilan1982/cdc-config-platform/commit/622b058abd561ff7581d932a4b07c97f0c05d84f)及 D01～D05 共 28 条修订。|
 |设计复审结论|D01 线程池、D02 超时、D03 异常优先级和同类错误汇总、D04 分批取最大值、D05 时间展示均已确认。参数见 DESIGN §4，旧版行为见各附录。|
-|阶段 8 代码复审|初版 CHANGES_REQUIRED。P01～P07 已确认，R1 已登记，尚未执行。|
-|下一步|完成 R1 自测及定向复审，再安排开发环境联调和负责人人工目测。正式验收尚未执行。|
+|阶段 8 代码复审|初版 CHANGES_REQUIRED。P01～P07 已确认；R1 修订、回归测试及双端全量测试构建已完成，等待 GPT 定向复审。|
+|下一步|等待 R1 定向复审；通过后再安排开发环境联调和负责人人工目测。正式验收尚未执行。|
 
 |所属步骤|任务与提示词|目的|状态与结果|
 |---|---|---|---|
 |阶段 7 实现与自测|[ZK-NODE-MONITOR-IMPLEMENTATION-001](prompts/ZK-NODE-MONITOR-IMPLEMENTATION-001.md)|探针筛选、配置驱动卡片、源库修改时间及自动化测试|批准基准 [1998ece](https://github.com/acmilan1982/cdc-config-platform/commit/1998ece3d6e2b0658c1d696495d20982018e378f)。初测 38 项上下文错误及后续 7 项历史测试问题已由 [b20a9f9](https://github.com/acmilan1982/cdc-config-platform/commit/b20a9f9a6514a74a3128afbd2bfb89716e216104) 修复。初版 [28e2119](https://github.com/acmilan1982/cdc-config-platform/commit/28e211925f4ae4a23dabdb4f2a71881647829239) 已推送，干净提交后端 1196 项、前端 1445 项测试及双端构建通过。|
-|阶段 8 定向修订|[ZK-NODE-MONITOR-IMPLEMENTATION-001-R1](prompts/ZK-NODE-MONITOR-IMPLEMENTATION-001-R1.md)|修订详情与错误摘要脱敏、多选冲突、NUL、节点异常提示、严格时间解析及进度记录|待执行。P07 已在登记时纠正初版进度，交付时补记本行。|
+|阶段 8 定向修订|[ZK-NODE-MONITOR-IMPLEMENTATION-001-R1](prompts/ZK-NODE-MONITOR-IMPLEMENTATION-001-R1.md)|修订详情与错误摘要脱敏、多选冲突、NUL、节点异常提示、严格时间解析及进度记录|已执行（待定向复审）。完成 P01～P07：新增诊断文本脱敏及按源库 ID 脱敏错误摘要；真实 ID `__ALL__` 采用无碰撞 UI 编码，移除 scopeKey NUL；区分节点缺失、允许空快照与非法 JSON 告警；源库与 SCN 时间严格日历解析。后端 1208 项、前端 1461 项测试全部通过，双端构建通过。未启动服务，未执行开发环境联调、负责人人工目测及正式验收。|
 
 改造前只读 ZK。初版已引入配置库三表只读快照，每次查询或刷新重新读取。管理平台按源库异步解析订阅并查询 Oracle，仅共享最近结果和任务占用状态。没有全局配置缓存、解析缓存、后台轮询或新写入。旧报告和下方历史记录不能用作本轮验收证据。
 

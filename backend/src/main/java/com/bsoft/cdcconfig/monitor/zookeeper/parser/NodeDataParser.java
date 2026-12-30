@@ -12,8 +12,12 @@ public class NodeDataParser {
     private static final Logger log = LoggerFactory.getLogger(NodeDataParser.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
+    public boolean hasContent(String data) {
+        return data != null && !data.trim().isEmpty();
+    }
+
     public JsonNode parseJson(String data) {
-        if (data == null || data.trim().isEmpty()) {
+        if (!hasContent(data)) {
             return null;
         }
         try {

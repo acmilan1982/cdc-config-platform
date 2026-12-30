@@ -129,6 +129,10 @@ public class SourceModificationTask {
             String latest;
             try {
                 latest = runBatches(connection, pairs);
+            } catch (InvalidSourceTimeException invalidTime) {
+                log.warn("source-modification query failed source={} error=invalidSourceTime",
+                        MonitorTime.maskId(input.getDataSourceId()));
+                return SourceModificationResult.failedAttempted("源库返回时间格式无效", currentTime());
             } catch (Exception queryError) {
                 log.warn("source-modification query failed source={} error={}",
                         MonitorTime.maskId(input.getDataSourceId()), queryError.getClass().getSimpleName());
@@ -212,14 +216,20 @@ public class SourceModificationTask {
         return builder.toString();
     }
 
-    private static LocalDateTime parseSourceTime(String value) {
+    private static LocalDateTime parseSourceTime(String value) throws InvalidSourceTimeException {
         if (value == null) {
             return null;
         }
         try {
-            return LocalDateTime.parse(value.trim(), MonitorTime.FORMATTER);
+            return LocalDateTime.parse(value.trim(), MonitorTime.STRICT_FORMATTER);
         } catch (DateTimeParseException e) {
-            return null;
+            throw new InvalidSourceTimeException();
+        }
+    }
+
+    private static final class InvalidSourceTimeException extends Exception {
+        InvalidSourceTimeException() {
+            super(null, null, false, false);
         }
     }
 

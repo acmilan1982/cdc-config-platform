@@ -3,6 +3,8 @@ package com.bsoft.cdcconfig.monitor.zookeeper.controller;
 import com.bsoft.cdcconfig.monitor.zookeeper.config.ZooKeeperConfig;
 import com.bsoft.cdcconfig.monitor.zookeeper.exception.ConfigDataLoadException;
 import com.bsoft.cdcconfig.monitor.zookeeper.service.ZooKeeperMonitorService;
+import com.bsoft.cdcconfig.monitor.zookeeper.source.SourceModificationResult;
+import com.bsoft.cdcconfig.monitor.zookeeper.vo.SourceModificationErrorVO;
 import com.bsoft.cdcconfig.monitor.zookeeper.vo.SourceModificationVO;
 import com.bsoft.cdcconfig.monitor.zookeeper.vo.ZooKeeperClientMonitorResponse;
 import com.bsoft.cdcconfig.monitor.zookeeper.vo.ZooKeeperClientVO;
@@ -308,5 +310,53 @@ class ZooKeeperMonitorControllerTest {
         mockMvc.perform(get("/api/monitor/zookeeper/clients"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.clients[0].detailInfo").value(containsString("ORA-00257")));
+    }
+
+    @Test
+    void shouldSerializeSanitizedDiagnosticsAndMaskedParseErrorsWithoutLeakingSecrets() throws Exception {
+        ZooKeeperClientMonitorResponse resp = new ZooKeeperClientMonitorResponse();
+        ZooKeeperClientVO client = new ZooKeeperClientVO();
+        client.setClientName("hosp-006");
+        client.setStatusCode("1002");
+        client.setStatusMessage("SQLException: ORA-00257: [异常详情已脱敏]");
+        client.setDetailInfo("SQLException: ORA-00257: [异常详情已脱敏]\narchive log full");
+        client.setReadStatus("OK");
+        SourceModificationVO sm = new SourceModificationVO();
+        sm.setStatus(SourceModificationResult.STATUS_FAILED);
+        sm.setReason("源库返回时间格式无效");
+        sm.setQueryEndedAt("2026-12-29 10:00:00");
+        SourceModificationErrorVO error = new SourceModificationErrorVO();
+        error.setSourceId("S1");
+        error.setSubscriptionId("SUB1");
+        error.setField("DATA_SOURCE_TABLE");
+        error.setPosition(2);
+        error.setCode("E28");
+        error.setExcerpt("***.***.***");
+        error.setReason("表项前缀与源库 ID 不匹配");
+        sm.setErrors(Collections.singletonList(error));
+        ZooKeeperJobVO job = new ZooKeeperJobVO();
+        job.setJobName("my-19c");
+        job.setReadStatus("WARN");
+        job.setSourceModification(sm);
+        client.setJobs(Collections.singletonList(job));
+        resp.setClients(Collections.singletonList(client));
+        resp.addWarning("client hosp-006 job my-19c SCN 数据解析失败");
+
+        when(monitorService.getClients()).thenReturn(resp);
+
+        String body = mockMvc.perform(get("/api/monitor/zookeeper/clients"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.clients[0].detailInfo").value(containsString("ORA-00257")))
+                .andExpect(jsonPath("$.data.clients[0].detailInfo").value(containsString("archive log full")))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.errors[0].excerpt")
+                        .value("***.***.***"))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.reason")
+                        .value("源库返回时间格式无效"))
+                .andExpect(jsonPath("$.data.partialFailure").value(true))
+                .andReturn().getResponse().getContentAsString();
+        org.junit.jupiter.api.Assertions.assertFalse(body.contains("jdbc:"));
+        org.junit.jupiter.api.Assertions.assertFalse(body.contains("oracle.jdbc"));
+        org.junit.jupiter.api.Assertions.assertFalse(body.contains("SECRET"));
+        org.junit.jupiter.api.Assertions.assertFalse(body.contains("S2.HIS.TABLE"));
     }
 }

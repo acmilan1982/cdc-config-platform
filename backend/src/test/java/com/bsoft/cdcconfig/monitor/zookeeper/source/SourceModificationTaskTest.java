@@ -432,7 +432,7 @@ class SourceModificationTaskTest {
     }
 
     @Test
-    void shouldReturnSuccessWithNullLatestWhenAllTimestampsNullOrInvalid() throws Exception {
+    void shouldReturnSuccessWithNullLatestWhenAllTimestampsNull() throws Exception {
         Fixture fixture = new Fixture();
         fixture.stubOpenWithSingleResult(null);
 
@@ -443,13 +443,152 @@ class SourceModificationTaskTest {
         assertEquals(FIXED_TIME, result.getQueryEndedAt());
         assertNull(result.getFailedAt());
         assertNull(result.getReason());
+    }
 
-        Fixture invalidFixture = new Fixture();
-        invalidFixture.stubOpenWithSingleResult("invalid-time");
-        SourceModificationResult invalid = task.execute(input("S1", "S1.HIS.T"));
-        assertEquals(SourceModificationResult.STATUS_SUCCESS, invalid.getStatus());
-        assertNull(invalid.getLatestModifiedTime());
-        assertEquals(FIXED_TIME, invalid.getQueryEndedAt());
+    @Test
+    void shouldAllowNullBatchAndTakeMaximumAcrossBatches() throws Exception {
+        properties.setTableBatchSize(2);
+        Connection connection = mock(Connection.class);
+        Statement readOnly = mock(Statement.class);
+        when(connection.getAutoCommit()).thenReturn(true);
+        when(connection.createStatement()).thenReturn(readOnly);
+        PreparedStatement ps1 = mock(PreparedStatement.class);
+        PreparedStatement ps2 = mock(PreparedStatement.class);
+        ResultSet rs1 = mock(ResultSet.class);
+        ResultSet rs2 = mock(ResultSet.class);
+        when(connection.prepareStatement(anyString())).thenReturn(ps1, ps2);
+        when(ps1.executeQuery()).thenReturn(rs1);
+        when(ps2.executeQuery()).thenReturn(rs2);
+        when(rs1.next()).thenReturn(true, false);
+        when(rs2.next()).thenReturn(true, false);
+        when(rs1.getString(1)).thenReturn(null);
+        when(rs2.getString(1)).thenReturn("2026-12-28 12:00:00");
+        stubOpen(connection);
+
+        SourceModificationResult result = task.execute(input("S1", "S1.SCH.T1,S1.SCH.T2,S1.SCH.T3"));
+
+        assertEquals(SourceModificationResult.STATUS_SUCCESS, result.getStatus());
+        assertEquals("2026-12-28 12:00:00", result.getLatestModifiedTime());
+        assertEquals(FIXED_TIME, result.getQueryEndedAt());
+        assertNull(result.getReason());
+    }
+
+    @Test
+    void shouldFailAndDiscardResultWhenSourceTimestampIsNotStrictlyParseable() throws Exception {
+        String[] invalidValues = {
+                "invalid-time",
+                "2025-02-29 00:00:00",
+                "2026-02-30 00:00:00",
+                "2026-12-29 24:00:00",
+                "2026-12-29T10:00:00"
+        };
+        for (String invalidValue : invalidValues) {
+            Fixture fixture = new Fixture();
+            fixture.stubOpenWithSingleResult(invalidValue);
+
+            SourceModificationResult result = task.execute(input("S1", "S1.HIS.T"));
+
+            assertEquals(SourceModificationResult.STATUS_FAILED, result.getStatus(), invalidValue);
+            assertNull(result.getLatestModifiedTime(), invalidValue);
+            assertEquals(FIXED_TIME, result.getQueryEndedAt(), invalidValue);
+            assertNull(result.getFailedAt(), invalidValue);
+            assertEquals("源库返回时间格式无效", result.getReason(), invalidValue);
+            assertFalse(result.getReason().contains(invalidValue), invalidValue);
+            assertTrue(result.getErrors().isEmpty(), invalidValue);
+            verify(fixture.preparedStatement).close();
+            verify(fixture.readOnlyStatement).close();
+            verify(fixture.connection, times(1)).rollback();
+            verify(fixture.connection, times(1)).setAutoCommit(true);
+            verify(fixture.connection, times(1)).close();
+        }
+    }
+
+    @Test
+    void shouldAcceptValidLeapDayAndNormalStrictTimes() throws Exception {
+        String[] validValues = {"2024-02-29 23:59:59", "2026-12-29 00:00:00"};
+        for (String validValue : validValues) {
+            Fixture fixture = new Fixture();
+            fixture.stubOpenWithSingleResult(validValue);
+
+            SourceModificationResult result = task.execute(input("S1", "S1.HIS.T"));
+
+            assertEquals(SourceModificationResult.STATUS_SUCCESS, result.getStatus(), validValue);
+            assertEquals(validValue, result.getLatestModifiedTime(), validValue);
+            assertEquals(FIXED_TIME, result.getQueryEndedAt(), validValue);
+            assertNull(result.getReason(), validValue);
+        }
+    }
+
+    @Test
+    void shouldStopRemainingBatchesDiscardPartialAndCleanupOnMidBatchInvalidTime() throws Exception {
+        properties.setTableBatchSize(2);
+        Connection connection = mock(Connection.class);
+        Statement readOnly = mock(Statement.class);
+        when(connection.getAutoCommit()).thenReturn(true);
+        when(connection.createStatement()).thenReturn(readOnly);
+        PreparedStatement ps1 = mock(PreparedStatement.class);
+        PreparedStatement ps2 = mock(PreparedStatement.class);
+        PreparedStatement ps3 = mock(PreparedStatement.class);
+        ResultSet rs1 = mock(ResultSet.class);
+        ResultSet rs2 = mock(ResultSet.class);
+        when(connection.prepareStatement(anyString())).thenReturn(ps1, ps2, ps3);
+        when(ps1.executeQuery()).thenReturn(rs1);
+        when(ps2.executeQuery()).thenReturn(rs2);
+        when(rs1.next()).thenReturn(true, false);
+        when(rs2.next()).thenReturn(true, false);
+        when(rs1.getString(1)).thenReturn("2026-12-28 12:00:00");
+        when(rs2.getString(1)).thenReturn("SECRET-INVALID-2025-02-29 00:00:00");
+        stubOpen(connection);
+
+        SourceModificationResult result = task.execute(input("S1", tableCsv(6)));
+
+        assertEquals(SourceModificationResult.STATUS_FAILED, result.getStatus());
+        assertNull(result.getLatestModifiedTime());
+        assertEquals(FIXED_TIME, result.getQueryEndedAt());
+        assertNull(result.getFailedAt());
+        assertEquals("源库返回时间格式无效", result.getReason());
+        assertFalse(result.getReason().contains("SECRET"));
+        assertFalse(result.getReason().contains("2025-02-29"));
+        verify(connection, times(2)).prepareStatement(anyString());
+        verifyNoInteractions(ps3);
+        verify(rs1).close();
+        verify(rs2).close();
+        verify(ps1).close();
+        verify(ps2).close();
+        verify(readOnly).close();
+        verify(connection, times(1)).rollback();
+        verify(connection, times(1)).setAutoCommit(true);
+        verify(connection, times(1)).close();
+    }
+
+    @Test
+    void shouldReturnSafeParseFailedWithZeroConnectionAndKeepOtherSourceUnaffected() throws Exception {
+        SourceModificationResult bad = task.execute(input("S1",
+                "OtherPrefix.SecretSchema.SecretTable,SecretNoDot"));
+
+        assertEquals(SourceModificationResult.STATUS_PARSE_FAILED, bad.getStatus());
+        assertNull(bad.getLatestModifiedTime());
+        assertNull(bad.getQueryEndedAt());
+        assertEquals(FIXED_TIME, bad.getFailedAt());
+        assertNull(bad.getReason());
+        assertEquals(2, bad.getErrors().size());
+        assertEquals("***.***.***", bad.getErrors().get(0).getExcerpt());
+        assertEquals("***", bad.getErrors().get(1).getExcerpt());
+        for (SourceModificationErrorVO error : bad.getErrors()) {
+            assertFalse(error.getExcerpt().contains("Secret"));
+            assertFalse(error.getReason().contains("Secret"));
+        }
+        verifyNoInteractions(connectionFactory);
+
+        Fixture goodFixture = new Fixture();
+        goodFixture.stubOpenWithSingleResult("2026-12-29 09:00:00");
+        SourceModificationResult good = task.execute(input("S2", "S2.HIS.T"));
+
+        assertEquals(SourceModificationResult.STATUS_SUCCESS, good.getStatus());
+        assertEquals("2026-12-29 09:00:00", good.getLatestModifiedTime());
+        verify(connectionFactory, times(1)).open(anyString(), anyString(), any(Properties.class),
+                anyString(), anyString());
+        verify(goodFixture.connection, times(1)).close();
     }
 
     @Test

@@ -44,6 +44,11 @@ describe('serializeClientIdParams 重复 clientId 序列化（API.md §1）', ()
     expect(serializeClientIdParams([])).toBe('')
     expect(serializeClientIdParams(undefined)).toBe('')
   })
+
+  it('真实探针端 ID __ALL__ 按普通具体 ID 原样序列化，不做保留值过滤', () => {
+    expect(serializeClientIdParams(['__ALL__'])).toBe('clientId=__ALL__')
+    expect(serializeClientIdParams(['__ALL__', 'A'])).toBe('clientId=__ALL__&clientId=A')
+  })
 })
 
 describe('fetchClients 请求契约', () => {
@@ -92,6 +97,22 @@ describe('fetchClients 请求契约', () => {
     expect(config.paramsSerializer?.({ clientId: ['hosp-006', 'hosp-007'] })).toBe(
       'clientId=hosp-006&clientId=hosp-007'
     )
+  })
+
+  it('真实 ID __ALL__ 作为具体选择发送重复参数，不被当作“全部”省略', async () => {
+    const getSpy = vi.spyOn(http, 'get').mockResolvedValue({ data: okClients() } as never)
+
+    await fetchClients(['__ALL__'])
+
+    const [, config] = getSpy.mock.calls[0] as unknown as [
+      string,
+      {
+        params?: { clientId: string[] }
+        paramsSerializer?: (raw: { clientId?: string[] }) => string
+      }
+    ]
+    expect(config.params).toEqual({ clientId: ['__ALL__'] })
+    expect(config.paramsSerializer?.({ clientId: ['__ALL__'] })).toBe('clientId=__ALL__')
   })
 
   it('全局 http 默认超时保持 10000，节点请求无额外覆盖', async () => {

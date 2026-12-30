@@ -168,7 +168,8 @@ import {
   concreteIds,
   normalizeProbeSelection,
   reconcileAfterSuccess,
-  scopeKey
+  scopeKey,
+  toOptionValue
 } from './selection'
 
 const PAGE_PATH = '/monitor/cdc-node'
@@ -195,7 +196,7 @@ let alive = true
 
 const probeOptions = computed(() => [
   { value: ALL_OPTION, label: '全部' },
-  ...clientOptions.value.map((id) => ({ value: id, label: id }))
+  ...clientOptions.value.map((id) => ({ value: toOptionValue(id), label: id }))
 ])
 
 const clients = computed<ZooKeeperClientVO[]>(() => data.value?.clients ?? [])
@@ -301,7 +302,7 @@ async function runRequest(scopeParam: string[]): Promise<void> {
   if (!alive || loading.value) return
   clearTimer()
   const seq = ++requestSeq
-  const scope = concreteIds(scopeParam)
+  const scope = [...scopeParam]
   const targetKey = scopeKey(scope)
   const sameScope = resultScope.value !== null && resultScope.value === targetKey
   if (!sameScope) {

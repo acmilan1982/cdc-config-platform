@@ -480,6 +480,42 @@ class SourceModificationSchedulerTest {
     }
 
     @Test
+    void shouldCacheMaskedParseFailedResultWithoutRawTableLeak() {
+        SourceModificationTask task = mock(SourceModificationTask.class);
+        when(task.execute(any(SourceTaskInput.class))).thenReturn(
+                SourceModificationResult.parseFailed("2026-12-29 10:00:00", Collections.singletonList(
+                        buildError("***.***.***", "E28", "表项前缀与源库 ID 不匹配"))));
+        SourceModificationScheduler scheduler = newSinglePoolScheduler(task);
+        SourceTaskInput input = input("S1", "S2.SECRET_SCHEMA.SECRET_TABLE");
+
+        scheduler.getOrSchedule(input);
+        SourceModificationResult cached = awaitResult(scheduler, "S1");
+
+        assertEquals(SourceModificationResult.STATUS_PARSE_FAILED, cached.getStatus());
+        assertNull(cached.getLatestModifiedTime());
+        assertNull(cached.getQueryEndedAt());
+        assertEquals("2026-12-29 10:00:00", cached.getFailedAt());
+        assertEquals(1, cached.getErrors().size());
+        assertEquals("***.***.***", cached.getErrors().get(0).getExcerpt());
+        assertFalse(cached.getErrors().get(0).getExcerpt().contains("SECRET"));
+        assertSame(cached, scheduler.getOrSchedule(input));
+    }
+
+    private static com.bsoft.cdcconfig.monitor.zookeeper.vo.SourceModificationErrorVO buildError(
+            String excerpt, String code, String reason) {
+        com.bsoft.cdcconfig.monitor.zookeeper.vo.SourceModificationErrorVO error =
+                new com.bsoft.cdcconfig.monitor.zookeeper.vo.SourceModificationErrorVO();
+        error.setSourceId("S1");
+        error.setSubscriptionId("SUB1");
+        error.setField("DATA_SOURCE_TABLE");
+        error.setPosition(1);
+        error.setCode(code);
+        error.setExcerpt(excerpt);
+        error.setReason(reason);
+        return error;
+    }
+
+    @Test
     void shouldPreservePreviousResultAndReleaseQueuedTokenOnShutdown() throws Exception {
         SourceModificationTask task = mock(SourceModificationTask.class);
         final CountDownLatch aStarted = new CountDownLatch(1);
