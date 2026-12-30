@@ -1,5 +1,7 @@
 package com.bsoft.cdcconfig.monitor.zookeeper.vo;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -19,6 +21,7 @@ public class ZooKeeperJobVO {
     private Long scnStaleDurationSeconds;
     private String readStatus;
     private List<String> warnings;
+    private SourceModificationVO sourceModification;
 
     public String getJobName() {
         return jobName;
@@ -44,6 +47,7 @@ public class ZooKeeperJobVO {
         this.displayName = displayName;
     }
 
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     public Boolean getRunning() {
         return running;
     }
@@ -130,6 +134,15 @@ public class ZooKeeperJobVO {
 
     public void setWarnings(List<String> warnings) {
         this.warnings = warnings;
+    }
+
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public SourceModificationVO getSourceModification() {
+        return sourceModification;
+    }
+
+    public void setSourceModification(SourceModificationVO sourceModification) {
+        this.sourceModification = sourceModification;
     }
 
     public void addWarning(String warning) {

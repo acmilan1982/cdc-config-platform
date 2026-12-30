@@ -20,7 +20,7 @@
 
 |所属步骤|任务与提示词|目的|状态与结果|
 |---|---|---|---|
-|阶段 7 实现与自测|[ZK-NODE-MONITOR-IMPLEMENTATION-001](prompts/ZK-NODE-MONITOR-IMPLEMENTATION-001.md)|实现探针筛选、配置驱动的卡片、源库修改时间与前后端自动化测试|待执行，批准基准 [1998ece](https://github.com/acmilan1982/cdc-config-platform/commit/1998ece3d6e2b0658c1d696495d20982018e378f)，最高 IMPLEMENTED_PENDING_REVIEW。|
+|阶段 7 实现与自测|[ZK-NODE-MONITOR-IMPLEMENTATION-001](prompts/ZK-NODE-MONITOR-IMPLEMENTATION-001.md)|实现探针筛选、配置驱动的卡片、源库修改时间与前后端自动化测试|已执行并保留工作副本（未暂存、未提交、未推送），批准基准 [1998ece](https://github.com/acmilan1982/cdc-config-platform/commit/1998ece3d6e2b0658c1d696495d20982018e378f)。自测：后端特性测试 94 项通过，`mvn clean test` 共 1194 项中 38 项为既有无关 A03ItSpringConfig Bean 覆盖错误，`mvn clean package` 因上述既有错误失败，`mvn clean package -DskipTests` 成功；前端 `npm test` 70 文件 1445 项通过，`npm run build` 通过。问题：上述既有后端测试错误不影响本任务特性测试，待人工另行处理。下一步：等待 GPT 复审与负责人目测，真实联调与正式验收另行安排，130 项验收仍 NOT_RUN，最高 IMPLEMENTED_PENDING_REVIEW。|
 
 现行版只读 ZK。本轮引入配置库三表只读快照，每次查询或刷新重新读取。管理平台按源库异步解析订阅并查询 Oracle，仅共享最近结果和任务占用状态。没有全局配置缓存、解析缓存、后台轮询或新写入。旧报告和下方历史记录不能用作本轮验收证据。
 

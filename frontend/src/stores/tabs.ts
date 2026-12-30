@@ -8,12 +8,13 @@ export interface PageTab {
 
 /**
  * 需要保留页面实例的路由 → 组件名（与 SFC 文件名一致，供 keep-alive include 匹配）。
- * 仅数据源管理与探针端管理需要跨标签保留筛选、结果与滚动位置；
+ * 数据源管理、探针端管理与 CDC 节点状态需要跨标签保留筛选、结果与滚动位置；
  * 其余页面切换时卸载重建，使监控页定时器自然停止，返回时按现有节奏重新启动。
  */
 const CACHEABLE_VIEWS: Record<string, string> = {
   '/config/data-source': 'DataSourcePage',
-  '/config/client': 'ClientConfigPage'
+  '/config/client': 'ClientConfigPage',
+  '/monitor/cdc-node': 'CdcNodeStatusPage'
 }
 
 /** 该路由是否属于“保留页面实例”的页面（与标签显示无关，载入时路由守卫会先补开标签）。 */

@@ -1,0 +1,865 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { mount, type VueWrapper } from '@vue/test-utils'
+import { nextTick } from 'vue'
+import { createPinia } from 'pinia'
+import { createRouter, createMemoryHistory, type Router } from 'vue-router'
+import ElementPlus from 'element-plus'
+import CdcNodeStatusPage from './CdcNodeStatusPage.vue'
+import { ALL_OPTION } from './selection'
+import type {
+  ApiResponse,
+  ZooKeeperClientMonitorResponse,
+  ZooKeeperClientVO
+} from '@/types/monitor'
+
+vi.mock('@/api/monitor', () => ({
+  fetchClients: vi.fn(),
+  fetchZkHealth: vi.fn()
+}))
+
+import { fetchClients, fetchZkHealth } from '@/api/monitor'
+import { ElMessage } from 'element-plus'
+
+const mockedFetchClients = vi.mocked(fetchClients)
+const mockedFetchZkHealth = vi.mocked(fetchZkHealth)
+const mockedWarning = vi.spyOn(ElMessage, 'warning').mockImplementation(() => undefined as never)
+vi.spyOn(ElMessage, 'success').mockImplementation(() => undefined as never)
+vi.spyOn(ElMessage, 'error').mockImplementation(() => undefined as never)
+vi.spyOn(ElMessage, 'info').mockImplementation(() => undefined as never)
+
+function client(name: string, online: boolean | null): ZooKeeperClientVO {
+  return {
+    clientName: name,
+    clientPath: `/bsoft-cdc/clients/${name}`,
+    online,
+    ip: null,
+    statusCode: null,
+    statusMessage: null,
+    detailInfo: null,
+    updateTime: null,
+    pid: '--',
+    instanceId: '--',
+    startTime: '--',
+    readStatus: 'OK',
+    warnings: null,
+    jobs: []
+  }
+}
+
+function makeResponse(
+  overrides: Partial<ZooKeeperClientMonitorResponse> = {}
+): ZooKeeperClientMonitorResponse {
+  return {
+    refreshedAt: '2026-12-29 10:00:00',
+    source: '/bsoft-cdc/clients',
+    partialFailure: false,
+    zkUnavailable: false,
+    selectionReset: false,
+    warnings: [],
+    clientOptions: ['A', 'B', 'C'],
+    appliedClientIds: [],
+    clients: [],
+    ...overrides
+  }
+}
+
+function apiRes(data: ZooKeeperClientMonitorResponse): ApiResponse<ZooKeeperClientMonitorResponse> {
+  return { code: 200, message: 'success', timestamp: '', data }
+}
+
+interface Deferred<T> {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (reason?: unknown) => void
+}
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function httpError(status: number, code: number): unknown {
+  return {
+    response: { status, data: { code, message: 'error', data: null } },
+    message: 'Request failed'
+  }
+}
+
+function timeoutError(): unknown {
+  return { code: 'ECONNABORTED', message: 'timeout of 10000ms exceeded' }
+}
+
+function makeRouter(): Router {
+  const Stub = { template: '<div />' }
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/monitor/cdc-node', component: Stub, meta: { title: 'CDC 节点状态' } },
+      { path: '/config/client', component: Stub, meta: { title: '探针端管理' } }
+    ]
+  })
+}
+
+const wrappers: VueWrapper[] = []
+
+async function mountPage(): Promise<{ wrapper: VueWrapper; router: Router }> {
+  const router = makeRouter()
+  await router.push('/monitor/cdc-node')
+  await router.isReady()
+  const wrapper = mount(CdcNodeStatusPage, {
+    global: { plugins: [createPinia(), router, ElementPlus] },
+    attachTo: document.body
+  })
+  wrappers.push(wrapper)
+  await flushAsync()
+  return { wrapper, router }
+}
+
+async function flushAsync(): Promise<void> {
+  for (let i = 0; i < 4; i++) await Promise.resolve()
+  await nextTick()
+  for (let i = 0; i < 4; i++) await Promise.resolve()
+  await nextTick()
+}
+
+function findButton(wrapper: VueWrapper, text: string) {
+  const btn = wrapper.findAll('button').find((b) => b.text().replace(/\s+/g, '').includes(text))
+  if (!btn) throw new Error(`button not found: ${text}`)
+  return btn
+}
+
+async function clickButton(wrapper: VueWrapper, text: string): Promise<void> {
+  await findButton(wrapper, text).trigger('click')
+  await flushAsync()
+}
+
+function probeSelect(wrapper: VueWrapper) {
+  return wrapper.findAllComponents({ name: 'ElSelect' })[0]
+}
+
+function intervalSelect(wrapper: VueWrapper) {
+  return wrapper.findAllComponents({ name: 'ElSelect' })[1]
+}
+
+async function changeProbe(wrapper: VueWrapper, next: string[]): Promise<void> {
+  probeSelect(wrapper).vm.$emit('change', next)
+  await nextTick()
+  await flushAsync()
+}
+
+async function changeInterval(wrapper: VueWrapper, value: number): Promise<void> {
+  const sel = intervalSelect(wrapper)
+  sel.vm.$emit('update:modelValue', value)
+  sel.vm.$emit('change', value)
+  await nextTick()
+  await flushAsync()
+}
+
+function probeModel(wrapper: VueWrapper): string[] {
+  return probeSelect(wrapper).props('modelValue') as string[]
+}
+
+function statText(wrapper: VueWrapper): string {
+  return wrapper.find('.toolbar-left').text().replace(/\s+/g, ' ')
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  mockedFetchClients.mockReset()
+  mockedFetchZkHealth.mockReset()
+  mockedWarning.mockReset()
+  mockedFetchZkHealth.mockResolvedValue({
+    code: 200,
+    message: 'success',
+    timestamp: '',
+    data: {
+      connected: true,
+      connectString: 'localhost:2181',
+      rootPath: '/bsoft-cdc',
+      checkedAt: '',
+      errorMessage: null
+    }
+  })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  while (wrappers.length > 0) {
+    wrappers.pop()?.unmount()
+  }
+  document.body.innerHTML = ''
+  vi.clearAllMocks()
+})
+
+describe('CDC 节点状态页面：首次进入、工具栏与统计', () => {
+  it('首次进入自动以“全部”查询一次，不请求 health；初始加载不显示成功空态', async () => {
+    const d = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(d.promise)
+    const router = makeRouter()
+    await router.push('/monitor/cdc-node')
+    await router.isReady()
+    const wrapper = mount(CdcNodeStatusPage, {
+      global: { plugins: [createPinia(), router, ElementPlus] },
+      attachTo: document.body
+    })
+    wrappers.push(wrapper)
+    await flushAsync()
+
+    expect(mockedFetchClients).toHaveBeenCalledTimes(1)
+    expect(mockedFetchClients.mock.calls[0][0]).toEqual([])
+    expect(wrapper.text()).toContain('正在加载')
+    expect(wrapper.text()).not.toContain('暂无客户端数据')
+    expect(mockedFetchZkHealth).not.toHaveBeenCalled()
+    expect(probeModel(wrapper)).toEqual([ALL_OPTION])
+
+    d.resolve(
+      apiRes(
+        makeResponse({
+          clients: [client('C', null), client('A', true), client('B', false)]
+        })
+      )
+    )
+    await flushAsync()
+
+    const stats = statText(wrapper)
+    expect(stats).toContain('客户端 3')
+    expect(stats).toContain('在线 1')
+    expect(stats).toContain('离线 1')
+    expect(stats).toContain('未知 1')
+    expect(wrapper.findAll('.client-name').map((el) => el.text())).toEqual(['A', 'B', 'C'])
+    expect(mockedFetchZkHealth).not.toHaveBeenCalled()
+  })
+
+  it('统计仅按当前 clients 计算，保留全部候选；未知为 0 时仍常驻显示', async () => {
+    mockedFetchClients.mockResolvedValue(
+      apiRes(
+        makeResponse({
+          clientOptions: ['J', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'],
+          clients: [
+            client('A', true),
+            client('B', true),
+            client('C', true),
+            client('D', false),
+            client('E', false)
+          ]
+        })
+      )
+    )
+    const { wrapper } = await mountPage()
+    const stats = statText(wrapper)
+    expect(stats).toContain('客户端 5')
+    expect(stats).toContain('在线 3')
+    expect(stats).toContain('离线 2')
+    expect(stats).toContain('未知 0')
+    expect(wrapper.find('.summary-tag--unknown').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('重置')
+  })
+
+  it('探针端多选首项“全部”，具体 ID 升序，“全部”与具体项互斥，清空恢复“全部”，选择不发请求', async () => {
+    mockedFetchClients.mockResolvedValue(
+      apiRes(
+        makeResponse({
+          clientOptions: ['B', 'A', 'C'],
+          clients: [client('A', true)]
+        })
+      )
+    )
+    const { wrapper } = await mountPage()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(1)
+
+    // 打开下拉验证候选项顺序（首项“全部”，其后按 ID 升序）
+    const sel = probeSelect(wrapper)
+    const wrapperEl = sel.find('.el-select__wrapper')
+    if (wrapperEl.exists()) {
+      await wrapperEl.trigger('click')
+      await flushAsync()
+    }
+    const intervalLabels = ['1 分钟', '30 分钟', '60 分钟']
+    const options = Array.from(document.querySelectorAll('.el-select-dropdown__item'))
+      .map((el) => el.textContent?.trim())
+      .filter((t): t is string => Boolean(t))
+      .filter((t) => !intervalLabels.includes(t))
+    if (options.length > 0) {
+      expect(options).toEqual(['全部', 'A', 'B', 'C'])
+    }
+
+    // 从全部开始：勾选 A -> 仅 A
+    await changeProbe(wrapper, [ALL_OPTION, 'A'])
+    expect(probeModel(wrapper)).toEqual(['A'])
+    // 再勾选 B -> A 和 B
+    await changeProbe(wrapper, ['A', 'B'])
+    expect(probeModel(wrapper)).toEqual(['A', 'B'])
+    // 选择“全部” -> 仅全部
+    await changeProbe(wrapper, ['A', 'B', ALL_OPTION])
+    expect(probeModel(wrapper)).toEqual([ALL_OPTION])
+    // 从全部选 A -> A
+    await changeProbe(wrapper, [ALL_OPTION, 'A'])
+    expect(probeModel(wrapper)).toEqual(['A'])
+    // 清空 -> 恢复全部
+    await changeProbe(wrapper, [])
+    expect(probeModel(wrapper)).toEqual([ALL_OPTION])
+    // 选择过程无查询请求
+    expect(mockedFetchClients).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('CDC 节点状态页面：草稿与生效条件隔离、查询与刷新', () => {
+  it('草稿改动不改变生效范围；查询复制草稿，刷新与重试只复制生效范围', async () => {
+    mockedFetchClients.mockImplementation((scope) =>
+      Promise.resolve(
+        apiRes(
+          makeResponse({
+            appliedClientIds: [...(scope ?? [])],
+            clients: [client('A', true)]
+          })
+        )
+      )
+    )
+    const { wrapper } = await mountPage()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(1)
+    expect(mockedFetchClients.mock.calls[0][0]).toEqual([])
+
+    await changeProbe(wrapper, ['B'])
+    await clickButton(wrapper, '刷新')
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+    expect(mockedFetchClients.mock.calls[1][0]).toEqual([])
+    expect(probeModel(wrapper)).toEqual(['B'])
+
+    await clickButton(wrapper, '查询')
+    expect(mockedFetchClients).toHaveBeenCalledTimes(3)
+    expect(mockedFetchClients.mock.calls[2][0]).toEqual(['B'])
+    expect(probeModel(wrapper)).toEqual(['B'])
+
+    // 清空草稿恢复全部；刷新仍取已生效的 B
+    await changeProbe(wrapper, [])
+    expect(probeModel(wrapper)).toEqual([ALL_OPTION])
+    await clickButton(wrapper, '刷新')
+    expect(mockedFetchClients.mock.calls[3][0]).toEqual(['B'])
+
+    // 点击查询才恢复全部（省略参数）
+    await clickButton(wrapper, '查询')
+    expect(mockedFetchClients.mock.calls[4][0]).toEqual([])
+  })
+
+  it('跨范围查询开始即清除旧结果；失败时不把旧卡片归给新条件', async () => {
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(makeResponse({ clients: [client('A', true)] }))
+    )
+    const pending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(pending.promise)
+    const { wrapper } = await mountPage()
+    expect(wrapper.findAll('.client-card').length).toBe(1)
+
+    await changeProbe(wrapper, ['B'])
+    // 直接触发查询（点击后挂起）
+    await findButton(wrapper, '查询').trigger('click')
+    await flushAsync()
+    expect(wrapper.findAll('.client-card').length).toBe(0)
+    expect(wrapper.text()).toContain('正在加载')
+
+    pending.reject(httpError(500, 500))
+    await flushAsync()
+    expect(wrapper.findAll('.client-card').length).toBe(0)
+    expect(wrapper.text()).toContain('加载失败')
+    expect(wrapper.text()).toContain('重试')
+  })
+
+  it('同范围刷新失败保留旧结果并标明未更新，不推进最后成功时间；重试成功清除提示', async () => {
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          refreshedAt: '2026-12-29 10:00:00',
+          clients: [client('A', true)]
+        })
+      )
+    )
+    const failPending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(failPending.promise)
+    const retryPending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(retryPending.promise)
+    const { wrapper } = await mountPage()
+    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:00:00')
+
+    await findButton(wrapper, '刷新').trigger('click')
+    await flushAsync()
+    // 刷新同范围时保留旧结果并指示加载中
+    expect(wrapper.findAll('.client-card').length).toBe(1)
+    expect(wrapper.text()).toContain('正在加载')
+
+    failPending.reject(timeoutError())
+    await flushAsync()
+    expect(wrapper.findAll('.client-card').length).toBe(1)
+    expect(wrapper.text()).toContain('请求超时')
+    expect(wrapper.text()).toContain('当前结果未更新')
+    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:00:00')
+    expect(findButton(wrapper, '重试').exists()).toBe(true)
+
+    await findButton(wrapper, '重试').trigger('click')
+    await flushAsync()
+    expect(mockedFetchClients.mock.calls[2][0]).toEqual([])
+    retryPending.resolve(
+      apiRes(
+        makeResponse({
+          refreshedAt: '2026-12-29 10:05:00',
+          clients: [client('A', true)]
+        })
+      )
+    )
+    await flushAsync()
+    expect(wrapper.text()).not.toContain('当前结果未更新')
+    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:05:00')
+  })
+
+  it('加载时禁用查询、刷新与重试，选择仍可编辑且不带入刷新范围', async () => {
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(makeResponse({ clientOptions: ['A'], clients: [client('A', true)] }))
+    )
+    const pending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(pending.promise)
+    const { wrapper } = await mountPage()
+
+    await findButton(wrapper, '刷新').trigger('click')
+    await flushAsync()
+    expect((findButton(wrapper, '查询').element as HTMLButtonElement).disabled).toBe(true)
+    expect((findButton(wrapper, '刷新').element as HTMLButtonElement).disabled).toBe(true)
+    expect(probeSelect(wrapper).props('disabled')).toBeFalsy()
+
+    await changeProbe(wrapper, [ALL_OPTION, 'A'])
+    expect(probeModel(wrapper)).toEqual(['A'])
+
+    pending.resolve(apiRes(makeResponse({ clientOptions: ['A'], clients: [client('A', true)] })))
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+    expect(mockedFetchClients.mock.calls[1][0]).toEqual([])
+    expect((findButton(wrapper, '查询').element as HTMLButtonElement).disabled).toBe(false)
+    expect((findButton(wrapper, '刷新').element as HTMLButtonElement).disabled).toBe(false)
+    // 刷新响应未改动已独立编辑的草稿
+    expect(probeModel(wrapper)).toEqual(['A'])
+  })
+})
+
+describe('CDC 节点状态页面：配置失败、请求失败与判定边界', () => {
+  it('只有 HTTP 503 且业务码 50301 判为配置失败：清空结果与统计，保留条件与最近成功时间并可重试恢复', async () => {
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          refreshedAt: '2026-12-29 10:00:00',
+          clientOptions: ['A', 'B', 'C'],
+          clients: [client('A', true), client('B', false), client('C', null)]
+        })
+      )
+    )
+    const queryPending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(queryPending.promise)
+    const { wrapper } = await mountPage()
+
+    await changeProbe(wrapper, [ALL_OPTION, 'B'])
+    await findButton(wrapper, '查询').trigger('click')
+    await flushAsync()
+    queryPending.resolve(
+      apiRes(
+        makeResponse({
+          refreshedAt: '2026-12-29 10:01:00',
+          appliedClientIds: ['B'],
+          clients: [client('B', false)]
+        })
+      )
+    )
+    await flushAsync()
+    expect(statText(wrapper)).toContain('客户端 1')
+
+    // 503 但业务码非 50301：不是配置失败，同范围保留旧结果
+    mockedFetchClients.mockRejectedValueOnce(httpError(503, 500))
+    await clickButton(wrapper, '刷新')
+    expect(wrapper.findAll('.client-card').length).toBe(1)
+    expect(wrapper.text()).toContain('加载失败，当前结果未更新')
+    expect(wrapper.text()).not.toContain('配置数据加载失败')
+    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:01:00')
+
+    // 50301 但 HTTP 非 503：也不是配置失败
+    mockedFetchClients.mockRejectedValueOnce(httpError(500, 50301))
+    await clickButton(wrapper, '重试')
+    expect(wrapper.findAll('.client-card').length).toBe(1)
+    expect(wrapper.text()).toContain('加载失败，当前结果未更新')
+    expect(wrapper.text()).not.toContain('配置数据加载失败')
+
+    // HTTP 503 + 业务码 50301：配置失败
+    mockedFetchClients.mockRejectedValueOnce(httpError(503, 50301))
+    await clickButton(wrapper, '重试')
+    expect(wrapper.findAll('.client-card').length).toBe(0)
+    expect(wrapper.text()).toContain('配置数据加载失败')
+    const stats = statText(wrapper)
+    expect(stats).toContain('客户端 0')
+    expect(stats).toContain('在线 0')
+    expect(stats).toContain('离线 0')
+    expect(stats).toContain('未知 0')
+    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:01:00')
+    expect(probeModel(wrapper)).toEqual(['B'])
+    expect(findButton(wrapper, '重试').exists()).toBe(true)
+
+    // 重试使用已生效条件 B，成功后清除配置失败提示
+    const retryPending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(retryPending.promise)
+    await findButton(wrapper, '重试').trigger('click')
+    await flushAsync()
+    expect(mockedFetchClients.mock.calls[mockedFetchClients.mock.calls.length - 1][0]).toEqual(['B'])
+    retryPending.resolve(
+      apiRes(
+        makeResponse({
+          refreshedAt: '2026-12-29 10:10:00',
+          appliedClientIds: ['B'],
+          clients: [client('B', false)]
+        })
+      )
+    )
+    await flushAsync()
+    expect(wrapper.text()).not.toContain('配置数据加载失败')
+    expect(wrapper.findAll('.client-card').length).toBe(1)
+    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:10:00')
+  })
+
+  it('首次请求超时显示“请求超时”与重试；重试成功显示空候选文案', async () => {
+    mockedFetchClients.mockRejectedValueOnce(timeoutError())
+    mockedFetchClients.mockResolvedValueOnce(apiRes(makeResponse({ clients: [] })))
+    const { wrapper } = await mountPage()
+    expect(wrapper.text()).toContain('请求超时')
+    expect(wrapper.text()).not.toContain('暂无客户端数据')
+    expect(findButton(wrapper, '重试').exists()).toBe(true)
+
+    await clickButton(wrapper, '重试')
+    expect(wrapper.text()).toContain('暂无客户端数据')
+    expect(wrapper.text()).not.toContain('请求超时')
+  })
+
+  it('首次普通请求失败显示“加载失败”；成功返回后清除旧失败提示', async () => {
+    mockedFetchClients.mockRejectedValueOnce(new Error('boom'))
+    mockedFetchClients.mockResolvedValue(apiRes(makeResponse({ clients: [client('A', true)] })))
+    const { wrapper } = await mountPage()
+    expect(wrapper.text()).toContain('加载失败')
+    expect(wrapper.text()).not.toContain('请求超时')
+
+    await clickButton(wrapper, '重试')
+    expect(wrapper.findAll('.client-card').length).toBe(1)
+    expect(wrapper.text()).not.toContain('加载失败')
+  })
+
+  it('ZK 不可用页内提示保留范围内卡片，局部告警显示且不覆盖已知状态', async () => {
+    mockedFetchClients.mockResolvedValue(
+      apiRes(
+        makeResponse({
+          zkUnavailable: true,
+          partialFailure: true,
+          warnings: ['节点读取异常（脱敏）'],
+          clients: [
+            client('A', null),
+            client('B', false)
+          ]
+        })
+      )
+    )
+    const { wrapper } = await mountPage()
+    expect(wrapper.text()).toContain('ZooKeeper 不可用')
+    expect(wrapper.text()).toContain('节点读取异常（脱敏）')
+    expect(wrapper.findAll('.client-card').length).toBe(2)
+    expect(wrapper.text()).toContain('未知')
+    expect(wrapper.text()).toContain('离线')
+  })
+})
+
+describe('CDC 节点状态页面：候选校正与 selectionReset', () => {
+  it('selectionReset 为真仅提示一次，生效范围按 appliedClientIds 校正为全部，草稿同步校正', async () => {
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(makeResponse({ clientOptions: ['A', 'B'], clients: [client('A', true)] }))
+    )
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          clientOptions: ['A', 'B'],
+          appliedClientIds: ['A'],
+          clients: [client('A', true)]
+        })
+      )
+    )
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          clientOptions: ['B'],
+          appliedClientIds: [],
+          selectionReset: true,
+          clients: [client('B', true)]
+        })
+      )
+    )
+    const { wrapper } = await mountPage()
+    await changeProbe(wrapper, [ALL_OPTION, 'A'])
+    await clickButton(wrapper, '查询')
+    expect(mockedFetchClients.mock.calls[1][0]).toEqual(['A'])
+
+    await clickButton(wrapper, '刷新')
+    expect(mockedFetchClients.mock.calls[2][0]).toEqual(['A'])
+    expect(mockedWarning).toHaveBeenCalledTimes(1)
+    expect(mockedWarning).toHaveBeenCalledWith('所选探针端已失效，已切换为全部')
+    expect(probeModel(wrapper)).toEqual([ALL_OPTION])
+
+    // 下一次刷新使用校正后的全部范围，不再重复提示
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(makeResponse({ clientOptions: ['B'], appliedClientIds: [], clients: [client('B', true)] }))
+    )
+    await clickButton(wrapper, '刷新')
+    expect(mockedFetchClients.mock.calls[3][0]).toEqual([])
+    expect(mockedWarning).toHaveBeenCalledTimes(1)
+  })
+
+  it('草稿另改时仅移除失效项，清空后恢复“全部”，不改变已生效范围', async () => {
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(makeResponse({ clientOptions: ['A', 'B', 'C'], clients: [client('A', true)] }))
+    )
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          clientOptions: ['A', 'B', 'C'],
+          appliedClientIds: ['A'],
+          clients: [client('A', true)]
+        })
+      )
+    )
+    const { wrapper } = await mountPage()
+    await changeProbe(wrapper, [ALL_OPTION, 'A'])
+    await clickButton(wrapper, '查询')
+    expect(mockedFetchClients.mock.calls[1][0]).toEqual(['A'])
+
+    // 草稿独立改为 A、B；刷新仍取 A，最新候选只剩 C 时移除失效项后恢复“全部”
+    await changeProbe(wrapper, ['A', 'B'])
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          clientOptions: ['C'],
+          appliedClientIds: ['A'],
+          clients: [client('A', false)]
+        })
+      )
+    )
+    await clickButton(wrapper, '刷新')
+    expect(mockedFetchClients.mock.calls[2][0]).toEqual(['A'])
+    expect(probeModel(wrapper)).toEqual([ALL_OPTION])
+    expect(mockedWarning).not.toHaveBeenCalled()
+  })
+
+  it('部分失效时按 appliedClientIds 校正生效范围与未另改的草稿', async () => {
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(makeResponse({ clientOptions: ['A', 'B'], clients: [client('A', true)] }))
+    )
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          clientOptions: ['A', 'B'],
+          appliedClientIds: ['A', 'B'],
+          clients: [client('A', true), client('B', false)]
+        })
+      )
+    )
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          clientOptions: ['A'],
+          appliedClientIds: ['A'],
+          clients: [client('A', true)]
+        })
+      )
+    )
+    const { wrapper } = await mountPage()
+    await changeProbe(wrapper, ['A', 'B'])
+    await clickButton(wrapper, '查询')
+    expect(mockedFetchClients.mock.calls[1][0]).toEqual(['A', 'B'])
+    expect(probeModel(wrapper)).toEqual(['A', 'B'])
+
+    await clickButton(wrapper, '刷新')
+    expect(mockedFetchClients.mock.calls[2][0]).toEqual(['A', 'B'])
+    expect(probeModel(wrapper)).toEqual(['A'])
+    // 下一次刷新基于校正后的生效范围 A
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(makeResponse({ clientOptions: ['A'], appliedClientIds: ['A'], clients: [client('A', true)] }))
+    )
+    await clickButton(wrapper, '刷新')
+    expect(mockedFetchClients.mock.calls[3][0]).toEqual(['A'])
+  })
+})
+
+describe('CDC 节点状态页面：定时器与常驻生命周期', () => {
+  it('默认 60 分钟且仅一个一次性计时器；自动刷新使用已生效范围；切走暂停切回恢复且不额外加载', async () => {
+    mockedFetchClients.mockResolvedValue(apiRes(makeResponse({ clients: [] })))
+    const { wrapper, router } = await mountPage()
+    expect(intervalSelect(wrapper).props('modelValue')).toBe(3600)
+    expect(mockedFetchClients).toHaveBeenCalledTimes(1)
+
+    // 默认 60 分钟到点触发一次自动刷新
+    await vi.advanceTimersByTimeAsync(3600 * 1000)
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+    expect(mockedFetchClients.mock.calls[1][0]).toEqual([])
+
+    // 切走暂停计时器
+    await router.push('/config/client')
+    await flushAsync()
+    await vi.advanceTimersByTimeAsync(3600 * 1000)
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+
+    // 切回恢复计时且不额外加载
+    await router.push('/monitor/cdc-node')
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(3600 * 1000)
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(3)
+  })
+
+  it('切回保留草稿、条件、间隔与结果；切换间隔后按新间隔计时', async () => {
+    mockedFetchClients.mockImplementation((scope) =>
+      Promise.resolve(
+        apiRes(
+          makeResponse({
+            refreshedAt: '2026-12-29 10:00:00',
+            appliedClientIds: [...(scope ?? [])],
+            clients: [client('A', true)]
+          })
+        )
+      )
+    )
+    const { wrapper, router } = await mountPage()
+    await changeProbe(wrapper, [ALL_OPTION, 'A'])
+    await clickButton(wrapper, '查询')
+    expect(mockedFetchClients.mock.calls[1][0]).toEqual(['A'])
+    const callsBefore = mockedFetchClients.mock.calls.length
+
+    await router.push('/config/client')
+    await flushAsync()
+    await router.push('/monitor/cdc-node')
+    await flushAsync()
+    expect(mockedFetchClients.mock.calls.length).toBe(callsBefore)
+    expect(probeModel(wrapper)).toEqual(['A'])
+    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:00:00')
+    expect(wrapper.findAll('.client-card').length).toBe(1)
+
+    await changeInterval(wrapper, 60)
+    await vi.advanceTimersByTimeAsync(60 * 1000)
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(callsBefore + 1)
+    expect(mockedFetchClients.mock.calls[callsBefore][0]).toEqual(['A'])
+  })
+
+  it('请求开始取消计时；在途变更间隔等请求结束后生效', async () => {
+    mockedFetchClients.mockResolvedValueOnce(apiRes(makeResponse({ clients: [] })))
+    const pending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(pending.promise)
+    mockedFetchClients.mockResolvedValue(apiRes(makeResponse({ clients: [] })))
+    const { wrapper } = await mountPage()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(1)
+
+    await findButton(wrapper, '刷新').trigger('click')
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+
+    // 请求在途时原 60 分钟计时器已被取消，不会额外触发
+    await vi.advanceTimersByTimeAsync(3600 * 1000)
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+
+    // 在途变更间隔为 1 分钟，请求结束前不生效
+    await changeInterval(wrapper, 60)
+    await vi.advanceTimersByTimeAsync(60 * 1000)
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+
+    pending.resolve(apiRes(makeResponse({ clients: [] })))
+    await flushAsync()
+    // 结束后按新间隔 1 分钟重新计时
+    await vi.advanceTimersByTimeAsync(59 * 1000)
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(3)
+  })
+
+  it('隐藏时在途响应可更新状态但不启动隐藏页计时，切回后恢复计时', async () => {
+    mockedFetchClients.mockResolvedValueOnce(apiRes(makeResponse({ clients: [] })))
+    const pending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(pending.promise)
+    mockedFetchClients.mockResolvedValue(apiRes(makeResponse({ clients: [] })))
+    const { wrapper, router } = await mountPage()
+
+    await findButton(wrapper, '刷新').trigger('click')
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+
+    await router.push('/config/client')
+    await flushAsync()
+    pending.resolve(
+      apiRes(makeResponse({ refreshedAt: '2026-12-29 10:30:00', clients: [] }))
+    )
+    await flushAsync()
+    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:30:00')
+
+    await vi.advanceTimersByTimeAsync(3600 * 1000)
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+
+    await router.push('/monitor/cdc-node')
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(3600 * 1000)
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(3)
+  })
+
+  it('卸载时清计时器、中止前端请求并使实例失效，迟到响应被丢弃', async () => {
+    mockedFetchClients.mockResolvedValueOnce(apiRes(makeResponse({ clients: [] })))
+    const pending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(pending.promise)
+    mockedFetchClients.mockResolvedValue(apiRes(makeResponse({ clients: [] })))
+    const { wrapper } = await mountPage()
+    const before = mockedFetchClients.mock.calls.length
+
+    await findButton(wrapper, '刷新').trigger('click')
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(before + 1)
+    const signal = mockedFetchClients.mock.calls[before + 1 - 1][1] as AbortSignal
+    expect(signal.aborted).toBe(false)
+
+    wrapper.unmount()
+    wrappers.pop()
+    expect(signal.aborted).toBe(true)
+
+    pending.resolve(
+      apiRes(makeResponse({ refreshedAt: '2026-12-29 11:00:00', selectionReset: true, clients: [] }))
+    )
+    await flushAsync()
+    expect(mockedWarning).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(3600 * 1000)
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(before + 1)
+  })
+
+  it('关闭重开（卸载后重新挂载）重新初始化草稿为全部并自动查询一次', async () => {
+    mockedFetchClients.mockResolvedValue(apiRes(makeResponse({ clientOptions: ['A'], clients: [client('A', true)] })))
+    const first = await mountPage()
+    await changeProbe(first.wrapper, [ALL_OPTION, 'A'])
+    await clickButton(first.wrapper, '查询')
+    expect(mockedFetchClients.mock.calls[1][0]).toEqual(['A'])
+    first.wrapper.unmount()
+    wrappers.pop()
+    mockedFetchClients.mockClear()
+
+    const second = await mountPage()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(1)
+    expect(mockedFetchClients.mock.calls[0][0]).toEqual([])
+    expect(probeModel(second.wrapper)).toEqual([ALL_OPTION])
+  })
+})

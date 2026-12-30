@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { useTabsStore } from './tabs'
+import { useTabsStore, isPersistentViewPath } from './tabs'
 
 describe('页面标签状态（CDC-APP-SHELL-DARK-SIDEBAR-AND-PAGE-TABS-001）', () => {
   beforeEach(() => {
@@ -43,12 +43,15 @@ describe('页面标签状态（CDC-APP-SHELL-DARK-SIDEBAR-AND-PAGE-TABS-001）',
     expect(tabs.tabs).toHaveLength(0)
   })
 
-  it('仅数据源管理与探针端管理进入 keep-alive 缓存', () => {
+  it('数据源管理、探针端管理与 CDC 节点状态进入常驻缓存', () => {
     const tabs = useTabsStore()
     tabs.open('/config/data-source', '数据源管理')
     tabs.open('/config/client', '探针端管理')
     tabs.open('/monitor/cdc-node', 'CDC 节点状态')
-    expect(tabs.cachedViews).toEqual(['DataSourcePage', 'ClientConfigPage'])
+    expect(tabs.cachedViews).toEqual(['DataSourcePage', 'ClientConfigPage', 'CdcNodeStatusPage'])
+    expect(tabs.cachedPaths).toEqual(['/config/data-source', '/config/client', '/monitor/cdc-node'])
+    expect(isPersistentViewPath('/monitor/cdc-node')).toBe(true)
+    expect(isPersistentViewPath('/monitor/topic-offset')).toBe(false)
   })
 
   it('关闭标签清除其滚动记录，重新打开从顶部开始', () => {

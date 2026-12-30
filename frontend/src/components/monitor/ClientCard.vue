@@ -1,9 +1,13 @@
 <template>
-  <el-card class="client-card" :class="{ offline: !client.online }" shadow="never">
+  <el-card
+    class="client-card"
+    :class="{ offline: statusKey === 'offline', unknown: statusKey === 'unknown' }"
+    shadow="never"
+  >
     <!-- Left color bar + card header -->
     <div class="card-header">
-      <span class="online-dot" :class="{ online: client.online, offline: !client.online }"></span>
-      <span class="online-text">{{ client.online ? '在线' : '离线' }}</span>
+      <span class="online-dot" :class="statusKey"></span>
+      <span class="online-text">{{ statusText }}</span>
       <span class="client-name">{{ client.clientName }}</span>
       <el-tooltip :content="client.clientPath" placement="top" :show-after="500">
         <el-icon class="path-icon"><InfoFilled /></el-icon>
@@ -63,8 +67,8 @@
             class="detail-content"
             :class="{
               empty: !client.detailInfo,
-              'terminal-text--error': !client.online && client.detailInfo,
-              'terminal-text--normal': client.online && client.detailInfo
+              'terminal-text--error': statusKey === 'offline' && client.detailInfo,
+              'terminal-text--normal': statusKey !== 'offline' && client.detailInfo
             }"
           >
             {{ client.detailInfo || '(无详细信息)' }}
@@ -73,8 +77,8 @@
         <div
           class="detail-popover-content"
           :class="{
-            'terminal-text--error': !client.online,
-            'terminal-text--normal': client.online
+            'terminal-text--error': statusKey === 'offline',
+            'terminal-text--normal': statusKey !== 'offline'
           }"
         >
           {{ client.detailInfo }}
@@ -85,6 +89,14 @@
     <!-- Jobs table -->
     <div class="jobs-section">
       <div class="jobs-title">采集任务 ({{ client.jobs.length }})</div>
+      <el-alert
+        v-if="jobWarnings.length > 0"
+        :title="jobWarnings.join('; ')"
+        type="warning"
+        :closable="false"
+        show-icon
+        class="jobs-alert"
+      />
       <div class="jobs-table-wrap" :class="{ scrollable: client.jobs.length > 8 }">
         <el-table
           :data="sortedJobs"
@@ -131,6 +143,72 @@
               <span v-else class="scn-time-value">{{ row.scnUpdateTime || '' }}</span>
             </template>
           </el-table-column>
+          <el-table-column label="订阅表最近修改时间" width="170">
+            <template #default="{ row }">
+              <el-popover
+                v-if="row.sourceModification"
+                placement="top"
+                :width="420"
+                trigger="hover"
+                :show-after="300"
+                :enterable="true"
+                popper-class="sm-popover"
+              >
+                <template #reference>
+                  <span
+                    class="sm-cell"
+                    :class="`sm-text--${smDisplay(row).variant}`"
+                  >{{ smDisplay(row).text }}</span>
+                </template>
+                <div class="sm-popover-content">
+                  <template
+                    v-if="
+                      row.sourceModification.status === 'PENDING' ||
+                      row.sourceModification.status === 'NO_SUBSCRIPTION'
+                    "
+                  >
+                    <div>无查询时间</div>
+                  </template>
+                  <template v-else-if="row.sourceModification.status === 'SUCCESS'">
+                    <div>源库查询完成时间：{{ row.sourceModification.queryEndedAt || '—' }}</div>
+                  </template>
+                  <template v-else-if="row.sourceModification.status === 'PARSE_FAILED'">
+                    <div>失败时间：{{ row.sourceModification.failedAt || '—' }}</div>
+                    <div
+                      v-for="(err, idx) in row.sourceModification.errors || []"
+                      :key="idx"
+                      class="sm-error-item"
+                    >
+                      <div>源库 ID：{{ err.sourceId }}</div>
+                      <div>订阅记录 ID：{{ err.subscriptionId }}</div>
+                      <div>原位置：{{ smErrorPosition(err) }}</div>
+                      <div>脱敏内容：{{ err.excerpt }}</div>
+                      <div>原因：{{ err.reason }}</div>
+                    </div>
+                  </template>
+                  <template v-else-if="row.sourceModification.status === 'FAILED'">
+                    <div>
+                      {{ smFailedTimeLabel(row.sourceModification) }}：{{
+                        smFailedTimeValue(row.sourceModification)
+                      }}
+                    </div>
+                    <div
+                      v-if="reasonLines(row.sourceModification.reason).length > 0"
+                      class="sm-reason"
+                    >
+                      <div class="sm-reason-label">原因：</div>
+                      <div
+                        v-for="(line, idx) in reasonLines(row.sourceModification.reason)"
+                        :key="idx"
+                        class="sm-reason-line"
+                      >{{ line }}</div>
+                    </div>
+                  </template>
+                </div>
+              </el-popover>
+              <span v-else class="sm-cell sm-text--muted">—</span>
+            </template>
+          </el-table-column>
         </el-table>
       </div>
     </div>
@@ -141,16 +219,84 @@
 import { computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { InfoFilled, CopyDocument } from '@element-plus/icons-vue'
-import type { ZooKeeperClientVO, ZooKeeperJobVO } from '@/types/monitor'
+import type {
+  SourceModificationErrorVO,
+  SourceModificationVO,
+  ZooKeeperClientVO,
+  ZooKeeperJobVO
+} from '@/types/monitor'
 
 const props = defineProps<{
   client: ZooKeeperClientVO
 }>()
 
+const statusKey = computed<'online' | 'offline' | 'unknown'>(() => {
+  if (props.client.online === true) return 'online'
+  if (props.client.online === false) return 'offline'
+  return 'unknown'
+})
+
+const statusText = computed(() => {
+  if (statusKey.value === 'online') return '在线'
+  if (statusKey.value === 'offline') return '离线'
+  return '未知'
+})
+
 const sortedJobs = computed<ZooKeeperJobVO[]>(() => {
   if (!props.client.jobs || props.client.jobs.length === 0) return []
   return [...props.client.jobs].sort((a, b) => a.jobName.localeCompare(b.jobName))
 })
+
+const jobWarnings = computed<string[]>(() =>
+  sortedJobs.value.flatMap((job) => job.warnings ?? [])
+)
+
+interface SmDisplay {
+  text: string
+  variant: 'normal' | 'muted' | 'error'
+}
+
+function smDisplay(job: ZooKeeperJobVO): SmDisplay {
+  const sm = job.sourceModification
+  if (!sm) return { text: '—', variant: 'muted' }
+  switch (sm.status) {
+    case 'PENDING':
+      return { text: '查询中', variant: 'muted' }
+    case 'NO_SUBSCRIPTION':
+      return { text: '暂无订阅表', variant: 'muted' }
+    case 'SUCCESS':
+      return sm.latestModifiedTime
+        ? { text: sm.latestModifiedTime, variant: 'normal' }
+        : { text: '暂无修改监控记录', variant: 'muted' }
+    case 'PARSE_FAILED':
+      return { text: '订阅表解析失败', variant: 'error' }
+    case 'FAILED':
+      return { text: '查询失败', variant: 'error' }
+    default:
+      return { text: '—', variant: 'muted' }
+  }
+}
+
+function smErrorPosition(err: SourceModificationErrorVO): string {
+  if (err.position !== null && err.position !== undefined) return String(err.position)
+  return err.field || 'DATA_SOURCE_TABLE'
+}
+
+function smFailedTimeLabel(sm: SourceModificationVO): string {
+  return sm.queryEndedAt ? '查询结束时间' : '失败时间'
+}
+
+function smFailedTimeValue(sm: SourceModificationVO): string {
+  return sm.queryEndedAt || sm.failedAt || '—'
+}
+
+function reasonLines(reason: string | null): string[] {
+  if (!reason) return []
+  return reason
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+}
 
 function copyDetailInfo() {
   if (props.client.detailInfo) {
@@ -221,6 +367,16 @@ function formatDuration(totalSeconds: number | null): string {
   }
 }
 
+/* Unknown card — light orange tint */
+.client-card.unknown {
+  background: rgba(255, 247, 237, 0.60);
+}
+@supports not (backdrop-filter: blur(12px)) {
+  .client-card.unknown {
+    background: rgba(255, 247, 237, 0.88);
+  }
+}
+
 .client-card:hover {
   box-shadow: 0 14px 36px rgba(15, 23, 42, 0.08);
   transform: translateY(-1px);
@@ -256,6 +412,9 @@ function formatDuration(totalSeconds: number | null): string {
 .online-dot.offline {
   background-color: rgba(248, 113, 113, 0.82);
 }
+.online-dot.unknown {
+  background-color: rgba(245, 158, 11, 0.85);
+}
 
 .online-text {
   font-size: 13px;
@@ -263,6 +422,7 @@ function formatDuration(totalSeconds: number | null): string {
 }
 .online-dot.online ~ .online-text { color: #10B981; }
 .online-dot.offline ~ .online-text { color: #F87171; }
+.online-dot.unknown ~ .online-text { color: #D97706; }
 
 .client-name {
   font-weight: 700;
@@ -280,6 +440,10 @@ function formatDuration(totalSeconds: number | null): string {
 
 .card-alert {
   margin-bottom: 12px;
+}
+
+.jobs-alert {
+  margin-bottom: 8px;
 }
 
 /* ========================================
@@ -467,6 +631,40 @@ function formatDuration(totalSeconds: number | null): string {
 /* SCN time: no wrap */
 .scn-time-value {
   white-space: nowrap;
+}
+
+/* Source modification time cell */
+.sm-cell {
+  white-space: nowrap;
+  cursor: default;
+}
+.sm-text--normal {
+  color: #334155;
+}
+.sm-text--muted {
+  color: #94A3B8;
+}
+.sm-text--error {
+  color: var(--el-color-danger, #F56C6C);
+}
+
+.sm-popover-content {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.6;
+  font-size: 12px;
+  color: #334155;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.sm-error-item {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(226, 232, 240, 0.8);
+}
+.sm-reason-line {
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 /* SCN stale alert: red pulsing */

@@ -42,3 +42,11 @@ cdc:
       poll-timeout-ms: ${CDC_KAFKA_POLL_TIMEOUT_MS:1000}
       alarm-interval-seconds: ${CDC_KAFKA_ALARM_INTERVAL_SECONDS:60}
       retry-backoff-ms: ${CDC_KAFKA_RETRY_BACKOFF_MS:5000}
+  monitor:
+    source-modification:
+      pool-size: 10
+      queue-capacity: 200
+      connect-timeout-ms: 5000
+      read-timeout-ms: 10000
+      query-timeout-seconds: 5
+      table-batch-size: 500

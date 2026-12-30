@@ -4,31 +4,66 @@
     <div class="page-toolbar">
       <div class="toolbar-left">
         <h2 class="page-title">CDC 节点状态</h2>
-        <template v-if="!loading && data">
-          <el-tag size="small" class="stat-tag summary-tag--total">客户端 {{ data.clients.length }}</el-tag>
-          <el-tag size="small" class="stat-tag summary-tag--online">在线 {{ onlineCount }}</el-tag>
-          <el-tag size="small" class="stat-tag summary-tag--offline">离线 {{ offlineCount }}</el-tag>
-        </template>
+        <el-tag size="small" class="stat-tag summary-tag--total">客户端 {{ totalCount }}</el-tag>
+        <el-tag size="small" class="stat-tag summary-tag--online">在线 {{ onlineCount }}</el-tag>
+        <el-tag size="small" class="stat-tag summary-tag--offline">离线 {{ offlineCount }}</el-tag>
+        <el-tag size="small" class="stat-tag summary-tag--unknown">未知 {{ unknownCount }}</el-tag>
+        <span class="probe-label">探针端</span>
+        <el-select
+          :model-value="draftSelection"
+          multiple
+          collapse-tags
+          class="probe-select"
+          placeholder="全部"
+          @change="onProbeChange"
+        >
+          <el-option
+            v-for="opt in probeOptions"
+            :key="opt.value"
+            :label="opt.label"
+            :value="opt.value"
+          />
+        </el-select>
+        <el-button
+          size="small"
+          type="primary"
+          :loading="loading"
+          :disabled="loading"
+          @click="onQuery"
+        >
+          查询
+        </el-button>
       </div>
       <div class="toolbar-right">
         <span class="refresh-label">自动刷新:</span>
-        <el-select v-model="refreshInterval" size="small" style="width: 100px" @change="resetTimer">
+        <el-select
+          v-model="refreshInterval"
+          size="small"
+          style="width: 100px"
+          @change="onIntervalChange"
+        >
           <el-option :value="60" label="1 分钟" />
           <el-option :value="1800" label="30 分钟" />
           <el-option :value="3600" label="60 分钟" />
         </el-select>
         <span v-if="lastRefreshedAt" class="last-refresh">最后刷新: {{ lastRefreshedAt }}</span>
-        <el-button size="small" type="primary" :loading="refreshing" :disabled="refreshing" @click="manualRefresh">
+        <el-button
+          size="small"
+          type="primary"
+          :loading="loading"
+          :disabled="loading"
+          @click="onRefresh"
+        >
           <el-icon><Refresh /></el-icon>
           刷新
         </el-button>
       </div>
     </div>
 
-    <!-- ZK Health alert -->
+    <!-- ZK unavailable alert -->
     <el-alert
-      v-if="zkDisconnected"
-      title="ZooKeeper 连接失败，数据可能不是最新"
+      v-if="data?.zkUnavailable"
+      title="ZooKeeper 不可用"
       type="error"
       :closable="false"
       show-icon
@@ -45,26 +80,72 @@
       class="global-alert"
     />
 
-    <!-- Loading -->
-    <div v-if="loading && !data" class="state-box">
+    <!-- Request failure with retained results -->
+    <el-alert
+      v-if="failureBanner"
+      :title="failureBanner"
+      type="error"
+      :closable="false"
+      show-icon
+      class="global-alert"
+    >
+      <el-button size="small" :disabled="loading" @click="onRetry">重试</el-button>
+    </el-alert>
+
+    <!-- Loading indicator while retaining same-scope results -->
+    <el-alert
+      v-if="loading && data"
+      title="正在加载..."
+      type="info"
+      :closable="false"
+      show-icon
+      class="global-alert"
+    />
+
+    <!-- Initial loading / cross-scope request -->
+    <div v-if="!data && !errorState" class="state-box">
       <el-icon class="is-loading" :size="28"><Loading /></el-icon>
       <p>正在加载...</p>
     </div>
 
-    <!-- Empty -->
-    <div v-else-if="data && data.clients.length === 0 && !loading" class="state-box">
-      <el-empty description="暂无客户端数据" />
-    </div>
-
-    <!-- Error (no data) -->
-    <div v-else-if="error && !data" class="state-box">
-      <el-empty description="数据加载失败">
-        <el-button type="primary" @click="manualRefresh">重试</el-button>
+    <!-- Config failure -->
+    <div v-else-if="errorState?.kind === 'config' && !data" class="state-box">
+      <el-empty description="配置数据加载失败">
+        <el-button
+          type="primary"
+          :loading="loading"
+          :disabled="loading"
+          @click="onRetry"
+        >
+          重试
+        </el-button>
       </el-empty>
     </div>
 
+    <!-- Request failure without retained results -->
+    <div
+      v-else-if="errorState?.kind === 'failure' && !data"
+      class="state-box"
+    >
+      <el-empty :description="errorState.message">
+        <el-button
+          type="primary"
+          :loading="loading"
+          :disabled="loading"
+          @click="onRetry"
+        >
+          重试
+        </el-button>
+      </el-empty>
+    </div>
+
+    <!-- Success empty -->
+    <div v-else-if="data && data.clients.length === 0" class="state-box">
+      <el-empty description="暂无客户端数据" />
+    </div>
+
     <!-- Client cards grid -->
-    <div class="client-grid">
+    <div v-else class="client-grid">
       <ClientCard
         v-for="client in sortedClients"
         :key="client.clientName"
@@ -75,89 +156,212 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Refresh, Loading } from '@element-plus/icons-vue'
 import ClientCard from '@/components/monitor/ClientCard.vue'
-import { fetchClients, fetchZkHealth } from '@/api/monitor'
+import { fetchClients } from '@/api/monitor'
 import type { ZooKeeperClientMonitorResponse, ZooKeeperClientVO } from '@/types/monitor'
+import {
+  ALL_OPTION,
+  concreteIds,
+  normalizeProbeSelection,
+  reconcileAfterSuccess,
+  scopeKey
+} from './selection'
+
+const PAGE_PATH = '/monitor/cdc-node'
+
+const route = useRoute()
+const isActive = computed(() => route.path === PAGE_PATH)
 
 const data = ref<ZooKeeperClientMonitorResponse | null>(null)
-const loading = ref(true)
-const refreshing = ref(false)
-const error = ref(false)
-const zkDisconnected = ref(false)
+const draftSelection = ref<string[]>([ALL_OPTION])
+/** 已生效范围（具体 ID；空数组代表动态全部）。 */
+const appliedClientIds = ref<string[]>([])
+const clientOptions = ref<string[]>([])
+/** 当前展示结果对应的生效范围键；null 表示无展示结果。 */
+const resultScope = ref<string | null>(null)
+const loading = ref(false)
+const errorState = ref<null | { kind: 'config' } | { kind: 'failure'; message: string }>(null)
 const lastRefreshedAt = ref('')
 const refreshInterval = ref(3600)
-let timer: ReturnType<typeof setInterval> | null = null
-let requestId = 0
 
-const onlineCount = computed(() => data.value?.clients.filter((c: ZooKeeperClientVO) => c.online).length ?? 0)
-const offlineCount = computed(() => data.value ? data.value.clients.length - onlineCount.value : 0)
+let timer: ReturnType<typeof setTimeout> | null = null
+let abortController: AbortController | null = null
+let requestSeq = 0
+let alive = true
 
-const sortedClients = computed<ZooKeeperClientVO[]>(() => {
-  if (!data.value) return []
-  return [...data.value.clients].sort((a, b) => a.clientName.localeCompare(b.clientName))
+const probeOptions = computed(() => [
+  { value: ALL_OPTION, label: '全部' },
+  ...clientOptions.value.map((id) => ({ value: id, label: id }))
+])
+
+const clients = computed<ZooKeeperClientVO[]>(() => data.value?.clients ?? [])
+const totalCount = computed(() => clients.value.length)
+const onlineCount = computed(() => clients.value.filter((c) => c.online === true).length)
+const offlineCount = computed(() => clients.value.filter((c) => c.online === false).length)
+const unknownCount = computed(
+  () => clients.value.filter((c) => c.online !== true && c.online !== false).length
+)
+
+const sortedClients = computed<ZooKeeperClientVO[]>(() =>
+  [...clients.value].sort((a, b) => a.clientName.localeCompare(b.clientName))
+)
+
+const failureBanner = computed(() => {
+  if (errorState.value?.kind === 'failure' && data.value) {
+    return `${errorState.value.message}，当前结果未更新`
+  }
+  return ''
 })
 
-async function loadData() {
-  const id = ++requestId
-  try {
-    const res = await fetchClients()
-    if (id !== requestId) return
-    if (res.code === 200) {
-      data.value = res.data
-      error.value = false
-      lastRefreshedAt.value = res.data.refreshedAt || formatNow()
-    } else {
-      if (!data.value) error.value = true
-      ElMessage.warning(res.message || '请求失败')
-    }
-  } catch {
-    if (id !== requestId) return
-    if (!data.value) error.value = true
-    ElMessage.warning('数据加载失败，保留上次数据')
-  }
-}
-
-async function manualRefresh() {
-  refreshing.value = true
-  await loadData()
-  refreshing.value = false
-  resetTimer()
-}
-
-function resetTimer() {
-  stopTimer()
-  startTimer()
-}
-
-function startTimer() {
-  stopTimer()
-  timer = setInterval(() => {
-    if (!refreshing.value) {
-      loadData()
-    }
-  }, refreshInterval.value * 1000)
-}
-
-function stopTimer() {
+function clearTimer(): void {
   if (timer !== null) {
-    clearInterval(timer)
+    clearTimeout(timer)
     timer = null
   }
 }
 
-async function checkHealth() {
-  try {
-    const res = await fetchZkHealth()
-    if (res.code === 200) {
-      zkDisconnected.value = !res.data.connected
-    }
-  } catch {
-    zkDisconnected.value = true
+function scheduleTimer(): void {
+  clearTimer()
+  if (!alive || !isActive.value || loading.value) return
+  timer = setTimeout(() => {
+    timer = null
+    if (!alive || !isActive.value || loading.value) return
+    void runRequest([...appliedClientIds.value])
+  }, refreshInterval.value * 1000)
+}
+
+function onIntervalChange(): void {
+  if (loading.value) return
+  scheduleTimer()
+}
+
+function onProbeChange(next: string[]): void {
+  draftSelection.value = normalizeProbeSelection(draftSelection.value, next)
+}
+
+function isConfigFailure(err: unknown): boolean {
+  const e = err as
+    | { response?: { status?: number; data?: { code?: number } } }
+    | null
+    | undefined
+  return e?.response?.status === 503 && e?.response?.data?.code === 50301
+}
+
+function isTimeout(err: unknown): boolean {
+  const e = err as { code?: string; message?: string } | null | undefined
+  if (!e) return false
+  return (
+    e.code === 'ECONNABORTED' ||
+    e.code === 'ETIMEDOUT' ||
+    /timeout/i.test(e.message ?? '')
+  )
+}
+
+function applySuccess(
+  response: ZooKeeperClientMonitorResponse,
+  requestScope: string[]
+): void {
+  const sortedOptions = Array.from(
+    new Set((response.clientOptions ?? []).filter((id) => typeof id === 'string'))
+  ).sort()
+  const reconciled = reconcileAfterSuccess({
+    requestScope,
+    draft: draftSelection.value,
+    appliedClientIds: [...(response.appliedClientIds ?? [])],
+    clientOptions: sortedOptions
+  })
+  clientOptions.value = sortedOptions
+  appliedClientIds.value = reconciled.applied
+  draftSelection.value = reconciled.draft
+  data.value = response
+  errorState.value = null
+  lastRefreshedAt.value = response.refreshedAt || formatNow()
+  resultScope.value = scopeKey(reconciled.applied)
+  if (response.selectionReset) {
+    ElMessage.warning('所选探针端已失效，已切换为全部')
   }
 }
+
+function applyConfigFailure(): void {
+  data.value = null
+  clientOptions.value = []
+  resultScope.value = null
+  errorState.value = { kind: 'config' }
+}
+
+function applyFailure(message: string): void {
+  errorState.value = { kind: 'failure', message }
+}
+
+async function runRequest(scopeParam: string[]): Promise<void> {
+  if (!alive || loading.value) return
+  clearTimer()
+  const seq = ++requestSeq
+  const scope = concreteIds(scopeParam)
+  const targetKey = scopeKey(scope)
+  const sameScope = resultScope.value !== null && resultScope.value === targetKey
+  if (!sameScope) {
+    // 新范围请求开始即清除不属于新范围的旧结果，避免失败时旧卡片归给新条件
+    data.value = null
+    resultScope.value = null
+  }
+  errorState.value = null
+  loading.value = true
+  const controller = new AbortController()
+  abortController = controller
+  try {
+    const res = await fetchClients(scope, controller.signal)
+    if (!alive || seq !== requestSeq) return
+    if (res && res.code === 200 && res.data) {
+      applySuccess(res.data, scope)
+    } else {
+      applyFailure('加载失败')
+    }
+  } catch (err) {
+    if (!alive || seq !== requestSeq) return
+    if (isConfigFailure(err)) {
+      applyConfigFailure()
+    } else {
+      applyFailure(isTimeout(err) ? '请求超时' : '加载失败')
+    }
+  } finally {
+    if (alive && seq === requestSeq) {
+      loading.value = false
+      if (abortController === controller) abortController = null
+      scheduleTimer()
+    }
+  }
+}
+
+function onQuery(): void {
+  if (loading.value) return
+  const scope = concreteIds(draftSelection.value)
+  appliedClientIds.value = [...scope]
+  void runRequest(scope)
+}
+
+function onRefresh(): void {
+  if (loading.value) return
+  void runRequest([...appliedClientIds.value])
+}
+
+function onRetry(): void {
+  if (loading.value) return
+  void runRequest([...appliedClientIds.value])
+}
+
+watch(isActive, (active) => {
+  if (!alive) return
+  if (active) {
+    if (!loading.value) scheduleTimer()
+  } else {
+    clearTimer()
+  }
+})
 
 function formatNow(): string {
   const d = new Date()
@@ -165,15 +369,18 @@ function formatNow(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
-onMounted(async () => {
-  await checkHealth()
-  await loadData()
-  loading.value = false
-  startTimer()
+onMounted(() => {
+  alive = true
+  void runRequest([])
 })
 
 onUnmounted(() => {
-  stopTimer()
+  alive = false
+  clearTimer()
+  if (abortController) {
+    abortController.abort()
+    abortController = null
+  }
 })
 </script>
 
@@ -237,7 +444,7 @@ onUnmounted(() => {
 
 .toolbar-left {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
@@ -247,6 +454,7 @@ onUnmounted(() => {
   font-size: 18px;
   font-weight: 600;
   color: var(--zk-text);
+  white-space: nowrap;
 }
 
 /* Stat tags: glass pill/capsule style */
@@ -271,6 +479,21 @@ onUnmounted(() => {
   background: rgba(254, 242, 242, 0.72);
   border: 1px solid rgba(254, 202, 202, 0.45);
   color: #DC2626;
+}
+.summary-tag--unknown {
+  background: rgba(255, 247, 237, 0.80);
+  border: 1px solid rgba(253, 186, 116, 0.55);
+  color: #D97706;
+}
+
+.probe-label {
+  font-size: 13px;
+  color: var(--zk-muted);
+  white-space: nowrap;
+}
+
+.probe-select {
+  width: 220px;
 }
 
 .toolbar-right {

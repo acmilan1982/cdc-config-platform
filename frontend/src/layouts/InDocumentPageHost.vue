@@ -33,6 +33,9 @@ const activePath = computed(() =>
 const PAGE_COMPONENTS: Record<string, Component> = {
   '/config/data-source': defineAsyncComponent(() => import('@/views/data-source/DataSourcePage.vue')),
   '/config/client': defineAsyncComponent(() => import('@/views/client-config/ClientConfigPage.vue')),
+  '/monitor/cdc-node': defineAsyncComponent(
+    () => import('@/views/cdc-node-status/CdcNodeStatusPage.vue'),
+  ),
 }
 </script>
 

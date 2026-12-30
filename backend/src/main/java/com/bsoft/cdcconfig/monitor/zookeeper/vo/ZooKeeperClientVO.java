@@ -1,5 +1,7 @@
 package com.bsoft.cdcconfig.monitor.zookeeper.vo;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -36,6 +38,7 @@ public class ZooKeeperClientVO {
         this.clientPath = clientPath;
     }
 
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     public Boolean getOnline() {
         return online;
     }

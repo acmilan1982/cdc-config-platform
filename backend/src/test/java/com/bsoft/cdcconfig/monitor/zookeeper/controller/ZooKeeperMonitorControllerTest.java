@@ -1,7 +1,9 @@
 package com.bsoft.cdcconfig.monitor.zookeeper.controller;
 
 import com.bsoft.cdcconfig.monitor.zookeeper.config.ZooKeeperConfig;
+import com.bsoft.cdcconfig.monitor.zookeeper.exception.ConfigDataLoadException;
 import com.bsoft.cdcconfig.monitor.zookeeper.service.ZooKeeperMonitorService;
+import com.bsoft.cdcconfig.monitor.zookeeper.vo.SourceModificationVO;
 import com.bsoft.cdcconfig.monitor.zookeeper.vo.ZooKeeperClientMonitorResponse;
 import com.bsoft.cdcconfig.monitor.zookeeper.vo.ZooKeeperClientVO;
 import com.bsoft.cdcconfig.monitor.zookeeper.vo.ZooKeeperJobVO;
@@ -11,11 +13,20 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -32,7 +43,7 @@ class ZooKeeperMonitorControllerTest {
     private ZooKeeperConfig zooKeeperConfig;
 
     @Test
-    void shouldReturnSuccessForClientsEndpoint() throws Exception {
+    void shouldReturnSuccessForClientsEndpointWithNoStore() throws Exception {
         ZooKeeperClientMonitorResponse resp = new ZooKeeperClientMonitorResponse();
         ZooKeeperClientVO client = new ZooKeeperClientVO();
         client.setClientName("hosp-006");
@@ -41,15 +52,62 @@ class ZooKeeperMonitorControllerTest {
         client.setStatusCode("1002");
         client.setReadStatus("OK");
         resp.setClients(Collections.singletonList(client));
+        resp.setClientOptions(Arrays.asList("hosp-006", "hosp-007"));
+        resp.setAppliedClientIds(Collections.emptyList());
 
         when(monitorService.getClients()).thenReturn(resp);
 
         mockMvc.perform(get("/api/monitor/zookeeper/clients"))
                 .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
                 .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.message").value("success"))
                 .andExpect(jsonPath("$.data.clients[0].clientName").value("hosp-006"))
                 .andExpect(jsonPath("$.data.clients[0].online").value(true))
-                .andExpect(jsonPath("$.data.source").value("/bsoft-cdc/clients"));
+                .andExpect(jsonPath("$.data.source").value("/bsoft-cdc/clients"))
+                .andExpect(jsonPath("$.data.clientOptions[0]").value("hosp-006"))
+                .andExpect(jsonPath("$.data.appliedClientIds").isArray())
+                .andExpect(jsonPath("$.data.selectionReset").value(false))
+                .andExpect(jsonPath("$.data.zkUnavailable").value(false));
+    }
+
+    @Test
+    void shouldPassRepeatedClientIdsWithoutCommaSplit() throws Exception {
+        ZooKeeperClientMonitorResponse resp = new ZooKeeperClientMonitorResponse();
+        when(monitorService.getClients(anyList())).thenReturn(resp);
+
+        mockMvc.perform(get("/api/monitor/zookeeper/clients")
+                        .param("clientId", "A,B")
+                        .param("clientId", "C"))
+                .andExpect(status().isOk());
+
+        verify(monitorService).getClients(Arrays.asList("A,B", "C"));
+    }
+
+    @Test
+    void shouldPassOrderOfRepeatedClientIdsAsIs() throws Exception {
+        ZooKeeperClientMonitorResponse resp = new ZooKeeperClientMonitorResponse();
+        when(monitorService.getClients(anyList())).thenReturn(resp);
+
+        mockMvc.perform(get("/api/monitor/zookeeper/clients?clientId=B&clientId=A"))
+                .andExpect(status().isOk());
+
+        verify(monitorService).getClients(Arrays.asList("B", "A"));
+        verify(monitorService, never()).getClients();
+    }
+
+    @Test
+    void shouldRejectBlankClientIdWithoutCallingService() throws Exception {
+        mockMvc.perform(get("/api/monitor/zookeeper/clients?clientId=A&clientId="))
+                .andExpect(status().isBadRequest())
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.data").doesNotExist());
+        mockMvc.perform(get("/api/monitor/zookeeper/clients").param("clientId", "   "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.data").doesNotExist());
+        verifyNoInteractions(monitorService);
     }
 
     @Test
@@ -86,6 +144,41 @@ class ZooKeeperMonitorControllerTest {
     }
 
     @Test
+    void shouldSerializeNullableBooleansAndSourceModification() throws Exception {
+        ZooKeeperClientMonitorResponse resp = new ZooKeeperClientMonitorResponse();
+        ZooKeeperClientVO client = new ZooKeeperClientVO();
+        client.setClientName("hosp-006");
+        client.setOnline(null);
+        client.setReadStatus("ERROR");
+
+        ZooKeeperJobVO job = new ZooKeeperJobVO();
+        job.setJobName("my-19c");
+        job.setRunning(null);
+        job.setReadStatus("ERROR");
+        SourceModificationVO sm = new SourceModificationVO();
+        sm.setStatus("PENDING");
+        sm.setErrors(Collections.emptyList());
+        job.setSourceModification(sm);
+        client.setJobs(Collections.singletonList(job));
+        resp.setClients(Collections.singletonList(client));
+
+        when(monitorService.getClients()).thenReturn(resp);
+
+        mockMvc.perform(get("/api/monitor/zookeeper/clients"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("\"online\":null")))
+                .andExpect(content().string(containsString("\"running\":null")))
+                .andExpect(content().string(containsString("\"sourceModification\"")))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.status").value("PENDING"))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.latestModifiedTime").value(nullValue()))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.queryEndedAt").value(nullValue()))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.failedAt").value(nullValue()))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.reason").value(nullValue()))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.errors").isArray())
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.errors").isEmpty());
+    }
+
+    @Test
     void shouldReturnClientsWithJobs() throws Exception {
         ZooKeeperClientMonitorResponse resp = new ZooKeeperClientMonitorResponse();
         ZooKeeperClientVO client = new ZooKeeperClientVO();
@@ -110,7 +203,7 @@ class ZooKeeperMonitorControllerTest {
     }
 
     @Test
-    void shouldReturnScnNullWhenEmpty() throws Exception {
+    void shouldOmitScnWhenNull() throws Exception {
         ZooKeeperClientMonitorResponse resp = new ZooKeeperClientMonitorResponse();
         ZooKeeperClientVO client = new ZooKeeperClientVO();
         client.setClientName("hosp-006");
@@ -150,6 +243,31 @@ class ZooKeeperMonitorControllerTest {
                 .andExpect(jsonPath("$.data.clients[0].online").value(false))
                 .andExpect(jsonPath("$.data.clients[0].pid").value("--"))
                 .andExpect(jsonPath("$.data.clients[0].jobs").isEmpty());
+    }
+
+    @Test
+    void shouldMapConfigDataLoadExceptionTo503And50301() throws Exception {
+        when(monitorService.getClients()).thenThrow(new ConfigDataLoadException("配置数据加载失败", null));
+
+        mockMvc.perform(get("/api/monitor/zookeeper/clients"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andExpect(jsonPath("$.code").value(50301))
+                .andExpect(jsonPath("$.message").value("配置数据加载失败"))
+                .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    @Test
+    void shouldMapUnexpectedExceptionTo500WithSafeMessage() throws Exception {
+        when(monitorService.getClients()).thenThrow(new IllegalStateException("secret detail"));
+
+        mockMvc.perform(get("/api/monitor/zookeeper/clients"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andExpect(jsonPath("$.code").value(500))
+                .andExpect(jsonPath("$.message").value("服务器内部错误"))
+                .andExpect(jsonPath("$.data").doesNotExist())
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString("secret detail"))));
     }
 
     @Test
