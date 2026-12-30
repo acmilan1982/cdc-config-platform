@@ -1,6 +1,6 @@
 # CDC 节点状态｜节点列表接口契约
 
-> 2026-12-29 · ZK-NODE-MONITOR-DESIGN-APPROVAL-001 · 设计基线 `APPROVED` · 本轮实现 `NOT_STARTED` · 验收执行 `NOT_RUN`
+> 2026-12-30 · R2 负责人批准修订 · 设计基线 `APPROVED` · 当前实现 `IMPLEMENTED_PENDING_REVIEW` · R2 待执行 · 正式验收 `NOT_RUN`
 >
 > 项目负责人已批准[阶段 4 草案](https://github.com/acmilan1982/cdc-config-platform/commit/622b058abd561ff7581d932a4b07c97f0c05d84f)及 D01～D05 修订。依据 [已批准需求](REQUIREMENTS.md) 和 [验收清单](ACCEPTANCE.md)，基准 [1f8051c](https://github.com/acmilan1982/cdc-config-platform/commit/1f8051cc289e3ab1dd5f3f1904420ce8cd296b51)。返回[功能入口](README.md)。
 
@@ -16,14 +16,15 @@
 
 |字段|类型与含义|
 |---|---|
-|clientOptions|字符串数组，所有启用探针 ID 升序，前端另加“全部”|
+|clientOptions|保留字符串数组，所有启用探针 ID 升序，前端另加“全部”|
+|clientDescriptions|新增必返对象，键为全部候选的原始 CLIENT_ID，值为 CLIENT_DESC 字符串或 null。无候选返回 `{}`。按自有键读取，空白或缺失时只显示 ID。不得把描述拼入请求值|
 |appliedClientIds|字符串数组，具体选择返回有效交集的升序列表，空数组代表动态全部|
 |selectionReset|布尔，传入具体选择且全部失效时为 true，含空候选场景|
 |clients|实际范围内的卡片数组，按 clientName 升序。统计由前端据此计算|
 |source、refreshedAt|字符串，前者只标识 ZK clients 根路径，后者为本轮成功聚合时间|
-|zkUnavailable、partialFailure、warnings|整体失联标志、任意 ZK 读取异常标志及脱敏字符串数组。整体失联两标志均真。源库错误独立放在对应行|
+|zkUnavailable、partialFailure、warnings|整体失联标志、任意 ZK 读取异常标志及告警字符串数组。整体失联两标志均真。源库错误独立放在对应行|
 
-保留附录中的客户端和任务字段。路径、标识、展示名为字符串，ip、状态码、说明、脱敏详情和上报时间为可空字符串。pid、instanceId、startTime 缺失用 `--`。jobs 为按 jobName 升序的数组。online 和 running 均为 boolean 或 null，依次表示确认存在、确认不存在或未知。前端须将 online 扩为可空。readStatus 为 OK、PARTIAL、ERROR，分别表示正常、部分字段异常、无法可靠读取状态，warnings 为脱敏字符串数组。明确缺失 alive 属正常判定。
+保留附录中的客户端和任务字段。路径、标识、展示名为字符串，ip、状态码、说明、原始详情和上报时间为可空字符串。pid、instanceId、startTime 缺失用 `--`。jobs 为按 jobName 升序的数组。online 和 running 均为 boolean 或 null，依次表示确认存在、确认不存在或未知。前端须将 online 扩为可空。readStatus 为 OK、PARTIAL、ERROR，分别表示正常、部分字段异常、无法可靠读取状态，warnings 为脱敏字符串数组。明确缺失 alive 属正常判定。
 
 scn、scnUpdateTime 可空。scnStale 仅 true 提示，false 或 null 不提示。scnStaleThresholdHours 和 scnStaleDurationSeconds 为可空整数，单位分别为小时和秒。每项任务增加必返对象 sourceModification。保留无参调用，列表成员来源和失联语义改变，前后端配套发布。
 
@@ -39,7 +40,11 @@ status 必填，其他标量无值返回 null，errors 无错误返回空数组�
 |PARSE_FAILED|failedAt、errors|清单异常，未接触源库|
 |FAILED|reason 及一个事件时间|已尝试连接或执行取 queryEndedAt，参数、提交等前置失败取 failedAt|
 
-reason 为白名单脱敏原因，区分地址、端口、服务名、凭据类型、类型不支持、连接、权限、执行、超时和提交失败。D03-04 要求连接参数校验一次返回全部原因，沿用 reason 字符串，每条独占一行，以 LF 分隔，errors 保持空数组。队列满返回“后台查询任务队列已满”。连接、读取及 SQL 超时按可识别的阶段给出原因，无法确定时说明超时，不猜测。解析失败的 errors 按订阅记录 ID 和原位置排序。每项含字符串 sourceId、subscriptionId、field、code、reason、脱敏摘要 excerpt 及可空整数 position。整条清单为空时 position 为 null，摘要说明为空。禁止返回凭据、连接串、原始清单、SQL、堆栈或原始异常。
+reason 为简短分类原因，区分地址、端口、服务名、凭据类型、类型不支持、连接、权限、执行、超时和提交失败。D03-04 要求连接参数校验一次返回全部原因，沿用 reason 字符串，每条独占一行，以 LF 分隔，errors 保持空数组。队列满返回“后台查询任务队列已满”。连接、读取及 SQL 超时按可识别的阶段给出原因，无法确定时说明超时，不猜测。解析失败的 errors 按订阅记录 ID 和原位置排序。每项含字符串 sourceId、subscriptionId、field、code、reason，另含可空字符串 excerpt（原始错误项）及可空整数 position。整条清单为空时 position 为 null，excerpt 保留原字段（数据库 NULL 对应 null，其他原样），展示时注明整条为空。
+
+R2 新增字段均随当前 sourceModification 返回，未适用时为 null。FAILED 必填 failureStage，取 CONFIG（参数）、SUBMIT（调度）、CONNECT（连接）或 QUERY（执行），无法判断阶段时用 UNKNOWN。PARSE_FAILED 继续使用 errors。配置项数由非空 reason 行数确定，解析项数由 errors.length 确定，均不按堆栈换行计数。
+
+exceptionType、exceptionMessage、stackTrace 为可空字符串。实际捕获的调度、连接、查询异常分别给出完整类名、原始消息、完整堆栈（含 Caused by）。校验结果无异常时不得模拟堆栈。源库标识取任务 jobName，解析行另含 sourceId。无独立详情请求。R2 取消本模块诊断文本替换，注重保留原文和换行，不另加密码等连接配置列。全局 HTTP 错误仍按 §4，行内失败不转成请求失败。
 
 解析失败的任务字段示例
 
@@ -50,6 +55,10 @@ reason 为白名单脱敏原因，区分地址、端口、服务名、凭据类�
   "queryEndedAt": null,
   "failedAt": "2026-12-29 10:02:03",
   "reason": null,
+  "failureStage": null,
+  "exceptionType": null,
+  "exceptionMessage": null,
+  "stackTrace": null,
   "errors": [
     {
       "sourceId": "S",
@@ -57,7 +66,7 @@ reason 为白名单脱敏原因，区分地址、端口、服务名、凭据类�
       "field": "DATA_SOURCE_TABLE",
       "position": 3,
       "code": "E29",
-      "excerpt": "S.***.",
+      "excerpt": "S.HIS.",
       "reason": "缺少表名"
     }
   ]
@@ -75,7 +84,7 @@ reason 为白名单脱敏原因，区分地址、端口、服务名、凭据类�
 
 配置失败由专用异常映射，前端核对 HTTP 和业务码，不能把网关 503 或网络中断误判为配置异常。请求设置 skipGlobalErrorPopup，由页面统一反馈。请求和错误恢复见 [UI](UI.md)，快照与准入见 [DESIGN](DESIGN.md)。
 
-对应 AC01～10、AC15～32、AC62～79、AC83～86、EX13～17、EX24～34、G-E～J。核对重复键、缺省与失效、布尔空值、失败时间互斥和数据脱敏。
+对应 AC01～10、AC15～32、AC62～79、AC83～86、EX13～17、EX24～34、G-E～J。核对重复键、缺省与失效、布尔空值、失败时间互斥、描述映射及诊断原文一致性。
 
 ---
 
