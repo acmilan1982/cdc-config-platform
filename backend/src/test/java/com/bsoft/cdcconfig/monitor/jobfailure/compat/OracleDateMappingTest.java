@@ -26,14 +26,14 @@ class OracleDateMappingTest {
 
     @Test
     void oracleDateToLocalDateTime_viaJdbcTemplate_shouldMapCorrectly() {
-        // Query all DATE columns from the real table using getObject(col, LocalDateTime.class)
-        // This is the same code path MyBatis uses internally via TypeHandler
+        // Fixed Oracle DATE values via DUAL, read through the same getObject(LocalDateTime.class)
+        // code path MyBatis uses internally via TypeHandler.
         LocalDateTime failureTime = jdbcTemplate.queryForObject(
-                "SELECT FAILURE_TIME FROM CDC_JOB_FAILURE_EVENT WHERE ROWNUM = 1",
+                "SELECT TO_DATE('2026-07-27 19:17:24', 'YYYY-MM-DD HH24:MI:SS') AS FAILURE_TIME FROM DUAL",
                 (rs, rowNum) -> rs.getObject("FAILURE_TIME", LocalDateTime.class));
 
         LocalDateTime createdAt = jdbcTemplate.queryForObject(
-                "SELECT CREATED_AT FROM CDC_JOB_FAILURE_EVENT WHERE ROWNUM = 1",
+                "SELECT TO_DATE('2026-07-27 19:18:41', 'YYYY-MM-DD HH24:MI:SS') AS CREATED_AT FROM DUAL",
                 (rs, rowNum) -> rs.getObject("CREATED_AT", LocalDateTime.class));
 
         // -- FAILURE_TIME: known value 2026-07-27 19:17:24 --

@@ -12,8 +12,8 @@ import com.bsoft.cdcconfig.largescreen.stats.mapper.KafkaOffsetMapper;
 import com.zaxxer.hikari.HikariDataSource;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.mapper.MapperFactoryBean;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
@@ -26,7 +26,7 @@ import javax.sql.DataSource;
  * 真实 KafkaStatsResultWriter 与真实 KafkaStatsBatchService（Spring 事务代理）；
  * 不注册 Web、启动监听器、正式配置加载器或任何自动启动的消费者。
  */
-@Configuration
+@TestConfiguration
 @EnableTransactionManagement(proxyTargetClass = true)
 public class A03ItSpringConfig {
 

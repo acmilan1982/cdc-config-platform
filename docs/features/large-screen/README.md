@@ -6,7 +6,7 @@
 
 |步骤|任务|目的|状态与下一步|
 |---|---|---|---|
-|缺陷复现与修复|[LARGE-SCREEN-A03-TEST-ISOLATION-001](prompts/LARGE-SCREEN-A03-TEST-ISOLATION-001.md)|在独立基线复核普通 Spring 测试加载 A03 配置导致的 Bean 冲突，验证最小隔离修复并保护 CDC 在途工作副本|待执行。基准 [96af665](https://github.com/acmilan1982/cdc-config-platform/commit/96af665ed6abcf12c2a5b0314dc35c5a45555589)。完成后提交差异供复审，不改变下方大屏收口结论。|
+|缺陷复现与修复|[LARGE-SCREEN-A03-TEST-ISOLATION-001](prompts/LARGE-SCREEN-A03-TEST-ISOLATION-001.md)|在独立基线复核普通 Spring 测试加载 A03 配置导致的 Bean 冲突，验证最小隔离修复并保护 CDC 在途工作副本|**已执行并保留工作副本（最高 IMPLEMENTED_PENDING_REVIEW）**。基准 [96af665](https://github.com/acmilan1982/cdc-config-platform/commit/96af665ed6abcf12c2a5b0314dc35c5a45555589)。复现：独立纯基线副本普通测试扫描触发 `kafkaStatsResultWriter` 定义冲突，五类 38 项错误，全量 `mvn clean test` 1177 项中 38 项错误（全部同一冲突）；基线加离线探针复现同一冲突。修复：仅将 `A03ItSpringConfig` 由 `@Configuration` 改为 `@TestConfiguration`，并新增离线定义级回归 `A03ItSpringConfigIsolationTest`（普通 Boot 扫描排除 A03 配置、生产 writer 定义唯一、显式注册路径仍解析配置、writer、事务服务定义及代理语义，2 项通过）。验证：修复副本与主工作副本隔离回归均通过；主工作副本 CDC 六个专项测试类 94 项通过，CDC 38 项工作副本文件哈希未变。负责人补充授权后，在独立修复副本与主工作副本串行执行 `mvn clean test`、`mvn clean package`：修复副本 1179 项（5 失败、2 错误、0 跳过），主工作副本 1196 项（5 失败、2 错误、0 跳过）；原五类 38 项 Bean 冲突错误全部消除，五类中三类通过；剩余失败均位于 `OracleDateMappingTest`（1 失败）和 `JobFailureServiceTest`（4 失败、2 错误），两现场结果一致，与 A03 修复及 CDC 改造无关，根因为开发库实时数据与测试硬编码期望不一致；两现场 `mvn clean package` 均在测试阶段因同一批失败失败。未暂存、未提交、未推送。|
 
 ## 当前阶段与验收边界（2026-12-24）
 
