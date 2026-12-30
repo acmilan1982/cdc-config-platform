@@ -1,8 +1,8 @@
 # ZooKeeper 节点监控（zk-node-monitor）
 
-## 本轮进度 · 2026-12-29
+## 本轮进度 · 2026-12-30
 
-> 2026-12-29 · 需求基线 `APPROVED` · 验收基线 `APPROVED` · 本轮实现 `NOT_STARTED` · 验收执行 `NOT_RUN`
+> 2026-12-29 · 需求基线 `APPROVED` · 验收基线 `APPROVED` · 本轮实现 `IMPLEMENTED_PENDING_REVIEW` · 验收执行 `NOT_RUN`
 >
 > 修订批准任务 `ZK-NODE-MONITOR-STRICT-PARSE-APPROVAL-001`。2026-12-29 项目负责人正式批准严格解析规则和对应验收修订，基准 [b6512f0ce6c3ffcaa868ff0b79ef8c20ea1cf976](https://github.com/acmilan1982/cdc-config-platform/commit/b6512f0ce6c3ffcaa868ff0b79ef8c20ea1cf976)。同源库任一有效订阅解析失败即停止本轮源库访问。此前允许部分查询的条款已被替代。其余批准范围及验收执行状态不变。
 >
@@ -10,19 +10,21 @@
 
 |范围|进度与下一步|
 |---|---|
-|上一轮|原节点监控已实现并有历史验收记录，范围见 §11。下文 §1～§8 描述现有版本。|
+|上一轮|原节点监控已实现并有历史验收记录，范围见 §11。历史验收不覆盖本轮变更。|
 |本轮目标|按启用配置展示卡片和任务，增加探针端多选与订阅表最近修改时间，区分在线、离线及未知。|
 |需求与验收|[需求基线](REQUIREMENTS.md) 86 条业务规则、34 条异常规则。[验收基线](ACCEPTANCE.md) 130 项全部 NOT_RUN。已核对编号、映射与文档一致性。|
 |阶段 3 已完成|严格解析修订已批准。没有有效订阅记录时显示“暂无订阅表”。任一有效记录清单整体为空或任一表项非法时，该源库不连接、不执行 SQL，修改时间列显示红色“订阅表解析失败”，悬停定位错误。|
 |阶段 5 已完成|2026-12-29 · ZK-NODE-MONITOR-DESIGN-APPROVAL-001 · 四份设计基线 `APPROVED`。项目负责人正式批准[阶段 4 草案](https://github.com/acmilan1982/cdc-config-platform/commit/622b058abd561ff7581d932a4b07c97f0c05d84f)及 D01～D05 共 28 条修订。|
-|复审结论|D01 线程池、D02 超时、D03 异常优先级和同类错误汇总、D04 分批取最大值、D05 时间展示均已确认。参数见 DESIGN §4，旧版行为见各附录。|
-|下一步|阶段 6 已登记。阶段 7 执行下方任务，自测后提交工作副本供复审，随后安排负责人目测。真实联调与正式验收另行安排。|
+|设计复审结论|D01 线程池、D02 超时、D03 异常优先级和同类错误汇总、D04 分批取最大值、D05 时间展示均已确认。参数见 DESIGN §4，旧版行为见各附录。|
+|阶段 8 代码复审|初版 CHANGES_REQUIRED。P01～P07 已确认，R1 已登记，尚未执行。|
+|下一步|完成 R1 自测及定向复审，再安排开发环境联调和负责人人工目测。正式验收尚未执行。|
 
 |所属步骤|任务与提示词|目的|状态与结果|
 |---|---|---|---|
-|阶段 7 实现与自测|[ZK-NODE-MONITOR-IMPLEMENTATION-001](prompts/ZK-NODE-MONITOR-IMPLEMENTATION-001.md)|实现探针筛选、配置驱动的卡片、源库修改时间与前后端自动化测试|已执行并保留工作副本（未暂存、未提交、未推送），批准基准 [1998ece](https://github.com/acmilan1982/cdc-config-platform/commit/1998ece3d6e2b0658c1d696495d20982018e378f)。自测：后端特性测试 94 项通过，`mvn clean test` 共 1194 项中 38 项为既有无关 A03ItSpringConfig Bean 覆盖错误，`mvn clean package` 因上述既有错误失败，`mvn clean package -DskipTests` 成功；前端 `npm test` 70 文件 1445 项通过，`npm run build` 通过。问题：上述既有后端测试错误不影响本任务特性测试，待人工另行处理。下一步：等待 GPT 复审与负责人目测，真实联调与正式验收另行安排，130 项验收仍 NOT_RUN，最高 IMPLEMENTED_PENDING_REVIEW。|
+|阶段 7 实现与自测|[ZK-NODE-MONITOR-IMPLEMENTATION-001](prompts/ZK-NODE-MONITOR-IMPLEMENTATION-001.md)|探针筛选、配置驱动卡片、源库修改时间及自动化测试|批准基准 [1998ece](https://github.com/acmilan1982/cdc-config-platform/commit/1998ece3d6e2b0658c1d696495d20982018e378f)。初测 38 项上下文错误及后续 7 项历史测试问题已由 [b20a9f9](https://github.com/acmilan1982/cdc-config-platform/commit/b20a9f9a6514a74a3128afbd2bfb89716e216104) 修复。初版 [28e2119](https://github.com/acmilan1982/cdc-config-platform/commit/28e211925f4ae4a23dabdb4f2a71881647829239) 已推送，干净提交后端 1196 项、前端 1445 项测试及双端构建通过。|
+|阶段 8 定向修订|[ZK-NODE-MONITOR-IMPLEMENTATION-001-R1](prompts/ZK-NODE-MONITOR-IMPLEMENTATION-001-R1.md)|修订详情与错误摘要脱敏、多选冲突、NUL、节点异常提示、严格时间解析及进度记录|待执行。P07 已在登记时纠正初版进度，交付时补记本行。|
 
-现行版只读 ZK。本轮引入配置库三表只读快照，每次查询或刷新重新读取。管理平台按源库异步解析订阅并查询 Oracle，仅共享最近结果和任务占用状态。没有全局配置缓存、解析缓存、后台轮询或新写入。旧报告和下方历史记录不能用作本轮验收证据。
+改造前只读 ZK。初版已引入配置库三表只读快照，每次查询或刷新重新读取。管理平台按源库异步解析订阅并查询 Oracle，仅共享最近结果和任务占用状态。没有全局配置缓存、解析缓存、后台轮询或新写入。旧报告和下方历史记录不能用作本轮验收证据。
 
 ## 1. 功能名称
 
@@ -45,7 +47,7 @@ CDC 同步客户端进程在运行时将自身状态信息注册到 ZooKeeper �
 
 ## 4. 数据来源
 
-现行实现直接读取 ZooKeeper，不经过数据库业务表。本轮目标数据来源见 [需求 §2](REQUIREMENTS.md)。
+初版由启用配置决定可见范围，ZooKeeper 补充运行信息，平台异步读取源库字典。数据来源见 [需求 §2](REQUIREMENTS.md)。
 
 监控路径：`/bsoft-cdc/clients`（当前有效配置见 [ENVIRONMENT.md](../../baseline/ENVIRONMENT.md) §3）。
 
@@ -61,7 +63,7 @@ CDC 同步客户端进程在运行时将自身状态信息注册到 ZooKeeper �
 - 不向数据库写入任何业务数据；
 - 不提供客户端启停或其他控制操作。
 
-后端通过 `ZooKeeperReadOnlyClient` 封装只读访问，通过存在性检查、子节点枚举和数据读取获取状态。详见 [CLAUDE.md](../../../CLAUDE.md) §14。
+后端通过 `ZooKeeperReadOnlyClient` 封装只读访问，按配置路径检查节点是否存在并读取数据。详见 [CLAUDE.md](../../../CLAUDE.md) §14。
 
 ## 6. 与其他功能的职责关系
 
@@ -125,7 +127,7 @@ CDC 同步客户端进程在运行时将自身状态信息注册到 ZooKeeper �
 
 ## 10. 当前阶段的基线说明
 
-本轮需求与验收标准已批准。四份目标设计已批准。本轮实现仍为 NOT_STARTED，130 项验收均为 NOT_RUN。现行接口、页面和节点读取记录见 API、UI、DESIGN 的变更前实现附录。
+本轮需求与验收标准已批准。四份目标设计已批准。本轮实现为 IMPLEMENTED_PENDING_REVIEW，130 项验收均为 NOT_RUN。旧版接口、页面和节点读取记录见 API、UI、DESIGN 的变更前实现附录。
 
 ## 11. 历史验收记录
 
