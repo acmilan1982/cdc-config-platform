@@ -14,24 +14,36 @@
           multiple
           collapse-tags
           class="probe-select"
+          popper-class="zk-probe-popper"
           placeholder="全部"
           @change="onProbeChange"
         >
+          <template #label="{ label }">
+            <span class="zk-tag-label" :title="label">{{ label }}</span>
+          </template>
           <el-option
             v-for="opt in probeOptions"
             :key="opt.value"
             :label="opt.label"
             :value="opt.value"
-          />
+          >
+            <span class="zk-option-label" :title="opt.label">{{ opt.label }}</span>
+          </el-option>
         </el-select>
         <el-button
-          size="small"
           type="primary"
-          :loading="loading"
+          class="zk-query-btn"
+          :aria-busy="queryLoading ? 'true' : undefined"
+          :aria-disabled="loading ? 'true' : undefined"
           :disabled="loading"
           @click="onQuery"
         >
-          查询
+          <span
+            class="ql-btn-spinner"
+            :class="{ 'is-visible': queryLoading }"
+            aria-hidden="true"
+          ></span>
+          <span class="ql-action-label">查询</span>
         </el-button>
       </div>
       <div class="toolbar-right">
@@ -46,16 +58,26 @@
           <el-option :value="1800" label="30 分钟" />
           <el-option :value="3600" label="60 分钟" />
         </el-select>
-        <span v-if="lastRefreshedAt" class="last-refresh">最后刷新: {{ lastRefreshedAt }}</span>
+        <span class="last-refresh">
+          <span class="last-refresh-prefix">最后刷新: </span>
+          <span class="last-refresh-value">
+            <span class="last-refresh-reserve" aria-hidden="true">2026-12-29 10:00:00</span>
+            <span class="last-refresh-actual">{{ lastRefreshedAt }}</span>
+          </span>
+        </span>
         <el-button
-          size="small"
-          type="primary"
-          :loading="loading"
+          class="zk-refresh-btn"
+          :aria-busy="refreshLoading ? 'true' : undefined"
+          :aria-disabled="loading ? 'true' : undefined"
           :disabled="loading"
           @click="onRefresh"
         >
-          <el-icon><Refresh /></el-icon>
-          刷新
+          <span
+            class="ql-btn-spinner"
+            :class="{ 'is-visible': refreshLoading }"
+            aria-hidden="true"
+          ></span>
+          <span class="ql-action-label">刷新</span>
         </el-button>
       </div>
     </div>
@@ -89,77 +111,76 @@
       show-icon
       class="global-alert"
     >
-      <el-button size="small" :disabled="loading" @click="onRetry">重试</el-button>
+      <el-button
+        size="small"
+        :loading="retryLoading"
+        :disabled="loading"
+        @click="onRetry"
+      >
+        重试
+      </el-button>
     </el-alert>
 
-    <!-- Loading indicator while retaining same-scope results -->
-    <el-alert
-      v-if="loading && data"
-      title="正在加载..."
-      type="info"
-      :closable="false"
-      show-icon
-      class="global-alert"
-    />
+    <div ref="resultAreaRef" class="result-area" :style="resultAreaStyle">
+      <!-- Initial loading / cross-scope request -->
+      <div v-if="!data && !errorState" class="state-box">
+        <el-icon class="is-loading" :size="28"><Loading /></el-icon>
+        <p>正在加载...</p>
+      </div>
 
-    <!-- Initial loading / cross-scope request -->
-    <div v-if="!data && !errorState" class="state-box">
-      <el-icon class="is-loading" :size="28"><Loading /></el-icon>
-      <p>正在加载...</p>
-    </div>
+      <!-- Config failure -->
+      <div v-else-if="errorState?.kind === 'config' && !data" class="state-box">
+        <el-empty description="配置数据加载失败">
+          <el-button
+            type="primary"
+            :loading="retryLoading"
+            :disabled="loading"
+            @click="onRetry"
+          >
+            重试
+          </el-button>
+        </el-empty>
+      </div>
 
-    <!-- Config failure -->
-    <div v-else-if="errorState?.kind === 'config' && !data" class="state-box">
-      <el-empty description="配置数据加载失败">
-        <el-button
-          type="primary"
-          :loading="loading"
-          :disabled="loading"
-          @click="onRetry"
-        >
-          重试
-        </el-button>
-      </el-empty>
-    </div>
+      <!-- Request failure without retained results -->
+      <div
+        v-else-if="errorState?.kind === 'failure' && !data"
+        class="state-box"
+      >
+        <el-empty :description="errorState.message">
+          <el-button
+            type="primary"
+            :loading="retryLoading"
+            :disabled="loading"
+            @click="onRetry"
+          >
+            重试
+          </el-button>
+        </el-empty>
+      </div>
 
-    <!-- Request failure without retained results -->
-    <div
-      v-else-if="errorState?.kind === 'failure' && !data"
-      class="state-box"
-    >
-      <el-empty :description="errorState.message">
-        <el-button
-          type="primary"
-          :loading="loading"
-          :disabled="loading"
-          @click="onRetry"
-        >
-          重试
-        </el-button>
-      </el-empty>
-    </div>
+      <!-- Success empty -->
+      <div v-else-if="data && data.clients.length === 0" class="state-box">
+        <el-empty description="暂无客户端数据" />
+      </div>
 
-    <!-- Success empty -->
-    <div v-else-if="data && data.clients.length === 0" class="state-box">
-      <el-empty description="暂无客户端数据" />
-    </div>
-
-    <!-- Client cards grid -->
-    <div v-else class="client-grid">
-      <ClientCard
-        v-for="client in sortedClients"
-        :key="client.clientName"
-        :client="client"
-      />
+      <!-- Client cards grid -->
+      <div v-else class="client-grid">
+        <ClientCard
+          v-for="client in sortedClients"
+          :key="client.clientName"
+          :client="client"
+        />
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Refresh, Loading } from '@element-plus/icons-vue'
+import { Loading } from '@element-plus/icons-vue'
 import ClientCard from '@/components/monitor/ClientCard.vue'
 import { fetchClients } from '@/api/monitor'
 import type { ZooKeeperClientMonitorResponse, ZooKeeperClientVO } from '@/types/monitor'
@@ -174,6 +195,8 @@ import {
 
 const PAGE_PATH = '/monitor/cdc-node'
 
+type RequestSource = 'initial' | 'query' | 'refresh' | 'retry' | 'auto' | null
+
 const route = useRoute()
 const isActive = computed(() => route.path === PAGE_PATH)
 
@@ -182,21 +205,42 @@ const draftSelection = ref<string[]>([ALL_OPTION])
 /** 已生效范围（具体 ID；空数组代表动态全部）。 */
 const appliedClientIds = ref<string[]>([])
 const clientOptions = ref<string[]>([])
+// 使用 shallowRef 保持原始对象，避免响应式代理拦截 hasOwnProperty 等 ID 键名
+const clientDescriptions = shallowRef<Record<string, string | null>>({})
 /** 当前展示结果对应的生效范围键；null 表示无展示结果。 */
 const resultScope = ref<string | null>(null)
 const loading = ref(false)
+const requestSource = ref<RequestSource>(null)
 const errorState = ref<null | { kind: 'config' } | { kind: 'failure'; message: string }>(null)
 const lastRefreshedAt = ref('')
 const refreshInterval = ref(3600)
+const resultAreaRef = ref<HTMLElement | null>(null)
+const reservedResultHeight = ref(0)
 
 let timer: ReturnType<typeof setTimeout> | null = null
 let abortController: AbortController | null = null
 let requestSeq = 0
 let alive = true
 
+const queryLoading = computed(() => loading.value && requestSource.value === 'query')
+const refreshLoading = computed(() => loading.value && requestSource.value === 'refresh')
+const retryLoading = computed(() => loading.value && requestSource.value === 'retry')
+
+const resultAreaStyle = computed(() =>
+  reservedResultHeight.value > 0 ? { minHeight: `${reservedResultHeight.value}px` } : undefined
+)
+
+function clientLabel(id: string): string {
+  const descriptions = clientDescriptions.value
+  if (!Object.prototype.hasOwnProperty.call(descriptions, id)) return id
+  const raw = descriptions[id]
+  const desc = typeof raw === 'string' ? raw.trim() : ''
+  return desc.length > 0 ? `${id}（${desc}）` : id
+}
+
 const probeOptions = computed(() => [
   { value: ALL_OPTION, label: '全部' },
-  ...clientOptions.value.map((id) => ({ value: toOptionValue(id), label: id }))
+  ...clientOptions.value.map((id) => ({ value: toOptionValue(id), label: clientLabel(id) }))
 ])
 
 const clients = computed<ZooKeeperClientVO[]>(() => data.value?.clients ?? [])
@@ -218,6 +262,23 @@ const failureBanner = computed(() => {
   return ''
 })
 
+function normalizeDescriptions(raw: unknown): Record<string, string | null> {
+  const result: Record<string, string | null> = {}
+  if (!raw || typeof raw !== 'object') return result
+  const source = raw as Record<string, unknown>
+  for (const key of Object.keys(source)) {
+    const value = source[key]
+    const normalized = typeof value === 'string' ? value : null
+    Object.defineProperty(result, key, {
+      value: normalized,
+      enumerable: true,
+      writable: true,
+      configurable: true
+    })
+  }
+  return result
+}
+
 function clearTimer(): void {
   if (timer !== null) {
     clearTimeout(timer)
@@ -231,7 +292,7 @@ function scheduleTimer(): void {
   timer = setTimeout(() => {
     timer = null
     if (!alive || !isActive.value || loading.value) return
-    void runRequest([...appliedClientIds.value])
+    void runRequest([...appliedClientIds.value], 'auto')
   }, refreshInterval.value * 1000)
 }
 
@@ -276,6 +337,7 @@ function applySuccess(
     clientOptions: sortedOptions
   })
   clientOptions.value = sortedOptions
+  clientDescriptions.value = normalizeDescriptions(response.clientDescriptions)
   appliedClientIds.value = reconciled.applied
   draftSelection.value = reconciled.draft
   data.value = response
@@ -290,6 +352,7 @@ function applySuccess(
 function applyConfigFailure(): void {
   data.value = null
   clientOptions.value = []
+  clientDescriptions.value = {}
   resultScope.value = null
   errorState.value = { kind: 'config' }
 }
@@ -298,7 +361,7 @@ function applyFailure(message: string): void {
   errorState.value = { kind: 'failure', message }
 }
 
-async function runRequest(scopeParam: string[]): Promise<void> {
+async function runRequest(scopeParam: string[], source: RequestSource): Promise<void> {
   if (!alive || loading.value) return
   clearTimer()
   const seq = ++requestSeq
@@ -306,11 +369,15 @@ async function runRequest(scopeParam: string[]): Promise<void> {
   const targetKey = scopeKey(scope)
   const sameScope = resultScope.value !== null && resultScope.value === targetKey
   if (!sameScope) {
+    const previousHeight =
+      data.value !== null ? (resultAreaRef.value?.getBoundingClientRect().height ?? 0) : 0
+    reservedResultHeight.value = previousHeight > 0 ? previousHeight : 0
     // 新范围请求开始即清除不属于新范围的旧结果，避免失败时旧卡片归给新条件
     data.value = null
     resultScope.value = null
   }
-  errorState.value = null
+  if (source !== 'retry') errorState.value = null
+  requestSource.value = source
   loading.value = true
   const controller = new AbortController()
   abortController = controller
@@ -332,6 +399,8 @@ async function runRequest(scopeParam: string[]): Promise<void> {
   } finally {
     if (alive && seq === requestSeq) {
       loading.value = false
+      requestSource.value = null
+      reservedResultHeight.value = 0
       if (abortController === controller) abortController = null
       scheduleTimer()
     }
@@ -342,17 +411,17 @@ function onQuery(): void {
   if (loading.value) return
   const scope = concreteIds(draftSelection.value)
   appliedClientIds.value = [...scope]
-  void runRequest(scope)
+  void runRequest(scope, 'query')
 }
 
 function onRefresh(): void {
   if (loading.value) return
-  void runRequest([...appliedClientIds.value])
+  void runRequest([...appliedClientIds.value], 'refresh')
 }
 
 function onRetry(): void {
   if (loading.value) return
-  void runRequest([...appliedClientIds.value])
+  void runRequest([...appliedClientIds.value], 'retry')
 }
 
 watch(isActive, (active) => {
@@ -372,7 +441,7 @@ function formatNow(): string {
 
 onMounted(() => {
   alive = true
-  void runRequest([])
+  void runRequest([], 'initial')
 })
 
 onUnmounted(() => {
@@ -487,14 +556,20 @@ onUnmounted(() => {
   color: #D97706;
 }
 
-.probe-label {
-  font-size: 13px;
-  color: var(--zk-muted);
+/* Toolbar field labels (UI-06): 14px / 600 / #3F3F46 */
+.probe-label,
+.refresh-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #3f3f46;
   white-space: nowrap;
 }
 
 .probe-select {
-  width: 220px;
+  width: 240px;
+  min-width: 240px;
+  max-width: 240px;
+  flex: 0 0 240px;
 }
 
 .toolbar-right {
@@ -504,49 +579,166 @@ onUnmounted(() => {
   flex-wrap: wrap;
 }
 
-.refresh-label {
-  font-size: 13px;
-  color: var(--zk-muted);
-}
-
+/* Last refresh time: fixed-width value slot so first arrival does not shift layout */
 .last-refresh {
+  display: inline-flex;
+  align-items: baseline;
   font-size: 12px;
   color: #94A3B8;
+  white-space: nowrap;
+}
+.last-refresh-value {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+.last-refresh-reserve {
+  visibility: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.last-refresh-actual {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .global-alert {
   margin-bottom: 12px;
 }
 
-/* Refresh button: sky blue glass */
-.cdc-node-page :deep(.el-button--primary) {
-  --el-button-bg-color: transparent;
-  --el-button-border-color: transparent;
-  --el-button-hover-bg-color: transparent;
-  --el-button-hover-border-color: transparent;
-
-  background: linear-gradient(135deg, rgba(56, 189, 248, 0.95), rgba(37, 99, 235, 0.92));
-  border: none;
-  border-radius: 11px;
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.18);
-  color: #fff;
+/* Query button: reference page dark action button */
+.zk-query-btn {
+  --el-button-bg-color: #09090b;
+  --el-button-border-color: #09090b;
+  --el-button-text-color: #ffffff;
+  --el-button-hover-bg-color: #27272a;
+  --el-button-hover-border-color: #27272a;
+  --el-button-hover-text-color: #ffffff;
+  --el-button-active-bg-color: #27272a;
+  --el-button-active-border-color: #27272a;
+  --el-button-active-text-color: #ffffff;
+  --el-button-disabled-bg-color: #09090b;
+  --el-button-disabled-border-color: #09090b;
+  --el-button-disabled-text-color: #ffffff;
+  --ql-btn-spinner-inset: 2px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 62px;
+  min-width: 62px;
+  max-width: 62px;
+  flex-basis: 62px;
+  flex-grow: 0;
+  flex-shrink: 0;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  background: #09090b;
+  border: 1px solid #09090b;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 14px;
   font-weight: 500;
-  transition: all 0.2s ease;
-}
-.cdc-node-page :deep(.el-button--primary:hover) {
-  background: linear-gradient(135deg, rgba(14, 165, 233, 1), rgba(29, 78, 216, 1));
-  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.26);
-}
-.cdc-node-page :deep(.el-button--primary:active) {
-  transform: scale(0.97);
-}
-.cdc-node-page :deep(.el-button--primary.is-loading),
-.cdc-node-page :deep(.el-button--primary.is-disabled) {
-  background: linear-gradient(135deg, rgba(56, 189, 248, 0.60), rgba(37, 99, 235, 0.55));
   box-shadow: none;
+  transform: none;
+}
+.zk-query-btn:hover,
+.zk-query-btn:focus {
+  background: #27272a;
+  border-color: #27272a;
+  color: #ffffff;
+  box-shadow: none;
+  transform: none;
+}
+.zk-query-btn:active {
+  background: #27272a;
+  border-color: #27272a;
+  color: #ffffff;
+  box-shadow: none;
+  transform: none;
+}
+.zk-query-btn.is-disabled,
+.zk-query-btn.is-disabled:hover,
+.zk-query-btn.is-disabled:focus,
+.zk-query-btn.is-disabled:active {
+  background: #09090b;
+  border-color: #09090b;
+  color: #ffffff;
 }
 
-/* Select dropdown */
+/* Refresh button: reference page white action button */
+.zk-refresh-btn {
+  --el-button-bg-color: #ffffff;
+  --el-button-border-color: #e4e4e7;
+  --el-button-text-color: #3f3f46;
+  --el-button-hover-bg-color: #f4f4f5;
+  --el-button-hover-border-color: #e4e4e7;
+  --el-button-hover-text-color: #3f3f46;
+  --el-button-active-bg-color: #f4f4f5;
+  --el-button-active-border-color: #e4e4e7;
+  --el-button-active-text-color: #3f3f46;
+  --el-button-disabled-bg-color: #ffffff;
+  --el-button-disabled-border-color: #e4e4e7;
+  --el-button-disabled-text-color: #3f3f46;
+  --ql-btn-spinner-inset: 3px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 62px;
+  min-width: 62px;
+  max-width: 62px;
+  flex-basis: 62px;
+  flex-grow: 0;
+  flex-shrink: 0;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 6px;
+  color: #3f3f46;
+  font-size: 14px;
+  font-weight: 500;
+  box-shadow: none;
+  transform: none;
+}
+.zk-refresh-btn:hover,
+.zk-refresh-btn:focus {
+  background: #f4f4f5;
+  border-color: #e4e4e7;
+  color: #3f3f46;
+  box-shadow: none;
+  transform: none;
+}
+.zk-refresh-btn:active {
+  background: #f4f4f5;
+  border-color: #e4e4e7;
+  color: #3f3f46;
+  box-shadow: none;
+  transform: none;
+}
+.zk-refresh-btn.is-disabled,
+.zk-refresh-btn.is-disabled:hover,
+.zk-refresh-btn.is-disabled:focus,
+.zk-refresh-btn.is-disabled:active {
+  background: #ffffff;
+  border-color: #e4e4e7;
+  color: #3f3f46;
+}
+
+.zk-query-btn:focus-visible,
+.zk-refresh-btn:focus-visible {
+  outline: 2px solid rgba(37, 99, 235, 0.5);
+  outline-offset: 1px;
+}
+
+/* Select wrapper keeps original glass look */
 .cdc-node-page :deep(.el-select .el-input__wrapper) {
   border-color: rgba(226, 232, 240, 0.65);
   border-radius: 8px;
@@ -555,6 +747,37 @@ onUnmounted(() => {
 .cdc-node-page :deep(.el-select .el-input.is-focus .el-input__wrapper) {
   border-color: #38BDF8;
   box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35) inset;
+}
+
+/* Probe select: collapse-tags + ellipsis for long ID（描述） labels */
+.probe-select :deep(.el-select__selection) {
+  min-width: 0;
+}
+.probe-select :deep(.el-select__selected-item) {
+  max-width: 100%;
+  overflow: hidden;
+}
+.probe-select :deep(.el-select__selected-item .el-tag) {
+  max-width: 100%;
+  overflow: hidden;
+}
+.probe-select :deep(.el-select__tags-text) {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zk-tag-label {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-area {
+  min-width: 0;
 }
 
 .client-grid {
@@ -578,3 +801,30 @@ onUnmounted(() => {
   color: var(--zk-muted);
 }
 </style>
+
+<!-- Probe dropdown popper (teleported to body): fixed max width + single-line ellipsis -->
+<style>
+.el-popper.zk-probe-popper {
+  width: min(360px, calc(100vw - 16px));
+  min-width: min(360px, calc(100vw - 16px));
+  max-width: min(360px, calc(100vw - 16px));
+}
+.zk-probe-popper .el-select-dropdown__item {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zk-probe-popper .zk-option-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.el-select-dropdown.zk-probe-popper {
+  border: none;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(9, 9, 11, 0.12);
+}
+</style>
+
+<style scoped src="../../components/query-list/query-list-spinner.css"></style>

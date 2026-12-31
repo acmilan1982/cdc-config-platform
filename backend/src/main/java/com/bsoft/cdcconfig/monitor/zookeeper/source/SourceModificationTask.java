@@ -29,7 +29,7 @@ import java.util.regex.Pattern;
 /**
  * 单源库订阅表最近修改时间异步任务。按 DATABASE.md §3、§4 执行：
  * 先严格解析清单，再收集连接参数错误，全部合法后以只读事务分批查询
- * ALL_TAB_MODIFICATIONS。任何失败只影响本源库并返回脱敏原因。
+ * ALL_TAB_MODIFICATIONS。任何失败只影响本源库并保留分类原因与原始异常诊断。
  */
 @Component
 public class SourceModificationTask {
@@ -60,7 +60,8 @@ public class SourceModificationTask {
 
     public SourceModificationResult execute(SourceTaskInput input) {
         if (input == null) {
-            return SourceModificationResult.failedPreAttempt("查询任务参数缺失", currentTime());
+            return SourceModificationResult.failedPreAttempt(
+                    SourceModificationResult.FAILURE_STAGE_CONFIG, "查询任务参数缺失", currentTime(), null);
         }
         List<SourceTaskInput.SubscriptionInput> subscriptions = input.getSubscriptions();
         if (subscriptions == null || subscriptions.isEmpty()) {
@@ -73,7 +74,8 @@ public class SourceModificationTask {
         }
         List<String> parameterErrors = validateParameters(input);
         if (!parameterErrors.isEmpty()) {
-            return SourceModificationResult.failedPreAttempt(joinLines(parameterErrors), currentTime());
+            return SourceModificationResult.failedPreAttempt(
+                    SourceModificationResult.FAILURE_STAGE_CONFIG, joinLines(parameterErrors), currentTime(), null);
         }
         return executeQuery(input, parsed.getPairs());
     }
@@ -116,28 +118,30 @@ public class SourceModificationTask {
                 connection = connectionFactory.open(url, ORACLE_DRIVER, connectionProperties,
                         input.getUserName(), input.getPassword());
             } catch (Exception connectError) {
-                log.warn("source-modification connect failed source={} error={}",
-                        MonitorTime.maskId(input.getDataSourceId()), connectError.getClass().getSimpleName());
+                log.warn("source-modification connect failed source={}", input.getDataSourceId(), connectError);
                 return SourceModificationResult.failedAttempted(
-                        classifyFailure(connectError, true), currentTime());
+                        SourceModificationResult.FAILURE_STAGE_CONNECT,
+                        classifyFailure(connectError, true), currentTime(), connectError);
             }
             if (connection == null) {
                 log.warn("source-modification connect failed source={} error=nullConnection",
-                        MonitorTime.maskId(input.getDataSourceId()));
-                return SourceModificationResult.failedAttempted("源库连接失败", currentTime());
+                        input.getDataSourceId());
+                return SourceModificationResult.failedAttempted(
+                        SourceModificationResult.FAILURE_STAGE_CONNECT, "源库连接失败", currentTime(), null);
             }
             String latest;
             try {
                 latest = runBatches(connection, pairs);
             } catch (InvalidSourceTimeException invalidTime) {
-                log.warn("source-modification query failed source={} error=invalidSourceTime",
-                        MonitorTime.maskId(input.getDataSourceId()));
-                return SourceModificationResult.failedAttempted("源库返回时间格式无效", currentTime());
-            } catch (Exception queryError) {
-                log.warn("source-modification query failed source={} error={}",
-                        MonitorTime.maskId(input.getDataSourceId()), queryError.getClass().getSimpleName());
+                Throwable cause = invalidTime.getCause() != null ? invalidTime.getCause() : invalidTime;
+                log.warn("source-modification query failed source={}", input.getDataSourceId(), cause);
                 return SourceModificationResult.failedAttempted(
-                        classifyFailure(queryError, false), currentTime());
+                        SourceModificationResult.FAILURE_STAGE_QUERY, "源库返回时间格式无效", currentTime(), cause);
+            } catch (Exception queryError) {
+                log.warn("source-modification query failed source={}", input.getDataSourceId(), queryError);
+                return SourceModificationResult.failedAttempted(
+                        SourceModificationResult.FAILURE_STAGE_QUERY,
+                        classifyFailure(queryError, false), currentTime(), queryError);
             }
             return SourceModificationResult.success(latest, currentTime());
         } finally {
@@ -223,13 +227,13 @@ public class SourceModificationTask {
         try {
             return LocalDateTime.parse(value.trim(), MonitorTime.STRICT_FORMATTER);
         } catch (DateTimeParseException e) {
-            throw new InvalidSourceTimeException();
+            throw new InvalidSourceTimeException(e);
         }
     }
 
     private static final class InvalidSourceTimeException extends Exception {
-        InvalidSourceTimeException() {
-            super(null, null, false, false);
+        InvalidSourceTimeException(Throwable cause) {
+            super(null, cause, false, false);
         }
     }
 

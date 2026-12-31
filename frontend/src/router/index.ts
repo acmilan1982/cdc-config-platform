@@ -43,7 +43,7 @@ const routes: RouteRecordRaw[] = [
     path: '/monitor/cdc-node',
     name: 'CdcNodeStatus',
     component: () => import('@/views/cdc-node-status/CdcNodeStatusPage.vue'),
-    meta: { title: 'CDC 节点状态', group: '运行监控' }
+    meta: { title: 'CDC 节点状态', group: '运行监控', stableScrollbarGutter: true }
   },
   {
     path: '/monitor/data-source-state',

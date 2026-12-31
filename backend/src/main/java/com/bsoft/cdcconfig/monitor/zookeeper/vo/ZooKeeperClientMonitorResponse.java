@@ -1,9 +1,12 @@
 package com.bsoft.cdcconfig.monitor.zookeeper.vo;
 
 import com.bsoft.cdcconfig.monitor.zookeeper.support.MonitorTime;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ZooKeeperClientMonitorResponse {
 
@@ -14,6 +17,8 @@ public class ZooKeeperClientMonitorResponse {
     private Boolean selectionReset;
     private List<String> warnings;
     private List<String> clientOptions;
+    @JsonInclude(value = JsonInclude.Include.ALWAYS, content = JsonInclude.Include.ALWAYS)
+    private Map<String, String> clientDescriptions;
     private List<String> appliedClientIds;
     private List<ZooKeeperClientVO> clients;
 
@@ -25,6 +30,7 @@ public class ZooKeeperClientMonitorResponse {
         this.selectionReset = false;
         this.warnings = new ArrayList<>();
         this.clientOptions = new ArrayList<>();
+        this.clientDescriptions = new LinkedHashMap<>();
         this.appliedClientIds = new ArrayList<>();
         this.clients = new ArrayList<>();
     }
@@ -83,6 +89,14 @@ public class ZooKeeperClientMonitorResponse {
 
     public void setClientOptions(List<String> clientOptions) {
         this.clientOptions = clientOptions;
+    }
+
+    public Map<String, String> getClientDescriptions() {
+        return clientDescriptions;
+    }
+
+    public void setClientDescriptions(Map<String, String> clientDescriptions) {
+        this.clientDescriptions = clientDescriptions == null ? new LinkedHashMap<>() : clientDescriptions;
     }
 
     public List<String> getAppliedClientIds() {

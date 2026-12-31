@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
@@ -57,6 +59,7 @@ function makeResponse(
     selectionReset: false,
     warnings: [],
     clientOptions: ['A', 'B', 'C'],
+    clientDescriptions: {},
     appliedClientIds: [],
     clients: [],
     ...overrides
@@ -131,6 +134,16 @@ function findButton(wrapper: VueWrapper, text: string) {
   const btn = wrapper.findAll('button').find((b) => b.text().replace(/\s+/g, '').includes(text))
   if (!btn) throw new Error(`button not found: ${text}`)
   return btn
+}
+
+function spinnerVisible(wrapper: VueWrapper, buttonSelector: string): boolean {
+  const spinner = wrapper.find(`${buttonSelector} .ql-btn-spinner`)
+  return spinner.exists() && spinner.classes().includes('is-visible')
+}
+
+function lastRefreshActual(wrapper: VueWrapper): string {
+  const el = wrapper.find('.last-refresh-actual')
+  return el.exists() ? el.text() : ''
 }
 
 async function clickButton(wrapper: VueWrapper, text: string): Promise<void> {
@@ -422,20 +435,23 @@ describe('CDC 节点状态页面：草稿与生效条件隔离、查询与刷新
     const retryPending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
     mockedFetchClients.mockReturnValueOnce(retryPending.promise)
     const { wrapper } = await mountPage()
-    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:00:00')
+    expect(lastRefreshActual(wrapper)).toBe('2026-12-29 10:00:00')
 
     await findButton(wrapper, '刷新').trigger('click')
     await flushAsync()
-    // 刷新同范围时保留旧结果并指示加载中
+    // 同范围刷新保留旧结果且不插入临时加载行，仅刷新按钮显示加载动画
     expect(wrapper.findAll('.client-card').length).toBe(1)
-    expect(wrapper.text()).toContain('正在加载')
+    expect(wrapper.find('.state-box').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('正在加载')
+    expect(spinnerVisible(wrapper, '.zk-refresh-btn')).toBe(true)
+    expect(spinnerVisible(wrapper, '.zk-query-btn')).toBe(false)
 
     failPending.reject(timeoutError())
     await flushAsync()
     expect(wrapper.findAll('.client-card').length).toBe(1)
     expect(wrapper.text()).toContain('请求超时')
     expect(wrapper.text()).toContain('当前结果未更新')
-    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:00:00')
+    expect(lastRefreshActual(wrapper)).toBe('2026-12-29 10:00:00')
     expect(findButton(wrapper, '重试').exists()).toBe(true)
 
     await findButton(wrapper, '重试').trigger('click')
@@ -451,7 +467,7 @@ describe('CDC 节点状态页面：草稿与生效条件隔离、查询与刷新
     )
     await flushAsync()
     expect(wrapper.text()).not.toContain('当前结果未更新')
-    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:05:00')
+    expect(lastRefreshActual(wrapper)).toBe('2026-12-29 10:05:00')
   })
 
   it('加载时禁用查询、刷新与重试，选择仍可编辑且不带入刷新范围', async () => {
@@ -518,7 +534,7 @@ describe('CDC 节点状态页面：配置失败、请求失败与判定边界', 
     expect(wrapper.findAll('.client-card').length).toBe(1)
     expect(wrapper.text()).toContain('加载失败，当前结果未更新')
     expect(wrapper.text()).not.toContain('配置数据加载失败')
-    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:01:00')
+    expect(lastRefreshActual(wrapper)).toBe('2026-12-29 10:01:00')
 
     // 50301 但 HTTP 非 503：也不是配置失败
     mockedFetchClients.mockRejectedValueOnce(httpError(500, 50301))
@@ -537,7 +553,7 @@ describe('CDC 节点状态页面：配置失败、请求失败与判定边界', 
     expect(stats).toContain('在线 0')
     expect(stats).toContain('离线 0')
     expect(stats).toContain('未知 0')
-    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:01:00')
+    expect(lastRefreshActual(wrapper)).toBe('2026-12-29 10:01:00')
     expect(probeModel(wrapper)).toEqual(['B'])
     expect(findButton(wrapper, '重试').exists()).toBe(true)
 
@@ -559,7 +575,7 @@ describe('CDC 节点状态页面：配置失败、请求失败与判定边界', 
     await flushAsync()
     expect(wrapper.text()).not.toContain('配置数据加载失败')
     expect(wrapper.findAll('.client-card').length).toBe(1)
-    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:10:00')
+    expect(lastRefreshActual(wrapper)).toBe('2026-12-29 10:10:00')
   })
 
   it('首次请求超时显示“请求超时”与重试；重试成功显示空候选文案', async () => {
@@ -962,7 +978,7 @@ describe('CDC 节点状态页面：定时器与常驻生命周期', () => {
     await flushAsync()
     expect(mockedFetchClients.mock.calls.length).toBe(callsBefore)
     expect(probeModel(wrapper)).toEqual(['A'])
-    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:00:00')
+    expect(lastRefreshActual(wrapper)).toBe('2026-12-29 10:00:00')
     expect(wrapper.findAll('.client-card').length).toBe(1)
 
     await changeInterval(wrapper, 60)
@@ -1023,7 +1039,7 @@ describe('CDC 节点状态页面：定时器与常驻生命周期', () => {
       apiRes(makeResponse({ refreshedAt: '2026-12-29 10:30:00', clients: [] }))
     )
     await flushAsync()
-    expect(wrapper.text()).toContain('最后刷新: 2026-12-29 10:30:00')
+    expect(lastRefreshActual(wrapper)).toBe('2026-12-29 10:30:00')
 
     await vi.advanceTimersByTimeAsync(3600 * 1000)
     await flushAsync()
@@ -1080,5 +1096,464 @@ describe('CDC 节点状态页面：定时器与常驻生命周期', () => {
     expect(mockedFetchClients).toHaveBeenCalledTimes(1)
     expect(mockedFetchClients.mock.calls[0][0]).toEqual([])
     expect(probeModel(second.wrapper)).toEqual([ALL_OPTION])
+  })
+})
+
+function probeOptionTitles(): string[] {
+  return (
+    Array.from(document.querySelectorAll('.zk-probe-popper .zk-option-label')) as HTMLElement[]
+  ).map((el) => el.getAttribute('title') ?? '')
+}
+
+function mockResultAreaHeight(wrapper: VueWrapper, height: number): void {
+  const area = wrapper.find('.result-area').element as HTMLElement
+  Object.defineProperty(area, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => ({ height } as DOMRect)
+  })
+}
+
+describe('CDC 节点状态页面：R2 按钮外观、加载来源与结果区稳定（UI-04～UI-06）', () => {
+  it('查询/刷新按钮结构固定、无图标、无重置/倒计时/搜索；初始加载两个按钮均不显示动画', async () => {
+    const initial = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(initial.promise)
+    const { wrapper } = await mountPage()
+
+    const queryBtn = wrapper.find('.zk-query-btn')
+    const refreshBtn = wrapper.find('.zk-refresh-btn')
+    expect(queryBtn.exists()).toBe(true)
+    expect(refreshBtn.exists()).toBe(true)
+    expect(queryBtn.find('.ql-action-label').text()).toBe('查询')
+    expect(refreshBtn.find('.ql-action-label').text()).toBe('刷新')
+    expect(queryBtn.find('.ql-btn-spinner').exists()).toBe(true)
+    expect(refreshBtn.find('.ql-btn-spinner').exists()).toBe(true)
+    expect(queryBtn.findAll('svg').length).toBe(0)
+    expect(refreshBtn.findAll('svg').length).toBe(0)
+
+    expect(wrapper.find('.probe-label').text()).toContain('探针端')
+    expect(wrapper.find('.refresh-label').text()).toContain('自动刷新:')
+    expect(wrapper.text()).not.toContain('重置')
+    expect(wrapper.text()).not.toContain('倒计时')
+    expect(wrapper.find('input[type="search"]').exists()).toBe(false)
+    expect(wrapper.findAllComponents({ name: 'ElSelect' }).length).toBe(2)
+
+    expect(spinnerVisible(wrapper, '.zk-query-btn')).toBe(false)
+    expect(spinnerVisible(wrapper, '.zk-refresh-btn')).toBe(false)
+    expect(queryBtn.attributes('aria-busy')).toBeUndefined()
+    expect(refreshBtn.attributes('aria-busy')).toBeUndefined()
+    expect(queryBtn.attributes('aria-disabled')).toBe('true')
+    expect(refreshBtn.attributes('aria-disabled')).toBe('true')
+    expect((queryBtn.element as HTMLButtonElement).disabled).toBe(true)
+    expect((refreshBtn.element as HTMLButtonElement).disabled).toBe(true)
+
+    initial.resolve(apiRes(makeResponse({ clients: [client('A', true)] })))
+    await flushAsync()
+    expect(spinnerVisible(wrapper, '.zk-query-btn')).toBe(false)
+    expect(spinnerVisible(wrapper, '.zk-refresh-btn')).toBe(false)
+    expect(wrapper.find('.zk-query-btn').attributes('aria-disabled')).toBeUndefined()
+    expect(wrapper.find('.zk-refresh-btn').attributes('aria-disabled')).toBeUndefined()
+    expect((queryBtn.element as HTMLButtonElement).disabled).toBe(false)
+    expect((refreshBtn.element as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('查询按钮仅在主动查询时显示动画，刷新按钮不显示；完成后清除', async () => {
+    mockedFetchClients.mockResolvedValueOnce(apiRes(makeResponse({ clients: [client('A', true)] })))
+    const pending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(pending.promise)
+    const { wrapper } = await mountPage()
+
+    await changeProbe(wrapper, ['B'])
+    await findButton(wrapper, '查询').trigger('click')
+    await flushAsync()
+    expect(spinnerVisible(wrapper, '.zk-query-btn')).toBe(true)
+    expect(spinnerVisible(wrapper, '.zk-refresh-btn')).toBe(false)
+    expect(wrapper.find('.zk-query-btn').attributes('aria-busy')).toBe('true')
+    expect(wrapper.find('.zk-refresh-btn').attributes('aria-busy')).toBeUndefined()
+    expect(wrapper.find('.zk-refresh-btn').attributes('aria-disabled')).toBe('true')
+    expect((findButton(wrapper, '刷新').element as HTMLButtonElement).disabled).toBe(true)
+
+    pending.resolve(
+      apiRes(makeResponse({ appliedClientIds: ['B'], clients: [client('B', true)] }))
+    )
+    await flushAsync()
+    expect(spinnerVisible(wrapper, '.zk-query-btn')).toBe(false)
+    expect(spinnerVisible(wrapper, '.zk-refresh-btn')).toBe(false)
+    expect(wrapper.find('.zk-query-btn').attributes('aria-busy')).toBeUndefined()
+    expect(wrapper.find('.zk-refresh-btn').attributes('aria-disabled')).toBeUndefined()
+  })
+
+  it('自动刷新时不显示任一按钮动画，结果保留且按钮禁用', async () => {
+    mockedFetchClients.mockResolvedValueOnce(apiRes(makeResponse({ clients: [client('A', true)] })))
+    const pending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(pending.promise)
+    const { wrapper } = await mountPage()
+
+    await vi.advanceTimersByTimeAsync(3600 * 1000)
+    await flushAsync()
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+    expect(wrapper.findAll('.client-card').length).toBe(1)
+    expect(wrapper.find('.state-box').exists()).toBe(false)
+    expect(spinnerVisible(wrapper, '.zk-query-btn')).toBe(false)
+    expect(spinnerVisible(wrapper, '.zk-refresh-btn')).toBe(false)
+    expect(wrapper.find('.zk-query-btn').attributes('aria-busy')).toBeUndefined()
+    expect(wrapper.find('.zk-refresh-btn').attributes('aria-busy')).toBeUndefined()
+    expect((findButton(wrapper, '查询').element as HTMLButtonElement).disabled).toBe(true)
+    expect((findButton(wrapper, '刷新').element as HTMLButtonElement).disabled).toBe(true)
+
+    pending.resolve(apiRes(makeResponse({ clients: [client('A', true)] })))
+    await flushAsync()
+    expect((findButton(wrapper, '查询').element as HTMLButtonElement).disabled).toBe(false)
+    expect((findButton(wrapper, '刷新').element as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('重试仅重试按钮自身显示加载态，查询与刷新按钮不显示动画', async () => {
+    mockedFetchClients.mockRejectedValueOnce(new Error('boom'))
+    const pending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(pending.promise)
+    const { wrapper } = await mountPage()
+    expect(wrapper.text()).toContain('加载失败')
+
+    await findButton(wrapper, '重试').trigger('click')
+    await flushAsync()
+    const retryAfter = findButton(wrapper, '重试')
+    expect(retryAfter.classes()).toContain('is-loading')
+    expect((retryAfter.element as HTMLButtonElement).disabled).toBe(true)
+    expect(spinnerVisible(wrapper, '.zk-query-btn')).toBe(false)
+    expect(spinnerVisible(wrapper, '.zk-refresh-btn')).toBe(false)
+    expect(wrapper.find('.zk-query-btn').attributes('aria-busy')).toBeUndefined()
+    expect(wrapper.find('.zk-refresh-btn').attributes('aria-busy')).toBeUndefined()
+
+    pending.resolve(apiRes(makeResponse({ clients: [client('A', true)] })))
+    await flushAsync()
+    expect(wrapper.findAll('.client-card').length).toBe(1)
+    expect(wrapper.text()).not.toContain('加载失败')
+  })
+
+  it('同范围刷新保留旧结果且不预留结果区高度；结果区容器在状态切换间保持同一节点', async () => {
+    mockedFetchClients.mockResolvedValueOnce(apiRes(makeResponse({ clients: [client('A', true)] })))
+    const pending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(pending.promise)
+    const { wrapper } = await mountPage()
+    const area = wrapper.find('.result-area').element as HTMLElement
+    mockResultAreaHeight(wrapper, 480)
+
+    await findButton(wrapper, '刷新').trigger('click')
+    await flushAsync()
+    expect(wrapper.findAll('.client-card').length).toBe(1)
+    expect(area.style.minHeight).toBe('')
+
+    pending.resolve(apiRes(makeResponse({ clients: [client('A', true)] })))
+    await flushAsync()
+    expect(wrapper.findAll('.client-card').length).toBe(1)
+    expect(wrapper.find('.result-area').element).toBe(area)
+    expect(area.style.minHeight).toBe('')
+  })
+
+  it('跨范围查询清除旧结果并临时预留结果区高度，完成后释放；失败同样释放且旧卡片不归新条件', async () => {
+    mockedFetchClients.mockResolvedValueOnce(apiRes(makeResponse({ clients: [client('A', true)] })))
+    const pending = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(pending.promise)
+    const { wrapper } = await mountPage()
+    const area = wrapper.find('.result-area').element as HTMLElement
+    mockResultAreaHeight(wrapper, 480)
+
+    await changeProbe(wrapper, ['B'])
+    await findButton(wrapper, '查询').trigger('click')
+    await flushAsync()
+    expect(wrapper.findAll('.client-card').length).toBe(0)
+    expect(wrapper.find('.state-box').exists()).toBe(true)
+    expect(area.style.minHeight).toBe('480px')
+
+    pending.resolve(
+      apiRes(makeResponse({ appliedClientIds: ['B'], clients: [client('B', true)] }))
+    )
+    await flushAsync()
+    expect(wrapper.findAll('.client-card').length).toBe(1)
+    expect(wrapper.find('.result-area').element).toBe(area)
+    expect(area.style.minHeight).toBe('')
+
+    const failing = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(failing.promise)
+    await changeProbe(wrapper, ['C'])
+    await findButton(wrapper, '查询').trigger('click')
+    await flushAsync()
+    expect(wrapper.findAll('.client-card').length).toBe(0)
+    expect(area.style.minHeight).toBe('480px')
+
+    failing.reject(httpError(500, 500))
+    await flushAsync()
+    expect(wrapper.findAll('.client-card').length).toBe(0)
+    expect(wrapper.text()).toContain('加载失败')
+    expect(findButton(wrapper, '重试').exists()).toBe(true)
+    expect(area.style.minHeight).toBe('')
+    expect(wrapper.find('.result-area').element).toBe(area)
+  })
+
+  it('最后刷新时间使用固定占位，首屏无值时也不改变工具栏宽度', async () => {
+    const initial = deferred<ApiResponse<ZooKeeperClientMonitorResponse>>()
+    mockedFetchClients.mockReturnValueOnce(initial.promise)
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('.last-refresh-prefix').text()).toContain('最后刷新:')
+    expect(wrapper.find('.last-refresh-reserve').text()).toBe('2026-12-29 10:00:00')
+    expect(wrapper.find('.last-refresh-reserve').attributes('aria-hidden')).toBe('true')
+    expect(lastRefreshActual(wrapper)).toBe('')
+
+    initial.resolve(
+      apiRes(
+        makeResponse({ refreshedAt: '2026-12-29 10:08:09', clients: [client('A', true)] })
+      )
+    )
+    await flushAsync()
+    expect(lastRefreshActual(wrapper)).toBe('2026-12-29 10:08:09')
+    expect(wrapper.find('.last-refresh-reserve').text()).toBe('2026-12-29 10:00:00')
+  })
+})
+
+describe('CDC 节点状态页面：R2 探针端标签与 clientDescriptions（UI-07）', () => {
+  it('展示 ID（描述）：去首尾空白、空/空白/缺失不加括号、长描述保留全文 title、重复描述按 ID 独立', async () => {
+    const longDesc = '很长的医院描述'.repeat(15)
+    mockedFetchClients.mockResolvedValue(
+      apiRes(
+        makeResponse({
+          clientOptions: ['hosp-001', 'hosp-001b', 'hosp-002', 'hosp-003', 'hosp-004', 'hosp-005'],
+          clientDescriptions: {
+            'hosp-001': '  厦门医院  ',
+            'hosp-001b': '厦门医院',
+            'hosp-002': '',
+            'hosp-003': '   ',
+            'hosp-004': null,
+            'hosp-005': longDesc,
+            ghost: '不在候选中的描述'
+          },
+          clients: [client('hosp-001', true)]
+        })
+      )
+    )
+    const { wrapper } = await mountPage()
+    await openProbeDropdown(wrapper)
+
+    const titles = probeOptionTitles()
+    expect(titles).toEqual([
+      '全部',
+      'hosp-001（厦门医院）',
+      'hosp-001b（厦门医院）',
+      'hosp-002',
+      'hosp-003',
+      'hosp-004',
+      'hosp-005（' + longDesc + '）'
+    ])
+    for (const title of titles) {
+      expect(title).not.toContain('（）')
+    }
+    expect(titles.join('\n')).not.toContain('ghost')
+    expect(mockedFetchClients).toHaveBeenCalledTimes(1)
+  })
+
+  it('折叠多选显示 ID（描述），勾选不增请求，查询按原始 ID 提交，未提交草稿不影响刷新', async () => {
+    mockedFetchClients.mockImplementation((scope) =>
+      Promise.resolve(
+        apiRes(
+          makeResponse({
+            clientOptions: ['hosp-001', 'hosp-002', 'hosp-003'],
+            clientDescriptions: {
+              'hosp-001': '厦门医院',
+              'hosp-002': '福州医院',
+              'hosp-003': '泉州医院'
+            },
+            appliedClientIds: [...(scope ?? [])],
+            clients: [client('hosp-001', true)]
+          })
+        )
+      )
+    )
+    const { wrapper } = await mountPage()
+    expect(probeSelect(wrapper).props('collapseTags')).toBeTruthy()
+
+    await clickProbeOption(wrapper, 'hosp-001（厦门医院）')
+    await clickProbeOption(wrapper, 'hosp-002（福州医院）')
+    expect(mockedFetchClients).toHaveBeenCalledTimes(1)
+    expect(probeModel(wrapper)).toEqual(['hosp-001', 'hosp-002'])
+
+    const tags = wrapper.findAll('.probe-select .zk-tag-label')
+    expect(tags.length).toBe(1)
+    expect(tags[0].attributes('title')).toBe('hosp-001（厦门医院）')
+    expect(tags[0].text()).toBe('hosp-001（厦门医院）')
+    expect(wrapper.find('.probe-select').text()).toContain('+ 1')
+
+    await clickButton(wrapper, '查询')
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+    expect(mockedFetchClients.mock.calls[1][0]).toEqual(['hosp-001', 'hosp-002'])
+
+    await changeProbe(wrapper, ['hosp-003'])
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+    await clickButton(wrapper, '刷新')
+    expect(mockedFetchClients.mock.calls[2][0]).toEqual(['hosp-001', 'hosp-002'])
+  })
+
+  it('特殊 ID 与缺失/非字符串描述安全组合，不污染原型并保留原始 ID 提交', async () => {
+    const descriptions = JSON.parse(
+      '{"__proto__":"原型描述","constructor":"构造描述","hasOwnProperty":"自有属性描述","normal":"正常","toString":"字符串描述","valueOf":123}'
+    )
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          clientOptions: ['__proto__', 'constructor', 'hasOwnProperty', 'normal', 'toString', 'valueOf'],
+          clientDescriptions: descriptions,
+          clients: [client('normal', true)]
+        })
+      )
+    )
+    mockedFetchClients.mockResolvedValue(
+      apiRes(makeResponse({ appliedClientIds: ['__proto__', 'constructor'], clients: [client('normal', true)] }))
+    )
+    const { wrapper } = await mountPage()
+    await openProbeDropdown(wrapper)
+    expect(probeOptionTitles()).toEqual([
+      '全部',
+      '__proto__（原型描述）',
+      'constructor（构造描述）',
+      'hasOwnProperty（自有属性描述）',
+      'normal（正常）',
+      'toString（字符串描述）',
+      'valueOf'
+    ])
+
+    await changeProbe(wrapper, [ALL_OPTION, '__proto__', 'constructor'])
+    await clickButton(wrapper, '查询')
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+    expect(mockedFetchClients.mock.calls[1][0]).toEqual(['__proto__', 'constructor'])
+  })
+
+  it('描述随每次成功响应更新，缺失描述字段回退原始 ID，配置失败清空描述并可重试恢复', async () => {
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          clientOptions: ['A'],
+          clientDescriptions: { A: '旧描述' },
+          clients: [client('A', true)]
+        })
+      )
+    )
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          clientOptions: ['A'],
+          clientDescriptions: { A: '新描述' },
+          appliedClientIds: [],
+          clients: [client('A', true)]
+        })
+      )
+    )
+    const legacy = makeResponse({ clientOptions: ['A'], clients: [client('A', true)] })
+    delete (legacy as unknown as Record<string, unknown>).clientDescriptions
+    mockedFetchClients.mockResolvedValueOnce(apiRes(legacy))
+    mockedFetchClients.mockRejectedValueOnce(httpError(503, 50301))
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          clientOptions: ['A'],
+          clientDescriptions: { A: '恢复描述' },
+          clients: [client('A', true)]
+        })
+      )
+    )
+    const { wrapper } = await mountPage()
+    await openProbeDropdown(wrapper)
+    expect(probeOptionTitles()).toEqual(['全部', 'A（旧描述）'])
+
+    await clickButton(wrapper, '刷新')
+    expect(probeOptionTitles()).toEqual(['全部', 'A（新描述）'])
+
+    await clickButton(wrapper, '刷新')
+    expect(probeOptionTitles()).toEqual(['全部', 'A'])
+
+    await clickButton(wrapper, '刷新')
+    expect(wrapper.text()).toContain('配置数据加载失败')
+    expect(probeOptionTitles()).toEqual(['全部'])
+
+    await clickButton(wrapper, '重试')
+    expect(probeOptionTitles()).toEqual(['全部', 'A（恢复描述）'])
+  })
+})
+
+describe('CDC 节点状态页面：R2 路由与样式边界', () => {
+  const pageSource = (): string =>
+    readFileSync(resolve(process.cwd(), 'src/views/cdc-node-status/CdcNodeStatusPage.vue'), 'utf8')
+  const routerSource = (): string =>
+    readFileSync(resolve(process.cwd(), 'src/router/index.ts'), 'utf8')
+
+  it('仅本路由与既有源库快照状态路由启用 stableScrollbarGutter，不修改其他路由', () => {
+    const source = routerSource()
+    const matches = source.match(/stableScrollbarGutter:\s*true/g) ?? []
+    expect(matches.length).toBe(2)
+    const cdcBlock = source.slice(
+      source.indexOf("path: '/monitor/cdc-node'"),
+      source.indexOf("path: '/monitor/data-source-state'")
+    )
+    expect(cdcBlock).toContain('stableScrollbarGutter: true')
+    const runStateBlock = source.slice(
+      source.indexOf("path: '/monitor/data-source-state'"),
+      source.indexOf("path: '/monitor/topic-offset'")
+    )
+    expect(runStateBlock).toContain('stableScrollbarGutter: true')
+  })
+
+  it('按钮复现参考页配色并取消渐变、投影和缩放，标签与固定弹层宽度符合 UI-04～UI-06/UI-08', () => {
+    const source = pageSource()
+    expect(source).toContain(
+      '<style scoped src="../../components/query-list/query-list-spinner.css"></style>'
+    )
+    expect(source).not.toContain('v-html')
+    expect(source).not.toContain('CDC_DATA_SOURCE_RUN_STATE')
+
+    const queryStart = source.indexOf('.zk-query-btn {')
+    const refreshStart = source.indexOf('.zk-refresh-btn {')
+    const selectStart = source.indexOf('.probe-select :deep')
+    expect(queryStart).toBeGreaterThan(-1)
+    expect(refreshStart).toBeGreaterThan(queryStart)
+    expect(selectStart).toBeGreaterThan(refreshStart)
+    const queryBlock = source.slice(queryStart, refreshStart)
+    const refreshBlock = source.slice(refreshStart, selectStart)
+
+    expect(queryBlock).toContain('background: #09090b;')
+    expect(queryBlock).toContain('border: 1px solid #09090b;')
+    expect(queryBlock).toContain('color: #ffffff;')
+    expect(queryBlock).toContain('box-shadow: none;')
+    expect(queryBlock).toContain('transform: none;')
+    expect(queryBlock).toContain('width: 62px;')
+    expect(queryBlock).toContain('height: 30px;')
+    expect(queryBlock).not.toContain('gradient')
+
+    expect(refreshBlock).toContain('background: #ffffff;')
+    expect(refreshBlock).toContain('border: 1px solid #e4e4e7;')
+    expect(refreshBlock).toContain('color: #3f3f46;')
+    expect(refreshBlock).toContain('background: #f4f4f5;')
+    expect(refreshBlock).toContain('box-shadow: none;')
+    expect(refreshBlock).toContain('transform: none;')
+    expect(refreshBlock).toContain('width: 62px;')
+    expect(refreshBlock).not.toContain('gradient')
+
+    const labelStart = source.indexOf('.probe-label,\n.refresh-label {')
+    expect(labelStart).toBeGreaterThan(-1)
+    const labelBlock = source.slice(labelStart, source.indexOf('}', labelStart) + 1)
+    expect(labelBlock).toContain('font-size: 14px;')
+    expect(labelBlock).toContain('font-weight: 600;')
+    expect(labelBlock).toContain('color: #3f3f46;')
+
+    expect(source).toContain('.el-popper.zk-probe-popper {')
+    expect(source).toContain('width: min(360px, calc(100vw - 16px));')
+    expect(source).toContain('min-width: min(360px, calc(100vw - 16px));')
+    expect(source).toContain('max-width: min(360px, calc(100vw - 16px));')
+
+    const reserveStart = source.indexOf('.last-refresh-reserve {')
+    expect(reserveStart).toBeGreaterThan(-1)
+    const reserveBlock = source.slice(reserveStart, source.indexOf('}', reserveStart) + 1)
+    expect(reserveBlock).toContain('visibility: hidden;')
+
+    const resultAreaStart = source.indexOf('.result-area {')
+    expect(resultAreaStart).toBeGreaterThan(-1)
+    expect(source.slice(resultAreaStart, source.indexOf('}', resultAreaStart) + 1)).toContain(
+      'min-width: 0;'
+    )
   })
 })

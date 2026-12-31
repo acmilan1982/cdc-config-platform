@@ -70,7 +70,8 @@ class ZooKeeperMonitorControllerTest {
                 .andExpect(jsonPath("$.data.clientOptions[0]").value("hosp-006"))
                 .andExpect(jsonPath("$.data.appliedClientIds").isArray())
                 .andExpect(jsonPath("$.data.selectionReset").value(false))
-                .andExpect(jsonPath("$.data.zkUnavailable").value(false));
+                .andExpect(jsonPath("$.data.zkUnavailable").value(false))
+                .andExpect(content().string(containsString("\"clientDescriptions\":{}")));
     }
 
     @Test
@@ -176,6 +177,10 @@ class ZooKeeperMonitorControllerTest {
                 .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.queryEndedAt").value(nullValue()))
                 .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.failedAt").value(nullValue()))
                 .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.reason").value(nullValue()))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.failureStage").value(nullValue()))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.exceptionType").value(nullValue()))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.exceptionMessage").value(nullValue()))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.stackTrace").value(nullValue()))
                 .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.errors").isArray())
                 .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.errors").isEmpty());
     }
@@ -313,27 +318,25 @@ class ZooKeeperMonitorControllerTest {
     }
 
     @Test
-    void shouldSerializeSanitizedDiagnosticsAndMaskedParseErrorsWithoutLeakingSecrets() throws Exception {
+    void shouldSerializeRawDiagnosticsAndNotFoundExceptionDetails() throws Exception {
         ZooKeeperClientMonitorResponse resp = new ZooKeeperClientMonitorResponse();
         ZooKeeperClientVO client = new ZooKeeperClientVO();
         client.setClientName("hosp-006");
         client.setStatusCode("1002");
-        client.setStatusMessage("SQLException: ORA-00257: [异常详情已脱敏]");
-        client.setDetailInfo("SQLException: ORA-00257: [异常详情已脱敏]\narchive log full");
+        client.setStatusMessage("SQLException: ORA-00257: archiver error <img src=x onerror=alert(1)>");
+        client.setDetailInfo("java.sql.SQLException: ORA-00257: archive log full\n"
+                + "\tat oracle.jdbc.driver.T4CStatement.execute(T4CStatement.java:1024)");
         client.setReadStatus("OK");
         SourceModificationVO sm = new SourceModificationVO();
         sm.setStatus(SourceModificationResult.STATUS_FAILED);
-        sm.setReason("源库返回时间格式无效");
+        sm.setReason("源库查询失败");
         sm.setQueryEndedAt("2026-12-29 10:00:00");
-        SourceModificationErrorVO error = new SourceModificationErrorVO();
-        error.setSourceId("S1");
-        error.setSubscriptionId("SUB1");
-        error.setField("DATA_SOURCE_TABLE");
-        error.setPosition(2);
-        error.setCode("E28");
-        error.setExcerpt("***.***.***");
-        error.setReason("表项前缀与源库 ID 不匹配");
-        sm.setErrors(Collections.singletonList(error));
+        sm.setFailureStage(SourceModificationResult.FAILURE_STAGE_QUERY);
+        sm.setExceptionType("java.sql.SQLSyntaxErrorException");
+        sm.setExceptionMessage("ORA-00942: table or view does not exist");
+        sm.setStackTrace("java.sql.SQLSyntaxErrorException: ORA-00942: table or view does not exist\n"
+                + "\tat oracle.jdbc.driver.T4CPreparedStatement.doOall8(T4CPreparedStatement.java:1)\n"
+                + "Caused by: java.lang.IllegalStateException: SECRET_CAUSE_MARKER");
         ZooKeeperJobVO job = new ZooKeeperJobVO();
         job.setJobName("my-19c");
         job.setReadStatus("WARN");
@@ -344,19 +347,73 @@ class ZooKeeperMonitorControllerTest {
 
         when(monitorService.getClients()).thenReturn(resp);
 
-        String body = mockMvc.perform(get("/api/monitor/zookeeper/clients"))
+        mockMvc.perform(get("/api/monitor/zookeeper/clients"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.clients[0].statusMessage")
+                        .value("SQLException: ORA-00257: archiver error <img src=x onerror=alert(1)>"))
                 .andExpect(jsonPath("$.data.clients[0].detailInfo").value(containsString("ORA-00257")))
-                .andExpect(jsonPath("$.data.clients[0].detailInfo").value(containsString("archive log full")))
+                .andExpect(jsonPath("$.data.clients[0].detailInfo").value(containsString("oracle.jdbc")))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.failureStage")
+                        .value(SourceModificationResult.FAILURE_STAGE_QUERY))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.exceptionType")
+                        .value("java.sql.SQLSyntaxErrorException"))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.exceptionMessage")
+                        .value("ORA-00942: table or view does not exist"))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.stackTrace")
+                        .value(containsString("SECRET_CAUSE_MARKER")))
+                .andExpect(jsonPath("$.data.partialFailure").value(true));
+    }
+
+    @Test
+    void shouldSerializeRawParseErrorsAndMarkerTextAsPlainString() throws Exception {
+        ZooKeeperClientMonitorResponse resp = new ZooKeeperClientMonitorResponse();
+        ZooKeeperClientVO client = new ZooKeeperClientVO();
+        client.setClientName("hosp-006");
+        client.setReadStatus("OK");
+        SourceModificationVO sm = new SourceModificationVO();
+        sm.setStatus(SourceModificationResult.STATUS_PARSE_FAILED);
+        sm.setFailedAt("2026-12-29 10:02:03");
+        SourceModificationErrorVO error = new SourceModificationErrorVO();
+        error.setSourceId("S1");
+        error.setSubscriptionId("SUB1");
+        error.setField("DATA_SOURCE_TABLE");
+        error.setPosition(2);
+        error.setCode("E28");
+        error.setExcerpt("S2.HIS.TABLE<script>alert(1)</script>");
+        error.setReason("表项前缀与源库 ID 不匹配");
+        sm.setErrors(Collections.singletonList(error));
+        ZooKeeperJobVO job = new ZooKeeperJobVO();
+        job.setJobName("my-19c");
+        job.setReadStatus("OK");
+        job.setSourceModification(sm);
+        client.setJobs(Collections.singletonList(job));
+        resp.setClients(Collections.singletonList(client));
+
+        when(monitorService.getClients()).thenReturn(resp);
+
+        mockMvc.perform(get("/api/monitor/zookeeper/clients"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.status").value("PARSE_FAILED"))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.failureStage").value(nullValue()))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.exceptionType").value(nullValue()))
                 .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.errors[0].excerpt")
-                        .value("***.***.***"))
-                .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.reason")
-                        .value("源库返回时间格式无效"))
-                .andExpect(jsonPath("$.data.partialFailure").value(true))
-                .andReturn().getResponse().getContentAsString();
-        org.junit.jupiter.api.Assertions.assertFalse(body.contains("jdbc:"));
-        org.junit.jupiter.api.Assertions.assertFalse(body.contains("oracle.jdbc"));
-        org.junit.jupiter.api.Assertions.assertFalse(body.contains("SECRET"));
-        org.junit.jupiter.api.Assertions.assertFalse(body.contains("S2.HIS.TABLE"));
+                        .value("S2.HIS.TABLE<script>alert(1)</script>"));
+    }
+
+    @Test
+    void shouldSerializeClientDescriptionsIncludingNullValues() throws Exception {
+        ZooKeeperClientMonitorResponse resp = new ZooKeeperClientMonitorResponse();
+        java.util.Map<String, String> descriptions = new java.util.LinkedHashMap<>();
+        descriptions.put("hosp-006", "院区A<script>alert(1)</script>");
+        descriptions.put("hosp-007", null);
+        resp.setClientDescriptions(descriptions);
+        when(monitorService.getClients()).thenReturn(resp);
+
+        mockMvc.perform(get("/api/monitor/zookeeper/clients"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.clientDescriptions['hosp-006']")
+                        .value("院区A<script>alert(1)</script>"))
+                .andExpect(jsonPath("$.data.clientDescriptions['hosp-007']").value(nullValue()))
+                .andExpect(content().string(containsString("\"hosp-007\":null")));
     }
 }

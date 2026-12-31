@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 /**
  * 订阅表清单解析异常项（E24、E27～E29）。position 为原清单位置（从 1 开始），
- * 整条清单为空时为 null；excerpt 为脱敏摘要。
+ * 整条清单为空时为 null；excerpt 为原始错误项或原始清单原文，可为 null。
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public class SourceModificationErrorVO {

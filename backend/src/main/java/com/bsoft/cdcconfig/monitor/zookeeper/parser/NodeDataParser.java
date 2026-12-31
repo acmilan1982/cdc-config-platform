@@ -23,7 +23,7 @@ public class NodeDataParser {
         try {
             return MAPPER.readTree(data);
         } catch (Exception e) {
-            log.warn("Failed to parse JSON data: {}", e.getClass().getSimpleName());
+            log.warn("Failed to parse JSON data", e);
             return null;
         }
     }

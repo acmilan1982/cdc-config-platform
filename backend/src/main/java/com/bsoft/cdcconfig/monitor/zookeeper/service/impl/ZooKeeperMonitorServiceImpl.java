@@ -9,7 +9,6 @@ import com.bsoft.cdcconfig.monitor.zookeeper.snapshot.ConfigSnapshotReader;
 import com.bsoft.cdcconfig.monitor.zookeeper.source.SourceModificationResult;
 import com.bsoft.cdcconfig.monitor.zookeeper.source.SourceModificationScheduler;
 import com.bsoft.cdcconfig.monitor.zookeeper.source.SourceTaskInput;
-import com.bsoft.cdcconfig.monitor.zookeeper.support.MonitorTextMasker;
 import com.bsoft.cdcconfig.monitor.zookeeper.support.MonitorTime;
 import com.bsoft.cdcconfig.monitor.zookeeper.vo.SourceModificationVO;
 import com.bsoft.cdcconfig.monitor.zookeeper.vo.ZooKeeperClientMonitorResponse;
@@ -115,6 +114,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
         }
 
         Map<String, String> clientRawSources = new TreeMap<>();
+        Map<String, String> clientDescriptions = new TreeMap<>();
         for (ConfigSnapshot.ClientRow row : snapshot.getClients()) {
             if (row == null) {
                 continue;
@@ -125,8 +125,10 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
             }
             if (!clientRawSources.containsKey(clientId)) {
                 clientRawSources.put(clientId, row.getDataSourceId());
+                clientDescriptions.put(clientId, row.getClientDesc());
             }
         }
+        response.setClientDescriptions(clientDescriptions);
 
         List<String> candidates = new ArrayList<>(clientRawSources.keySet());
         List<String> applied = new ArrayList<>();
@@ -180,6 +182,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
         try {
             connected = zkClient.isConnected();
         } catch (Exception e) {
+            log.warn("ZK monitor connection check failed request={}", requestId, e);
             connected = false;
         }
         if (!connected) {
@@ -305,8 +308,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
                 boolean exists = zkClient.nodeExists(clientPath + "/alive");
                 vo.setOnline(exists);
             } catch (Exception e) {
-                log.warn("Failed to check client alive for client={} error={}",
-                        MonitorTime.maskId(clientId), e.getClass().getSimpleName());
+                log.warn("Failed to check client alive for client={}", clientId, e);
                 vo.addWarning("client alive 检查失败");
                 handleGlobalFailure(ctx, e);
             }
@@ -369,8 +371,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
                 vo.addWarning("IP 数据解析失败");
             }
         } catch (Exception e) {
-            log.warn("Failed to read IP for client={} error={}",
-                    MonitorTime.maskId(vo.getClientName()), e.getClass().getSimpleName());
+            log.warn("Failed to read IP for client={}", vo.getClientName(), e);
             vo.addWarning("IP 读取失败");
             handleGlobalFailure(ctx, e);
         }
@@ -385,16 +386,15 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
             }
             JsonNode json = parser.parseJson(data);
             if (json != null) {
-                vo.setStatusCode(MonitorTextMasker.sanitize(parser.getTextField(json, "code")));
-                vo.setStatusMessage(MonitorTextMasker.sanitize(parser.getTextField(json, "description")));
-                vo.setDetailInfo(MonitorTextMasker.sanitize(parser.getTextField(json, "detailInfo")));
+                vo.setStatusCode(parser.getTextField(json, "code"));
+                vo.setStatusMessage(parser.getTextField(json, "description"));
+                vo.setDetailInfo(parser.getTextField(json, "detailInfo"));
                 vo.setUpdateTime(parser.getTextField(json, "updateTime"));
             } else {
                 vo.addWarning("status 数据解析失败");
             }
         } catch (Exception e) {
-            log.warn("Failed to read status for client={} error={}",
-                    MonitorTime.maskId(vo.getClientName()), e.getClass().getSimpleName());
+            log.warn("Failed to read status for client={}", vo.getClientName(), e);
             vo.addWarning("状态读取失败");
             handleGlobalFailure(ctx, e);
         }
@@ -415,8 +415,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
                 vo.addWarning("alive 数据解析失败");
             }
         } catch (Exception e) {
-            log.warn("Failed to read alive data for client={} error={}",
-                    MonitorTime.maskId(vo.getClientName()), e.getClass().getSimpleName());
+            log.warn("Failed to read alive data for client={}", vo.getClientName(), e);
             vo.addWarning("alive 数据读取失败");
             handleGlobalFailure(ctx, e);
         }
@@ -477,8 +476,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
             }
         } catch (Exception e) {
             aliveCheckFailed = true;
-            log.warn("Failed to check job alive for job={} error={}",
-                    MonitorTime.maskId(jobId), e.getClass().getSimpleName());
+            log.warn("Failed to check job alive for job={}", jobId, e);
             job.addWarning("job alive 检查失败");
             handleGlobalFailure(ctx, e);
         }
@@ -495,19 +493,16 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
                     JsonNode statusJson = parser.parseJson(statusData);
                     if (statusJson != null) {
                         if (Boolean.TRUE.equals(job.getRunning())) {
-                            job.setStatusCode(MonitorTextMasker.sanitize(parser.getTextField(statusJson, "code")));
-                            job.setStatusMessage(
-                                    MonitorTextMasker.sanitize(parser.getTextField(statusJson, "description")));
+                            job.setStatusCode(parser.getTextField(statusJson, "code"));
+                            job.setStatusMessage(parser.getTextField(statusJson, "description"));
                         }
-                        job.setDetailInfo(
-                                MonitorTextMasker.sanitize(parser.getTextField(statusJson, "detailInfo")));
+                        job.setDetailInfo(parser.getTextField(statusJson, "detailInfo"));
                     } else {
                         job.addWarning("job status 数据解析失败");
                     }
                 }
             } catch (Exception e) {
-                log.warn("Failed to read job status for job={} error={}",
-                        MonitorTime.maskId(jobId), e.getClass().getSimpleName());
+                log.warn("Failed to read job status for job={}", jobId, e);
                 job.addWarning("job status 读取失败");
                 handleGlobalFailure(ctx, e);
             }
@@ -524,15 +519,14 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
                     } else {
                         String dataSourceOrg = parser.getTextField(jobNodeJson, "dataSourceOrg");
                         if (dataSourceOrg != null && !dataSourceOrg.trim().isEmpty()) {
-                            job.setDisplayName(MonitorTextMasker.sanitize(dataSourceOrg.trim()));
+                            job.setDisplayName(dataSourceOrg.trim());
                         } else {
                             job.setDisplayName(fallbackDisplayName(jobId, dataSource));
                         }
                     }
                 }
             } catch (Exception e) {
-                log.warn("Failed to read job metadata for job={} error={}",
-                        MonitorTime.maskId(jobId), e.getClass().getSimpleName());
+                log.warn("Failed to read job metadata for job={}", jobId, e);
                 job.addWarning("job 元数据读取失败");
                 handleGlobalFailure(ctx, e);
                 job.setDisplayName(fallbackDisplayName(jobId, dataSource));
@@ -555,8 +549,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
                     }
                 }
             } catch (Exception e) {
-                log.warn("Failed to read SCN for job={} error={}",
-                        MonitorTime.maskId(jobId), e.getClass().getSimpleName());
+                log.warn("Failed to read SCN for job={}", jobId, e);
                 job.addWarning("SCN 读取失败");
                 handleGlobalFailure(ctx, e);
             }
@@ -582,7 +575,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
         try {
             scnTime = LocalDateTime.parse(scnUpdateTime, MonitorTime.STRICT_FORMATTER);
         } catch (DateTimeParseException e) {
-            log.debug("SCN update time parse failed for job={}", MonitorTime.maskId(job.getJobName()));
+            log.debug("SCN update time parse failed for job={}", job.getJobName(), e);
             return;
         }
         long elapsedSeconds = Duration.between(scnTime, ctx.now).getSeconds();

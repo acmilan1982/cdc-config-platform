@@ -65,6 +65,7 @@ class SubscriptionTableParserTest {
         assertTrue(outcome.getPairs().isEmpty());
         assertEquals(4, outcome.getErrors().size());
         String[] expectedIds = {"SUB1", "SUB2", "SUB3", "SUB4"};
+        String[] expectedExcerpts = {null, "", "   ", ", , "};
         for (int i = 0; i < expectedIds.length; i++) {
             SourceModificationErrorVO error = outcome.getErrors().get(i);
             assertEquals(expectedIds[i], error.getSubscriptionId());
@@ -72,13 +73,13 @@ class SubscriptionTableParserTest {
             assertEquals("DATA_SOURCE_TABLE", error.getField());
             assertNull(error.getPosition());
             assertEquals("E24", error.getCode());
-            assertEquals("", error.getExcerpt());
+            assertEquals(expectedExcerpts[i], error.getExcerpt());
             assertEquals("订阅表清单为空", error.getReason());
         }
     }
 
     @Test
-    void shouldReportE27AtOriginalPositionWithMaskedExcerpt() {
+    void shouldReportE27AtOriginalPositionWithRawExcerpt() {
         SubscriptionTableParser.ParseOutcome outcome = SubscriptionTableParser.parse("S1",
                 Collections.singletonList(sub("SUB1", "S1.HIS.A,,S1.INVALID")));
 
@@ -89,7 +90,7 @@ class SubscriptionTableParserTest {
         assertEquals("SUB1", error.getSubscriptionId());
         assertEquals(Integer.valueOf(3), error.getPosition());
         assertEquals("E27", error.getCode());
-        assertEquals("S1.***", error.getExcerpt());
+        assertEquals("S1.INVALID", error.getExcerpt());
         assertEquals("源表格式错误，应为源库ID.Schema.表名", error.getReason());
     }
 
@@ -102,7 +103,7 @@ class SubscriptionTableParserTest {
         assertEquals(1, outcome.getErrors().size());
         assertEquals(Integer.valueOf(1), outcome.getErrors().get(0).getPosition());
         assertEquals("E27", outcome.getErrors().get(0).getCode());
-        assertEquals("S1.***.***.***", outcome.getErrors().get(0).getExcerpt());
+        assertEquals("S1.HIS.A.EXTRA", outcome.getErrors().get(0).getExcerpt());
     }
 
     @Test
@@ -116,12 +117,12 @@ class SubscriptionTableParserTest {
         assertEquals("SUB1", first.getSubscriptionId());
         assertEquals(Integer.valueOf(1), first.getPosition());
         assertEquals("E28", first.getCode());
-        assertEquals("***.***.***", first.getExcerpt());
+        assertEquals("S2.HIS.A", first.getExcerpt());
         assertEquals("表项前缀与源库 ID 不匹配", first.getReason());
         SourceModificationErrorVO second = outcome.getErrors().get(1);
         assertEquals("SUB2", second.getSubscriptionId());
         assertEquals("E28", second.getCode());
-        assertEquals("***.***.***", second.getExcerpt());
+        assertEquals("s1.HIS.A", second.getExcerpt());
     }
 
     @Test
@@ -136,13 +137,13 @@ class SubscriptionTableParserTest {
         SourceModificationErrorVO missingSchema = outcome.getErrors().get(0);
         assertEquals(Integer.valueOf(1), missingSchema.getPosition());
         assertEquals("E29", missingSchema.getCode());
-        assertEquals("S1..***", missingSchema.getExcerpt());
+        assertEquals("S1..A", missingSchema.getExcerpt());
         assertEquals("缺少 Schema", missingSchema.getReason());
 
         SourceModificationErrorVO missingTable = outcome.getErrors().get(1);
         assertEquals(Integer.valueOf(2), missingTable.getPosition());
         assertEquals("E29", missingTable.getCode());
-        assertEquals("S1.***.", missingTable.getExcerpt());
+        assertEquals("S1.HIS.", missingTable.getExcerpt());
         assertEquals("缺少表名", missingTable.getReason());
 
         SourceModificationErrorVO missingBoth = outcome.getErrors().get(2);
@@ -221,7 +222,7 @@ class SubscriptionTableParserTest {
         assertEquals(Integer.valueOf(150), error.getPosition());
         assertEquals("E29", error.getCode());
         assertEquals("缺少 Schema", error.getReason());
-        assertEquals("S1..***", error.getExcerpt());
+        assertEquals("S1..BAD", error.getExcerpt());
     }
 
     @Test
@@ -266,38 +267,7 @@ class SubscriptionTableParserTest {
     }
 
     @Test
-    void shouldMaskExcerptKeepFirstAndEmptySegments() {
-        assertEquals("S.***.", SubscriptionTableParser.maskExcerpt("S", "S.H."));
-        assertEquals("S1.***", SubscriptionTableParser.maskExcerpt("S1", "S1.INVALID"));
-        assertEquals("S1..***", SubscriptionTableParser.maskExcerpt("S1", "S1..T"));
-        assertEquals("S1.***.***", SubscriptionTableParser.maskExcerpt("S1", "S1.H.T"));
-        assertEquals("S1.", SubscriptionTableParser.maskExcerpt("S1", "S1."));
-        assertEquals("***.***", SubscriptionTableParser.maskExcerpt("S1", "H.T"));
-        assertEquals(".***.***", SubscriptionTableParser.maskExcerpt("S1", ".H.T"));
-    }
-
-    @Test
-    void shouldKeepEmptySegmentsInMaskedExcerptForTrailingDots() {
-        assertEquals("S1.***..", SubscriptionTableParser.maskExcerpt("S1", "S1.H.."));
-    }
-
-    @Test
-    void shouldNotEchoNoDotUnknownPrefixNewlineControlOrSingleSensitiveSegment() {
-        assertEquals("***", SubscriptionTableParser.maskExcerpt("S1", "SingleSensitiveSegment"));
-        assertEquals("***", SubscriptionTableParser.maskExcerpt("S1", "S1"));
-        assertEquals("***.***.***", SubscriptionTableParser.maskExcerpt("S1", "S2.HIS.SECRET_TABLE"));
-        assertEquals("***.***.***", SubscriptionTableParser.maskExcerpt("S1", "s1.HIS.SECRET_TABLE"));
-        assertEquals("***.***.***", SubscriptionTableParser.maskExcerpt("S1", "SECRET_PREFIX.HIS.T"));
-        assertEquals("***", SubscriptionTableParser.maskExcerpt("S1", "S1.HIS.SECRET\nMORE"));
-        assertEquals("***", SubscriptionTableParser.maskExcerpt("S1", "S1.HIS.SECRET\r\nMORE"));
-        assertEquals("***", SubscriptionTableParser.maskExcerpt("S1", "S1.HIS.SECRET\tMORE"));
-        assertEquals("***", SubscriptionTableParser.maskExcerpt("S1", null));
-        assertEquals("S1.***.***", SubscriptionTableParser.maskExcerpt(" S1 ", "S1.HIS.T"));
-        assertEquals("***.***.***", SubscriptionTableParser.maskExcerpt("S1\n", "S1.HIS.T"));
-    }
-
-    @Test
-    void shouldEmitSafeExcerptsForConsecutiveCommasMultipleErrorsAndSensitiveSegments() {
+    void shouldPreserveRawExcerptsForConsecutiveCommasMultipleErrorsAndSensitiveSegments() {
         SubscriptionTableParser.ParseOutcome outcome = SubscriptionTableParser.parse("S1",
                 Arrays.asList(
                         sub("SUB1", "S1.HIS.OK,,SecretNoDot,OtherPrefix.SecretSchema.SecretTable"),
@@ -306,25 +276,47 @@ class SubscriptionTableParserTest {
         assertTrue(outcome.hasErrors());
         assertTrue(outcome.getPairs().isEmpty());
         assertEquals(4, outcome.getErrors().size());
-        for (SourceModificationErrorVO error : outcome.getErrors()) {
-            String serialized = error.getSourceId() + "|" + error.getSubscriptionId() + "|"
-                    + error.getField() + "|" + error.getPosition() + "|" + error.getCode() + "|"
-                    + error.getExcerpt() + "|" + error.getReason();
-            assertFalse(serialized.contains("Secret"), serialized);
-            assertFalse(serialized.contains("S2"), serialized);
-        }
         SourceModificationErrorVO consecutive = findError(outcome, "SUB1", Integer.valueOf(3));
         assertEquals("E27", consecutive.getCode());
-        assertEquals("***", consecutive.getExcerpt());
+        assertEquals("SecretNoDot", consecutive.getExcerpt());
         SourceModificationErrorVO wrongPrefix = findError(outcome, "SUB1", Integer.valueOf(4));
         assertEquals("E28", wrongPrefix.getCode());
-        assertEquals("***.***.***", wrongPrefix.getExcerpt());
+        assertEquals("OtherPrefix.SecretSchema.SecretTable", wrongPrefix.getExcerpt());
         SourceModificationErrorVO missingSchema = findError(outcome, "SUB2", Integer.valueOf(1));
         assertEquals("E29", missingSchema.getCode());
-        assertEquals("S1..***", missingSchema.getExcerpt());
+        assertEquals("S1..SecretTable", missingSchema.getExcerpt());
         SourceModificationErrorVO spaces = findError(outcome, "SUB2", Integer.valueOf(2));
         assertEquals("E29", spaces.getCode());
-        assertEquals("S1.***.", spaces.getExcerpt());
+        assertEquals(" S1 . HIS . ", spaces.getExcerpt());
+    }
+
+    @Test
+    void shouldPreserveRawItemWithLineBreaksAndControlCharacters() {
+        SubscriptionTableParser.ParseOutcome outcome = SubscriptionTableParser.parse("S1",
+                Arrays.asList(
+                        sub("SUB1", "S1.HIS.SECRET\nMORE.EXTRA, S1..SECRET\tTAB ")));
+
+        assertTrue(outcome.hasErrors());
+        assertEquals(2, outcome.getErrors().size());
+        assertEquals("S1.HIS.SECRET\nMORE.EXTRA", outcome.getErrors().get(0).getExcerpt());
+        assertEquals("E27", outcome.getErrors().get(0).getCode());
+        assertEquals(" S1..SECRET\tTAB ", outcome.getErrors().get(1).getExcerpt());
+        assertEquals("E29", outcome.getErrors().get(1).getCode());
+    }
+
+    @Test
+    void shouldPreserveRawNullAndNonEmptyFieldForE24() {
+        SubscriptionTableParser.ParseOutcome outcome = SubscriptionTableParser.parse("S1",
+                Arrays.asList(sub("SUB1", null), sub("SUB2", " , ")));
+
+        assertTrue(outcome.hasErrors());
+        assertEquals(2, outcome.getErrors().size());
+        assertEquals("SUB1", outcome.getErrors().get(0).getSubscriptionId());
+        assertNull(outcome.getErrors().get(0).getPosition());
+        assertNull(outcome.getErrors().get(0).getExcerpt());
+        assertEquals("SUB2", outcome.getErrors().get(1).getSubscriptionId());
+        assertNull(outcome.getErrors().get(1).getPosition());
+        assertEquals(" , ", outcome.getErrors().get(1).getExcerpt());
     }
 
     private static SourceModificationErrorVO findError(SubscriptionTableParser.ParseOutcome outcome,

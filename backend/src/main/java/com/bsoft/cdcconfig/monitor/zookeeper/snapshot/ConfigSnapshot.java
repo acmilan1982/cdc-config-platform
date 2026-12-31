@@ -42,11 +42,13 @@ public class ConfigSnapshot {
         private final String clientId;
         private final String dataSourceId;
         private final String fgActive;
+        private final String clientDesc;
 
-        public ClientRow(String clientId, String dataSourceId, String fgActive) {
+        public ClientRow(String clientId, String dataSourceId, String fgActive, String clientDesc) {
             this.clientId = clientId;
             this.dataSourceId = dataSourceId;
             this.fgActive = fgActive;
+            this.clientDesc = clientDesc;
         }
 
         public String getClientId() {
@@ -55,6 +57,10 @@ public class ConfigSnapshot {
 
         public String getDataSourceId() {
             return dataSourceId;
+        }
+
+        public String getClientDesc() {
+            return clientDesc;
         }
 
         public String getFgActive() {

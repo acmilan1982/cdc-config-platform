@@ -3,6 +3,7 @@ import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import ElementPlus from 'element-plus'
 import ClientCard from './ClientCard.vue'
+import SourceModificationDetailDialog from './SourceModificationDetailDialog.vue'
 import type {
   SourceModificationVO,
   ZooKeeperClientVO,
@@ -16,15 +17,24 @@ vi.spyOn(ElMessage, 'error').mockImplementation(() => undefined as never)
 vi.spyOn(ElMessage, 'warning').mockImplementation(() => undefined as never)
 vi.spyOn(ElMessage, 'info').mockImplementation(() => undefined as never)
 
-function smSuccess(time: string | null = '2026-12-29 09:30:00'): SourceModificationVO {
+function sm(overrides: Partial<SourceModificationVO> = {}): SourceModificationVO {
   return {
     status: 'SUCCESS',
-    latestModifiedTime: time,
+    latestModifiedTime: '2026-12-29 09:30:00',
     queryEndedAt: '2026-12-29 09:31:00',
     failedAt: null,
     reason: null,
-    errors: []
+    failureStage: null,
+    exceptionType: null,
+    exceptionMessage: null,
+    stackTrace: null,
+    errors: [],
+    ...overrides
   }
+}
+
+function smSuccess(time: string | null = '2026-12-29 09:30:00'): SourceModificationVO {
+  return sm({ latestModifiedTime: time })
 }
 
 function baseJob(overrides: Partial<ZooKeeperJobVO> = {}): ZooKeeperJobVO {
@@ -83,18 +93,38 @@ async function mountCard(client: ZooKeeperClientVO): Promise<VueWrapper> {
   return wrapper
 }
 
+function visibleSmPopover(): HTMLElement | null {
+  const contents = Array.from(document.querySelectorAll('.sm-popover-content')) as HTMLElement[]
+  const visible = contents.filter((el) => {
+    const popper = el.closest('.el-popper') as HTMLElement | null
+    return !popper || popper.style.display !== 'none'
+  })
+  return visible[visible.length - 1] ?? null
+}
+
 async function hoverSmCell(wrapper: VueWrapper, index = 0): Promise<HTMLElement> {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const cells = wrapper.findAll('.sm-cell')
   await cells[index].trigger('mouseenter')
   await vi.advanceTimersByTimeAsync(450)
   await nextTick()
-  const contents = Array.from(document.querySelectorAll('.sm-popover-content')) as HTMLElement[]
-  const visible = contents.filter((el) => {
-    const popper = el.closest('.el-popper') as HTMLElement | null
-    return !popper || popper.style.display !== 'none'
-  })
-  return visible[visible.length - 1]
+  const pop = visibleSmPopover()
+  if (!pop) throw new Error('sm popover not visible')
+  return pop
+}
+
+async function clickSmDetailLink(wrapper: VueWrapper, index = 0): Promise<HTMLElement> {
+  const pop = await hoverSmCell(wrapper, index)
+  const link = pop.querySelector('.sm-detail-link') as HTMLButtonElement | null
+  if (!link) throw new Error('detail link not found')
+  link.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  vi.useRealTimers()
+  await flushPromises()
+  await nextTick()
+  await flushPromises()
+  const body = document.querySelector('.sm-detail-body') as HTMLElement | null
+  if (!body) throw new Error('detail dialog body not rendered')
+  return body
 }
 
 beforeEach(() => {
@@ -173,67 +203,93 @@ describe('ClientCard 探针三态与基本字段', () => {
   })
 })
 
-describe('ClientCard 详情复制与空态', () => {
-  it('空 detailInfo 显示占位符，复制不写剪贴板', async () => {
-    const writeText = vi.fn()
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText },
-      configurable: true
-    })
+describe('ClientCard 详细信息：取消卡片复制（UI-09）并保留原文悬停与空态', () => {
+  it('卡片内不存在任何复制按钮与复制逻辑，空 detailInfo 显示占位符', async () => {
     const wrapper = await mountCard(baseClient({ detailInfo: null }))
     expect(wrapper.find('.detail-content').text()).toContain('(无详细信息)')
-    const copyBtn = wrapper.find('.detail-header button')
-    await copyBtn.trigger('click')
-    expect(writeText).not.toHaveBeenCalled()
+    expect(wrapper.find('.detail-section button').exists()).toBe(false)
+    expect(wrapper.find('.client-card button').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('复制')
+    expect(successSpy).not.toHaveBeenCalled()
   })
 
-  it('复制完整脱敏详情并提示成功', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText },
-      configurable: true
-    })
-    const wrapper = await mountCard(baseClient({ detailInfo: 'line1\nline2' }))
-    await wrapper.find('.detail-header button').trigger('click')
-    await flushPromises()
-    expect(writeText).toHaveBeenCalledWith('line1\nline2')
-    expect(successSpy).toHaveBeenCalledWith('已复制到剪贴板')
-  })
+  it('多行 detailInfo 保留三行省略与悬停全文（原文不被改写）', async () => {
+    const rawDetail =
+      'SQLException: ORA-00257: <img src=x onerror=alert(1)>\n第二行 archive log full\n第三行\n第四行 password=secret'
+    const wrapper = await mountCard(baseClient({ detailInfo: rawDetail }))
+    const content = wrapper.find('.detail-content')
+    expect(content.text()).toBe(rawDetail)
+    expect(content.classes()).not.toContain('empty')
 
-  it('复制后端脱敏后的多行诊断文本，保留安全错误码且不额外改写内容', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText },
-      configurable: true
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await content.trigger('mouseenter')
+    await vi.advanceTimersByTimeAsync(400)
+    await nextTick()
+    const popover = Array.from(document.querySelectorAll('.detail-popover-content')) as HTMLElement[]
+    const visible = popover.filter((el) => {
+      const popper = el.closest('.el-popper') as HTMLElement | null
+      return !popper || popper.style.display !== 'none'
     })
-    const safeText =
-      'SQLException: ORA-00257: [异常详情已脱敏]\narchive log full\n[SQL 已脱敏]\n[异常位置已省略]'
-    const wrapper = await mountCard(baseClient({ detailInfo: safeText }))
-    const rendered = wrapper.find('.detail-content').text()
-    expect(rendered).toContain('ORA-00257')
-    expect(rendered).toContain('archive log full')
-    expect(rendered).not.toContain('jdbc:')
-    expect(rendered).not.toContain('SELECT ')
-
-    await wrapper.find('.detail-header button').trigger('click')
-    await flushPromises()
-    expect(writeText).toHaveBeenCalledWith(safeText)
-    expect(writeText.mock.calls[0][0]).not.toContain('password')
-    expect(successSpy).toHaveBeenCalledWith('已复制到剪贴板')
+    expect(visible.length).toBeGreaterThan(0)
+    const pop = visible[visible.length - 1]
+    expect(pop.textContent).toBe(rawDetail)
+    expect(pop.querySelector('img')).toBeNull()
   })
 })
 
-describe('ClientCard 任务表与第五列', () => {
-  it('列顺序为任务名称、状态描述、SCN、SCN 更新时间、订阅表最近修改时间', async () => {
+describe('ClientCard 任务表结构与列约束（UI-01）', () => {
+  it('列顺序为任务名称、状态描述、SCN、SCN 更新时间、订阅表最近修改时间，表头第五列无触发节点', async () => {
     const wrapper = await mountCard(baseClient())
     const headers = wrapper.findAll('.el-table__header-wrapper th').map((th) => th.text().trim())
     expect(headers).toEqual(['任务名称', '状态描述', 'SCN', 'SCN 更新时间', '订阅表最近修改时间'])
-    // 第五列表头不带触发节点
     const headerCells = wrapper.findAll('.el-table__header-wrapper th')
     expect(headerCells[4].find('.sm-cell').exists()).toBe(false)
   })
 
-  it('任务按 jobName 升序，displayName 缺失时回退 jobName', async () => {
+  it('前三列弹性（min-width 90/55/80），两个时间列固定 160/170，状态列溢出提示', async () => {
+    const wrapper = await mountCard(baseClient())
+    const columns = wrapper.findAllComponents({ name: 'ElTableColumn' })
+    expect(columns.length).toBe(5)
+    expect(columns[0].props('width')).toBeFalsy()
+    expect(columns[0].props('minWidth')).toBe('90')
+    expect(columns[1].props('width')).toBeFalsy()
+    expect(columns[1].props('minWidth')).toBe('55')
+    expect(columns[1].props('showOverflowTooltip')).toBe(true)
+    expect(columns[2].props('width')).toBeFalsy()
+    expect(columns[2].props('minWidth')).toBe('80')
+    expect(columns[3].props('width')).toBe('160')
+    expect(columns[4].props('width')).toBe('170')
+  })
+
+  it('长任务名称、长状态描述与长 SCN 提供完整悬停内容', async () => {
+    const longName = '这是一个非常非常长的生产数据库采集任务名称用于验证省略与完整悬停'
+    const longStatus = '运行状态描述非常长需要能够省略并且悬停查看完整状态信息'
+    const longScn = '99999999999999999999999999999'
+    const wrapper = await mountCard(
+      baseClient({
+        jobs: [
+          baseJob({
+            jobName: 'job-long',
+            displayName: longName,
+            statusMessage: longStatus,
+            scn: longScn
+          })
+        ]
+      })
+    )
+    expect(wrapper.find('.job-name-text').text()).toBe(longName)
+    const contentProps = wrapper
+      .findAllComponents({ name: 'ElTooltip' })
+      .map((tooltip) => tooltip.props('content'))
+    expect(contentProps).toContain(longName)
+    expect(contentProps).toContain(longScn)
+    const statusColumn = wrapper
+      .findAllComponents({ name: 'ElTableColumn' })
+      .find((col) => col.props('label') === '状态描述')
+    expect(statusColumn?.props('showOverflowTooltip')).toBe(true)
+  })
+
+  it('任务按 jobName 升序，displayName 缺失时回退 jobName；无任务计数 0；超过 8 项可滚动', async () => {
     const wrapper = await mountCard(
       baseClient({
         jobs: [
@@ -244,9 +300,20 @@ describe('ClientCard 任务表与第五列', () => {
     )
     const names = wrapper.findAll('.job-name-text').map((el) => el.text())
     expect(names).toEqual(['展示A', 'job-b'])
+
+    const empty = await mountCard(baseClient({ jobs: [] }))
+    expect(empty.text()).toContain('采集任务 (0)')
+    expect(empty.find('.jobs-table-wrap').classes()).not.toContain('scrollable')
+
+    const manyJobs = Array.from({ length: 9 }, (_, i) =>
+      baseJob({ jobName: `job-${String(i).padStart(2, '0')}`, displayName: `任务${i}` })
+    )
+    const many = await mountCard(baseClient({ jobs: manyJobs }))
+    expect(many.text()).toContain('采集任务 (9)')
+    expect(many.find('.jobs-table-wrap').classes()).toContain('scrollable')
   })
 
-  it('空 SCN 显示“—”；仅 scnStale=true 突出 SCN 更新时间', async () => {
+  it('空 SCN 显示“—”；仅 scnStale=true 突出 SCN 更新时间并保留阈值提示', async () => {
     const wrapper = await mountCard(
       baseClient({
         jobs: [
@@ -262,28 +329,18 @@ describe('ClientCard 任务表与第五列', () => {
     expect(stale.length).toBe(1)
     expect(stale[0].text()).toBe('2026-12-29 09:00:00')
   })
+})
 
-  it('无任务保留卡片且计数为 0；超过 8 项任务区可滚动', async () => {
-    const empty = await mountCard(baseClient({ jobs: [] }))
-    expect(empty.text()).toContain('采集任务 (0)')
-    expect(empty.find('.jobs-table-wrap').classes()).not.toContain('scrollable')
-
-    const manyJobs = Array.from({ length: 9 }, (_, i) =>
-      baseJob({ jobName: `job-${String(i).padStart(2, '0')}`, displayName: `任务${i}` })
-    )
-    const many = await mountCard(baseClient({ jobs: manyJobs }))
-    expect(many.text()).toContain('采集任务 (9)')
-    expect(many.find('.jobs-table-wrap').classes()).toContain('scrollable')
-  })
-
-  it('SUCCESS 有值展示时间，悬停显示源库查询完成时间', async () => {
+describe('ClientCard 第五列状态与悬停分层（UI-02/UI-03）', () => {
+  it('SUCCESS 有值展示时间，悬停一行显示源库查询完成时间', async () => {
     const wrapper = await mountCard(baseClient())
     const cell = wrapper.find('.sm-cell')
     expect(cell.text()).toBe('2026-12-29 09:30:00')
     expect(cell.classes()).toContain('sm-text--normal')
     const pop = await hoverSmCell(wrapper)
-    expect(pop).toBeTruthy()
+    expect(pop.querySelectorAll('.sm-popover-line').length).toBe(1)
     expect(pop.textContent).toContain('源库查询完成时间：2026-12-29 09:31:00')
+    expect(pop.querySelector('.sm-detail-link')).toBeNull()
   })
 
   it('SUCCESS 无修改记录展示灰色文字，悬停仍显示查询完成时间', async () => {
@@ -294,172 +351,307 @@ describe('ClientCard 任务表与第五列', () => {
     expect(cell.text()).toBe('暂无修改监控记录')
     expect(cell.classes()).toContain('sm-text--muted')
     const pop = await hoverSmCell(wrapper)
-    expect(pop).toBeTruthy()
     expect(pop.textContent).toContain('源库查询完成时间：2026-12-29 09:31:00')
   })
 
   it('PENDING 展示灰色“查询中”，悬停无查询时间', async () => {
-    const sm: SourceModificationVO = {
-      status: 'PENDING',
-      latestModifiedTime: null,
-      queryEndedAt: null,
-      failedAt: null,
-      reason: null,
-      errors: []
-    }
-    const wrapper = await mountCard(baseClient({ jobs: [baseJob({ sourceModification: sm })] }))
+    const wrapper = await mountCard(
+      baseClient({
+        jobs: [
+          baseJob({
+            sourceModification: sm({
+              status: 'PENDING',
+              latestModifiedTime: null,
+              queryEndedAt: null
+            })
+          })
+        ]
+      })
+    )
     const cell = wrapper.find('.sm-cell')
     expect(cell.text()).toBe('查询中')
     expect(cell.classes()).toContain('sm-text--muted')
     const pop = await hoverSmCell(wrapper)
-    expect(pop).toBeTruthy()
     expect(pop.textContent).toContain('无查询时间')
+    expect(pop.querySelector('.sm-detail-link')).toBeNull()
   })
 
   it('NO_SUBSCRIPTION 展示灰色“暂无订阅表”，悬停无查询时间', async () => {
-    const sm: SourceModificationVO = {
-      status: 'NO_SUBSCRIPTION',
-      latestModifiedTime: null,
-      queryEndedAt: null,
-      failedAt: null,
-      reason: null,
-      errors: []
-    }
-    const wrapper = await mountCard(baseClient({ jobs: [baseJob({ sourceModification: sm })] }))
+    const wrapper = await mountCard(
+      baseClient({
+        jobs: [
+          baseJob({
+            sourceModification: sm({
+              status: 'NO_SUBSCRIPTION',
+              latestModifiedTime: null,
+              queryEndedAt: null
+            })
+          })
+        ]
+      })
+    )
     const cell = wrapper.find('.sm-cell')
     expect(cell.text()).toBe('暂无订阅表')
     expect(cell.classes()).toContain('sm-text--muted')
     const pop = await hoverSmCell(wrapper)
-    expect(pop).toBeTruthy()
     expect(pop.textContent).toContain('无查询时间')
   })
 
-  it('PARSE_FAILED 展示红色纯文字与逐项定位，整条为空显示 DATA_SOURCE_TABLE，无查询时间', async () => {
-    const sm: SourceModificationVO = {
-      status: 'PARSE_FAILED',
-      latestModifiedTime: null,
-      queryEndedAt: null,
-      failedAt: '2026-12-29 10:02:03',
-      reason: null,
-      errors: [
-        {
-          sourceId: 'S1',
-          subscriptionId: 'SUB1',
-          field: 'DATA_SOURCE_TABLE',
-          position: null,
-          code: 'E24',
-          excerpt: '',
-          reason: '订阅表清单为空'
-        },
-        {
-          sourceId: 'S1',
-          subscriptionId: 'SUB2',
-          field: 'DATA_SOURCE_TABLE',
-          position: 3,
-          code: 'E29',
-          excerpt: 'S1.***.',
-          reason: '缺少表名'
-        }
-      ]
-    }
-    const wrapper = await mountCard(baseClient({ jobs: [baseJob({ sourceModification: sm })] }))
+  it('PARSE_FAILED 悬停仅三行：失败时间、错误总数、查看详情链接；原始错误不在悬停摘要中', async () => {
+    const longExcerpt = 'SECRET_SCHEMA.SECRET_TABLE_RAW_PAYLOAD'
+    const wrapper = await mountCard(
+      baseClient({
+        jobs: [
+          baseJob({
+            sourceModification: sm({
+              status: 'PARSE_FAILED',
+              latestModifiedTime: null,
+              queryEndedAt: null,
+              failedAt: '2026-12-29 10:02:03',
+              errors: [
+                {
+                  sourceId: 'S1',
+                  subscriptionId: 'SUB1',
+                  field: 'DATA_SOURCE_TABLE',
+                  position: null,
+                  code: 'E24',
+                  excerpt: null,
+                  reason: '订阅表清单为空'
+                },
+                {
+                  sourceId: 'S1',
+                  subscriptionId: 'SUB2',
+                  field: 'DATA_SOURCE_TABLE',
+                  position: 3,
+                  code: 'E29',
+                  excerpt: longExcerpt,
+                  reason: '缺少表名'
+                }
+              ]
+            })
+          })
+        ]
+      })
+    )
     const cell = wrapper.find('.sm-cell')
     expect(cell.text()).toBe('订阅表解析失败')
     expect(cell.classes()).toContain('sm-text--error')
     const pop = await hoverSmCell(wrapper)
-    expect(pop).toBeTruthy()
-    const text = pop.textContent ?? ''
-    expect(text).toContain('失败时间：2026-12-29 10:02:03')
+    const lines = pop.querySelectorAll('.sm-popover-line')
+    expect(lines.length).toBe(3)
+    expect(lines[0].textContent).toContain('失败时间：2026-12-29 10:02:03')
+    expect(lines[1].textContent).toContain('共 2 项订阅配置错误')
+    expect(lines[2].querySelector('.sm-detail-link')?.textContent).toContain('查看详情')
+    expect(pop.textContent).not.toContain(longExcerpt)
+    expect(pop.textContent).not.toContain('订阅表清单为空')
+    expect(pop.textContent).not.toContain('查询结束时间')
+    expect(pop.querySelector('img')).toBeNull()
+  })
+
+  it('点击查看详情打开弹窗并传递原始错误项：整条为空显示 DATA_SOURCE_TABLE，原始内容不脱敏，标记不执行', async () => {
+    const wrapper = await mountCard(
+      baseClient({
+        jobs: [
+          baseJob({
+            sourceModification: sm({
+              status: 'PARSE_FAILED',
+              latestModifiedTime: null,
+              queryEndedAt: null,
+              failedAt: '2026-12-29 10:02:03',
+              errors: [
+                {
+                  sourceId: 'S1',
+                  subscriptionId: 'SUB1',
+                  field: 'DATA_SOURCE_TABLE',
+                  position: null,
+                  code: 'E24',
+                  excerpt: null,
+                  reason: '订阅表清单为空'
+                },
+                {
+                  sourceId: 'S1',
+                  subscriptionId: 'SUB2',
+                  field: 'DATA_SOURCE_TABLE',
+                  position: 3,
+                  code: 'E27',
+                  excerpt: 'S1..SECRET_<img src=x onerror=alert(1)>',
+                  reason: '源表格式错误，应为源库ID.Schema.表名'
+                }
+              ]
+            })
+          })
+        ]
+      })
+    )
+    const body = await clickSmDetailLink(wrapper)
+    const text = body.textContent ?? ''
     expect(text).toContain('源库 ID：S1')
+    expect(text).toContain('失败时间：2026-12-29 10:02:03')
+    expect(text).toContain('共 2 项订阅配置错误')
     expect(text).toContain('订阅记录 ID：SUB1')
     expect(text).toContain('原位置：DATA_SOURCE_TABLE')
+    expect(text).toContain('原始内容：(整条为空)')
     expect(text).toContain('原因：订阅表清单为空')
     expect(text).toContain('订阅记录 ID：SUB2')
     expect(text).toContain('原位置：3')
-    expect(text).toContain('脱敏内容：S1.***.')
-    expect(text).toContain('原因：缺少表名')
+    expect(text).toContain('原始内容：S1..SECRET_<img src=x onerror=alert(1)>')
+    expect(text).toContain('原因：源表格式错误，应为源库ID.Schema.表名')
     expect(text).not.toContain('查询结束时间')
+    expect(body.querySelector('img')).toBeNull()
   })
 
-  it('PARSE_FAILED 弹层仅展示脱敏摘要，不泄露错误前缀或敏感表名', async () => {
-    const sm: SourceModificationVO = {
-      status: 'PARSE_FAILED',
-      latestModifiedTime: null,
-      queryEndedAt: null,
-      failedAt: '2026-12-29 10:02:03',
-      reason: null,
-      errors: [
-        {
-          sourceId: 'S1',
-          subscriptionId: 'SUB1',
-          field: 'DATA_SOURCE_TABLE',
-          position: 1,
-          code: 'E28',
-          excerpt: '***.***.***',
-          reason: '表项前缀与源库 ID 不匹配'
-        },
-        {
-          sourceId: 'S1',
-          subscriptionId: 'SUB2',
-          field: 'DATA_SOURCE_TABLE',
-          position: 2,
-          code: 'E27',
-          excerpt: 'S1.***',
-          reason: '源表格式错误，应为源库ID.Schema.表名'
-        }
-      ]
-    }
-    const wrapper = await mountCard(baseClient({ jobs: [baseJob({ sourceModification: sm })] }))
+  it('FAILED 已访问源库显示查询结束时间；单行原因直出，多行原因显示计数且不塞原文', async () => {
+    const single = await mountCard(
+      baseClient({
+        jobs: [
+          baseJob({
+            sourceModification: sm({
+              status: 'FAILED',
+              latestModifiedTime: null,
+              queryEndedAt: '2026-12-29 10:05:00',
+              failedAt: null,
+              failureStage: 'CONFIG',
+              reason: '地址无效：连接地址缺失'
+            })
+          })
+        ]
+      })
+    )
+    const singleCell = single.find('.sm-cell')
+    expect(singleCell.text()).toBe('查询失败')
+    expect(singleCell.classes()).toContain('sm-text--error')
+    const singlePop = await hoverSmCell(single)
+    const singleLines = singlePop.querySelectorAll('.sm-popover-line')
+    expect(singleLines.length).toBe(3)
+    expect(singleLines[0].textContent).toContain('查询结束时间：2026-12-29 10:05:00')
+    expect(singleLines[1].textContent).toContain('地址无效：连接地址缺失')
+    expect(singleLines[1].textContent).not.toContain('共 ')
+    expect(singleLines[2].querySelector('.sm-detail-link')?.textContent).toContain('查看详情')
+    expect(singlePop.textContent).not.toContain('失败时间：')
+
+    const multi = await mountCard(
+      baseClient({
+        jobs: [
+          baseJob({
+            sourceModification: sm({
+              status: 'FAILED',
+              latestModifiedTime: null,
+              queryEndedAt: null,
+              failedAt: '2026-12-29 10:06:00',
+              failureStage: 'CONFIG',
+              reason: '连接地址缺失\n<img src=x onerror=alert(1)>\n端口无效',
+              exceptionType: 'java.lang.IllegalArgumentException',
+              exceptionMessage: 'RAW_EXCEPTION_NOT_IN_SUMMARY',
+              stackTrace: 'java.lang.IllegalArgumentException: RAW_EXCEPTION_NOT_IN_SUMMARY\n\tat A.b(A.java:1)'
+            })
+          })
+        ]
+      })
+    )
+    const multiPop = await hoverSmCell(multi)
+    const multiLines = multiPop.querySelectorAll('.sm-popover-line')
+    expect(multiLines.length).toBe(3)
+    expect(multiLines[0].textContent).toContain('失败时间：2026-12-29 10:06:00')
+    expect(multiLines[1].textContent).toContain('共 3 项数据源配置错误')
+    expect(multiPop.textContent).not.toContain('连接地址缺失')
+    expect(multiPop.textContent).not.toContain('RAW_EXCEPTION_NOT_IN_SUMMARY')
+    expect(multiPop.textContent).not.toContain('java.lang.IllegalArgumentException')
+    expect(multiPop.querySelector('img')).toBeNull()
+  })
+
+  it('FAILED 队列满显示可控短语；点击链接打开详情保留完整原因、异常类与折叠堆栈', async () => {
+    const stack = 'java.util.concurrent.RejectedExecutionException: queue full\n\tat ThreadPoolExecutor.execute(ThreadPoolExecutor.java:1)'
+    const wrapper = await mountCard(
+      baseClient({
+        jobs: [
+          baseJob({
+            sourceModification: sm({
+              status: 'FAILED',
+              latestModifiedTime: null,
+              queryEndedAt: null,
+              failedAt: '2026-12-29 10:07:00',
+              failureStage: 'SUBMIT',
+              reason: '后台查询任务队列已满',
+              exceptionType: 'java.util.concurrent.RejectedExecutionException',
+              exceptionMessage: 'queue full',
+              stackTrace: stack
+            })
+          })
+        ]
+      })
+    )
     const pop = await hoverSmCell(wrapper)
-    expect(pop).toBeTruthy()
-    const text = pop.textContent ?? ''
-    expect(text).toContain('脱敏内容：***.***.***')
-    expect(text).toContain('脱敏内容：S1.***')
-    expect(text).toContain('表项前缀与源库 ID 不匹配')
-    expect(text).not.toContain('S2.')
-    expect(text).not.toContain('SECRET')
-    expect(pop.querySelector('img')).toBeNull()
+    expect(pop.textContent).toContain('失败时间：2026-12-29 10:07:00')
+    expect(pop.textContent).toContain('后台查询任务队列已满')
+    expect(pop.textContent).not.toContain('查询结束时间')
+
+    vi.useRealTimers()
+    const body = await clickSmDetailLink(wrapper)
+    const text = body.textContent ?? ''
+    expect(text).toContain('失败分类：后台任务提交失败（SUBMIT）')
+    expect(text).toContain('异常类型：java.util.concurrent.RejectedExecutionException')
+    expect(text).toContain('queue full')
+    expect(body.querySelector('.sm-detail-stack')).toBeNull()
+    const toggle = body.querySelector('.sm-detail-toggle') as HTMLButtonElement
+    expect(toggle.textContent).toContain('展开堆栈')
+    toggle.click()
+    await nextTick()
+    expect(body.querySelector('.sm-detail-stack')?.textContent).toContain('RejectedExecutionException')
   })
 
-  it('FAILED 已访问源库展示查询结束时间，原因按换行逐条展示且按纯文本安全渲染', async () => {
-    const sm: SourceModificationVO = {
+  it('详情弹窗锁定打开时的同次结果：刷新替换行数据不改变已打开内容，关闭后可打开新结果', async () => {
+    const smV1 = sm({
       status: 'FAILED',
       latestModifiedTime: null,
-      queryEndedAt: '2026-12-29 10:05:00',
-      failedAt: null,
-      reason: '地址无效：连接地址缺失\n<img src=x onerror=alert(1)>',
-      errors: []
-    }
-    const wrapper = await mountCard(baseClient({ jobs: [baseJob({ sourceModification: sm })] }))
-    const cell = wrapper.find('.sm-cell')
-    expect(cell.text()).toBe('查询失败')
-    expect(cell.classes()).toContain('sm-text--error')
-    const pop = await hoverSmCell(wrapper)
-    expect(pop).toBeTruthy()
-    const text = pop.textContent ?? ''
-    expect(text).toContain('查询结束时间：2026-12-29 10:05:00')
-    expect(text).not.toContain('失败时间：')
-    expect(text).toContain('地址无效：连接地址缺失')
-    expect(text).toContain('<img src=x onerror=alert(1)>')
-    expect(pop.querySelector('img')).toBeNull()
-  })
+      queryEndedAt: null,
+      failedAt: '2026-12-29 10:08:00',
+      failureStage: 'CONNECT',
+      reason: 'V1_REASON',
+      exceptionType: 'java.sql.SQLException',
+      exceptionMessage: 'V1_MESSAGE',
+      stackTrace: 'V1_STACK'
+    })
+    const wrapper = await mountCard(
+      baseClient({ jobs: [baseJob({ jobName: 'a', sourceModification: smV1 })] })
+    )
+    const bodyV1 = await clickSmDetailLink(wrapper)
+    expect(bodyV1.textContent).toContain('V1_REASON')
+    // 堆栈默认折叠，展开后可查看完整内容
+    expect(bodyV1.querySelector('.sm-detail-stack')).toBeNull()
+    const stackToggle = bodyV1.querySelector('.sm-detail-toggle') as HTMLButtonElement
+    expect(stackToggle).not.toBeNull()
+    stackToggle.click()
+    await nextTick()
+    expect(bodyV1.querySelector('.sm-detail-stack')?.textContent).toContain('V1_STACK')
 
-  it('FAILED 未访问源库展示失败时间与队列满原因', async () => {
-    const sm: SourceModificationVO = {
+    const smV2 = sm({
       status: 'FAILED',
       latestModifiedTime: null,
       queryEndedAt: null,
-      failedAt: '2026-12-29 10:06:00',
-      reason: '后台查询任务队列已满',
-      errors: []
-    }
-    const wrapper = await mountCard(baseClient({ jobs: [baseJob({ sourceModification: sm })] }))
-    const pop = await hoverSmCell(wrapper)
-    expect(pop).toBeTruthy()
-    const text = pop.textContent ?? ''
-    expect(text).toContain('失败时间：2026-12-29 10:06:00')
-    expect(text).not.toContain('查询结束时间')
-    expect(text).toContain('后台查询任务队列已满')
+      failedAt: '2026-12-29 10:09:00',
+      failureStage: 'QUERY',
+      reason: 'V2_REASON',
+      exceptionType: 'java.sql.SQLException',
+      exceptionMessage: 'V2_MESSAGE',
+      stackTrace: 'V2_STACK'
+    })
+    await wrapper.setProps({
+      client: baseClient({ jobs: [baseJob({ jobName: 'a', sourceModification: smV2 })] })
+    })
+    await flushPromises()
+    await nextTick()
+    const dialog = wrapper.findComponent(SourceModificationDetailDialog)
+    expect(dialog.props('snapshot')?.sourceModification.reason).toBe('V1_REASON')
+    expect(document.querySelector('.sm-detail-body')?.textContent).toContain('V1_REASON')
+    expect(document.querySelector('.sm-detail-body')?.textContent).not.toContain('V2_REASON')
+
+    dialog.vm.$emit('closed')
+    await nextTick()
+    expect(dialog.props('snapshot')).toBeNull()
+
+    const bodyV2 = await clickSmDetailLink(wrapper)
+    expect(bodyV2.textContent).toContain('V2_REASON')
+    expect(bodyV2.textContent).not.toContain('V1_REASON')
   })
 
   it('多行任务各自第五列独立渲染，无旧值拼接', async () => {
@@ -469,14 +661,11 @@ describe('ClientCard 任务表与第五列', () => {
           baseJob({ jobName: 'a', sourceModification: smSuccess('2026-12-29 09:00:00') }),
           baseJob({
             jobName: 'b',
-            sourceModification: {
+            sourceModification: sm({
               status: 'PENDING',
               latestModifiedTime: null,
-              queryEndedAt: null,
-              failedAt: null,
-              reason: null,
-              errors: []
-            }
+              queryEndedAt: null
+            })
           })
         ]
       })

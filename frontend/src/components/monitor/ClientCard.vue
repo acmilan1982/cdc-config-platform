@@ -50,10 +50,6 @@
     <div class="detail-section">
       <div class="detail-header">
         <span class="detail-title">详细信息</span>
-        <el-button size="small" text type="primary" @click="copyDetailInfo">
-          <el-icon><CopyDocument /></el-icon>
-          复制
-        </el-button>
       </div>
       <el-popover
         placement="bottom"
@@ -105,10 +101,16 @@
           style="width: 100%"
           :empty-text="'(无采集任务)'"
         >
-          <el-table-column label="任务名称" width="220" show-overflow-tooltip>
+          <el-table-column label="任务名称" min-width="90">
             <template #default="{ row }">
               <span class="job-name-cell">
-                <span class="job-name-text">{{ row.displayName || row.jobName }}</span>
+                <el-tooltip
+                  placement="top"
+                  :show-after="500"
+                  :content="jobDisplayName(row)"
+                >
+                  <span class="job-name-text">{{ jobDisplayName(row) }}</span>
+                </el-tooltip>
                 <el-tooltip placement="top" :show-after="500">
                   <template #content>
                     <div>任务标识：{{ row.jobName }}</div>
@@ -120,8 +122,14 @@
               </span>
             </template>
           </el-table-column>
-          <el-table-column prop="statusMessage" label="状态描述" min-width="150" />
-          <el-table-column label="SCN" width="200" align="right">
+          <el-table-column
+            prop="statusMessage"
+            label="状态描述"
+            min-width="55"
+            show-overflow-tooltip
+            class-name="status-col"
+          />
+          <el-table-column label="SCN" min-width="80" align="right">
             <template #default="{ row }">
               <el-tooltip v-if="row.scn" placement="top" :show-after="500" :content="row.scn">
                 <span class="scn-value">{{ row.scn }}</span>
@@ -129,7 +137,7 @@
               <span v-else class="scn-value scn-value--empty">—</span>
             </template>
           </el-table-column>
-          <el-table-column label="SCN 更新时间" width="170">
+          <el-table-column label="SCN 更新时间" width="160">
             <template #default="{ row }">
               <el-tooltip v-if="row.scnStale" placement="top" :show-after="500">
                 <template #content>
@@ -148,7 +156,7 @@
               <el-popover
                 v-if="row.sourceModification"
                 placement="top"
-                :width="420"
+                width="auto"
                 trigger="hover"
                 :show-after="300"
                 :enterable="true"
@@ -160,51 +168,62 @@
                     :class="`sm-text--${smDisplay(row).variant}`"
                   >{{ smDisplay(row).text }}</span>
                 </template>
-                <div class="sm-popover-content">
-                  <template
-                    v-if="
-                      row.sourceModification.status === 'PENDING' ||
-                      row.sourceModification.status === 'NO_SUBSCRIPTION'
-                    "
-                  >
-                    <div>无查询时间</div>
-                  </template>
-                  <template v-else-if="row.sourceModification.status === 'SUCCESS'">
-                    <div>源库查询完成时间：{{ row.sourceModification.queryEndedAt || '—' }}</div>
-                  </template>
-                  <template v-else-if="row.sourceModification.status === 'PARSE_FAILED'">
-                    <div>失败时间：{{ row.sourceModification.failedAt || '—' }}</div>
-                    <div
-                      v-for="(err, idx) in row.sourceModification.errors || []"
-                      :key="idx"
-                      class="sm-error-item"
+                <template #default="{ hide }">
+                  <div class="sm-popover-content">
+                    <template
+                      v-if="
+                        row.sourceModification.status === 'PENDING' ||
+                        row.sourceModification.status === 'NO_SUBSCRIPTION'
+                      "
                     >
-                      <div>源库 ID：{{ err.sourceId }}</div>
-                      <div>订阅记录 ID：{{ err.subscriptionId }}</div>
-                      <div>原位置：{{ smErrorPosition(err) }}</div>
-                      <div>脱敏内容：{{ err.excerpt }}</div>
-                      <div>原因：{{ err.reason }}</div>
-                    </div>
-                  </template>
-                  <template v-else-if="row.sourceModification.status === 'FAILED'">
-                    <div>
-                      {{ smFailedTimeLabel(row.sourceModification) }}：{{
-                        smFailedTimeValue(row.sourceModification)
-                      }}
-                    </div>
-                    <div
-                      v-if="reasonLines(row.sourceModification.reason).length > 0"
-                      class="sm-reason"
-                    >
-                      <div class="sm-reason-label">原因：</div>
+                      <div class="sm-popover-line">无查询时间</div>
+                    </template>
+                    <template v-else-if="row.sourceModification.status === 'SUCCESS'">
+                      <div class="sm-popover-line">
+                        源库查询完成时间：{{ row.sourceModification.queryEndedAt || '—' }}
+                      </div>
+                    </template>
+                    <template v-else-if="row.sourceModification.status === 'PARSE_FAILED'">
+                      <div class="sm-popover-line">
+                        失败时间：{{ row.sourceModification.failedAt || '—' }}
+                      </div>
+                      <div class="sm-popover-line">
+                        共 {{ (row.sourceModification.errors || []).length }} 项订阅配置错误
+                      </div>
+                      <div class="sm-popover-line">
+                        <button
+                          type="button"
+                          class="sm-detail-link"
+                          @click="openDetail(row, hide)"
+                        >
+                          查看详情
+                        </button>
+                      </div>
+                    </template>
+                    <template v-else-if="row.sourceModification.status === 'FAILED'">
+                      <div class="sm-popover-line">
+                        {{ failedTimeLabel(row.sourceModification) }}：{{
+                          failedTimeValue(row.sourceModification)
+                        }}
+                      </div>
                       <div
-                        v-for="(line, idx) in reasonLines(row.sourceModification.reason)"
-                        :key="idx"
-                        class="sm-reason-line"
-                      >{{ line }}</div>
-                    </div>
-                  </template>
-                </div>
+                        v-if="failedSummary(row.sourceModification)"
+                        class="sm-popover-line"
+                      >
+                        {{ failedSummary(row.sourceModification) }}
+                      </div>
+                      <div class="sm-popover-line">
+                        <button
+                          type="button"
+                          class="sm-detail-link"
+                          @click="openDetail(row, hide)"
+                        >
+                          查看详情
+                        </button>
+                      </div>
+                    </template>
+                  </div>
+                </template>
               </el-popover>
               <span v-else class="sm-cell sm-text--muted">—</span>
             </template>
@@ -213,14 +232,20 @@
       </div>
     </div>
   </el-card>
+
+  <SourceModificationDetailDialog
+    v-model="detailVisible"
+    :snapshot="detailSnapshot"
+    @closed="detailSnapshot = null"
+  />
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { ElMessage } from 'element-plus'
-import { InfoFilled, CopyDocument } from '@element-plus/icons-vue'
+import { computed, ref } from 'vue'
+import { InfoFilled } from '@element-plus/icons-vue'
+import SourceModificationDetailDialog from './SourceModificationDetailDialog.vue'
 import type {
-  SourceModificationErrorVO,
+  SourceModificationDetailSnapshot,
   SourceModificationVO,
   ZooKeeperClientVO,
   ZooKeeperJobVO
@@ -229,6 +254,9 @@ import type {
 const props = defineProps<{
   client: ZooKeeperClientVO
 }>()
+
+const detailVisible = ref(false)
+const detailSnapshot = ref<SourceModificationDetailSnapshot | null>(null)
 
 const statusKey = computed<'online' | 'offline' | 'unknown'>(() => {
   if (props.client.online === true) return 'online'
@@ -256,6 +284,10 @@ interface SmDisplay {
   variant: 'normal' | 'muted' | 'error'
 }
 
+function jobDisplayName(job: ZooKeeperJobVO): string {
+  return job.displayName || job.jobName
+}
+
 function smDisplay(job: ZooKeeperJobVO): SmDisplay {
   const sm = job.sourceModification
   if (!sm) return { text: '—', variant: 'muted' }
@@ -277,16 +309,11 @@ function smDisplay(job: ZooKeeperJobVO): SmDisplay {
   }
 }
 
-function smErrorPosition(err: SourceModificationErrorVO): string {
-  if (err.position !== null && err.position !== undefined) return String(err.position)
-  return err.field || 'DATA_SOURCE_TABLE'
-}
-
-function smFailedTimeLabel(sm: SourceModificationVO): string {
+function failedTimeLabel(sm: SourceModificationVO): string {
   return sm.queryEndedAt ? '查询结束时间' : '失败时间'
 }
 
-function smFailedTimeValue(sm: SourceModificationVO): string {
+function failedTimeValue(sm: SourceModificationVO): string {
   return sm.queryEndedAt || sm.failedAt || '—'
 }
 
@@ -298,14 +325,21 @@ function reasonLines(reason: string | null): string[] {
     .filter((line) => line.length > 0)
 }
 
-function copyDetailInfo() {
-  if (props.client.detailInfo) {
-    navigator.clipboard.writeText(props.client.detailInfo).then(() => {
-      ElMessage.success('已复制到剪贴板')
-    }).catch(() => {
-      ElMessage.error('复制失败')
-    })
-  }
+function failedSummary(sm: SourceModificationVO): string {
+  const lines = reasonLines(sm.reason)
+  if (lines.length > 1) return `共 ${lines.length} 项数据源配置错误`
+  if (lines.length === 1) return lines[0]
+  return ''
+}
+
+function openDetail(job: ZooKeeperJobVO, hide?: () => void): void {
+  if (hide) hide()
+  const sm = job.sourceModification
+  if (!sm) return
+  detailSnapshot.value = JSON.parse(
+    JSON.stringify({ jobName: job.jobName, sourceModification: sm })
+  ) as SourceModificationDetailSnapshot
+  detailVisible.value = true
 }
 
 function formatDuration(totalSeconds: number | null): string {
@@ -607,12 +641,20 @@ function formatDuration(totalSeconds: number | null): string {
   align-items: center;
   gap: 4px;
   max-width: 100%;
+  min-width: 0;
 }
 
 .job-name-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.client-card :deep(.status-col .cell) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* SCN value: single-line ellipsis with monospace */
@@ -649,22 +691,31 @@ function formatDuration(totalSeconds: number | null): string {
 }
 
 .sm-popover-content {
-  white-space: pre-wrap;
-  word-break: break-word;
+  white-space: nowrap;
   line-height: 1.6;
   font-size: 12px;
   color: #334155;
-  max-height: 320px;
-  overflow-y: auto;
+  max-width: min(520px, calc(100vw - 32px));
 }
-.sm-error-item {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px dashed rgba(226, 232, 240, 0.8);
+.sm-popover-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.sm-reason-line {
-  white-space: pre-wrap;
-  word-break: break-word;
+.sm-detail-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #2563eb;
+  font: inherit;
+  cursor: pointer;
+}
+.sm-detail-link:hover {
+  text-decoration: underline;
+}
+.sm-detail-link:focus-visible {
+  outline: 2px solid rgba(37, 99, 235, 0.5);
+  outline-offset: 2px;
 }
 
 /* SCN stale alert: red pulsing */
@@ -691,26 +742,10 @@ function formatDuration(totalSeconds: number | null): string {
   transition: color 0.15s;
 }
 .path-icon-small:hover { color: #2563EB; }
+</style>
 
-/* Copy button — lightweight secondary action */
-.client-card :deep(.detail-header .el-button--primary) {
-  background: rgba(255, 255, 255, 0.38);
-  color: #64748B;
-  border: 1px solid rgba(226, 232, 240, 0.72);
-  box-shadow: none;
-  border-radius: 8px;
-  font-size: 12px;
-  padding: 2px 8px;
-  transition: all 0.18s ease;
-}
-.client-card :deep(.detail-header .el-button--primary:hover) {
-  color: #2563EB;
-  border-color: rgba(37, 99, 235, 0.35);
-  background: rgba(239, 246, 255, 0.72);
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.08);
-}
-.client-card :deep(.detail-header .el-button--primary:focus-visible) {
-  outline: 2px solid rgba(37, 99, 235, 0.45);
-  outline-offset: 2px;
+<style>
+.sm-popover {
+  max-width: min(520px, calc(100vw - 16px));
 }
 </style>

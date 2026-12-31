@@ -25,15 +25,4 @@ public final class MonitorTime {
     public static String format(LocalDateTime time) {
         return time == null ? null : time.format(FORMATTER);
     }
-
-    public static String maskId(String id) {
-        if (id == null) {
-            return "***";
-        }
-        String value = id.trim();
-        if (value.length() <= 2) {
-            return "***";
-        }
-        return value.substring(0, 2) + "***";
-    }
 }

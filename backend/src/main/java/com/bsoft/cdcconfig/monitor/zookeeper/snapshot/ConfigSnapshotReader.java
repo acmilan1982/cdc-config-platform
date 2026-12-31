@@ -26,7 +26,8 @@ public class ConfigSnapshotReader {
     private static final Logger log = LoggerFactory.getLogger(ConfigSnapshotReader.class);
 
     static final String SQL_CLIENTS =
-            "SELECT CLIENT_ID, DATA_SOURCE_ID, FG_ACTIVE FROM CDC_CLIENT_MULTIPLE WHERE FG_ACTIVE = '1'";
+            "SELECT CLIENT_ID, DATA_SOURCE_ID, FG_ACTIVE, CLIENT_DESC "
+                    + "FROM CDC_CLIENT_MULTIPLE WHERE FG_ACTIVE = '1'";
 
     static final String SQL_DATA_SOURCES =
             "SELECT DATA_SOURCE_ID, FG_ACTIVE, DATA_SOURCE_CATEGORY, DATA_SOURCE_NAME, DATA_SOURCE_ORG, "
@@ -63,7 +64,8 @@ public class ConfigSnapshotReader {
                     clients.add(new ConfigSnapshot.ClientRow(
                             rs.getString("CLIENT_ID"),
                             rs.getString("DATA_SOURCE_ID"),
-                            rs.getString("FG_ACTIVE")));
+                            rs.getString("FG_ACTIVE"),
+                            rs.getString("CLIENT_DESC")));
                 }
             }
 
@@ -105,7 +107,7 @@ public class ConfigSnapshotReader {
             rolledBack = true;
             return snapshot;
         } catch (Exception e) {
-            log.error("Config snapshot load failed: {}", e.getClass().getSimpleName());
+            log.error("Config snapshot load failed", e);
             throw new ConfigDataLoadException("配置数据加载失败", e);
         } finally {
             if (statement != null) {

@@ -265,7 +265,11 @@ class SourceModificationSchedulerTest {
         assertNull(rejected.getLatestModifiedTime());
         assertNull(rejected.getQueryEndedAt());
         assertEquals(FIXED_TIME, rejected.getFailedAt());
+        assertEquals(SourceModificationResult.FAILURE_STAGE_SUBMIT, rejected.getFailureStage());
         assertEquals("后台查询任务队列已满", rejected.getReason());
+        assertEquals("java.util.concurrent.RejectedExecutionException", rejected.getExceptionType());
+        assertNotNull(rejected.getStackTrace());
+        assertTrue(rejected.getStackTrace().contains("RejectedExecutionException"));
         assertEquals(1L, scheduler.getRejectCount());
         assertFalse(scheduler.isOccupied("S3"));
         assertEquals(rejected, scheduler.peekResult("S3"));
@@ -309,6 +313,8 @@ class SourceModificationSchedulerTest {
         assertEquals(FIXED_TIME, rejected.getFailedAt());
         assertNull(rejected.getQueryEndedAt());
         assertEquals(SourceModificationResult.STATUS_FAILED, rejected.getStatus());
+        assertEquals(SourceModificationResult.FAILURE_STAGE_SUBMIT, rejected.getFailureStage());
+        assertEquals("java.util.concurrent.RejectedExecutionException", rejected.getExceptionType());
         release.countDown();
     }
 
@@ -327,8 +333,12 @@ class SourceModificationSchedulerTest {
         assertNull(failed.getLatestModifiedTime());
         assertEquals(FIXED_TIME, failed.getQueryEndedAt());
         assertNull(failed.getFailedAt());
+        assertEquals(SourceModificationResult.FAILURE_STAGE_QUERY, failed.getFailureStage());
         assertEquals("查询执行失败", failed.getReason());
         assertFalse(failed.getReason().contains("SECRET"));
+        assertEquals("java.lang.RuntimeException", failed.getExceptionType());
+        assertEquals("boom SECRET password", failed.getExceptionMessage());
+        assertTrue(failed.getStackTrace().contains("java.lang.RuntimeException: boom SECRET password"));
         assertFalse(scheduler.isOccupied("S1"));
 
         when(task.execute(any(SourceTaskInput.class)))
@@ -355,7 +365,11 @@ class SourceModificationSchedulerTest {
         assertNull(failed.getLatestModifiedTime());
         assertEquals(FIXED_TIME, failed.getQueryEndedAt());
         assertNull(failed.getFailedAt());
+        assertEquals(SourceModificationResult.FAILURE_STAGE_QUERY, failed.getFailureStage());
         assertEquals("查询执行失败", failed.getReason());
+        assertNull(failed.getExceptionType());
+        assertNull(failed.getExceptionMessage());
+        assertNull(failed.getStackTrace());
         assertFalse(scheduler.isOccupied("S1"));
     }
 
@@ -409,7 +423,8 @@ class SourceModificationSchedulerTest {
                     case 2:
                         return SourceModificationResult.success(null, "E2");
                     case 3:
-                        return SourceModificationResult.failedAttempted("查询执行失败", "E3");
+                        return SourceModificationResult.failedAttempted(
+                                SourceModificationResult.FAILURE_STAGE_QUERY, "查询执行失败", "E3", null);
                     default:
                         return SourceModificationResult.success("T4", "E4");
                 }
@@ -468,8 +483,12 @@ class SourceModificationSchedulerTest {
             assertNull(result.getLatestModifiedTime());
             assertNull(result.getQueryEndedAt());
             assertEquals(FIXED_TIME, result.getFailedAt());
+            assertEquals(SourceModificationResult.FAILURE_STAGE_SUBMIT, result.getFailureStage());
             assertEquals("后台查询任务提交失败", result.getReason());
             assertFalse(result.getReason().contains("SECRET"));
+            assertEquals("java.lang.IllegalStateException", result.getExceptionType());
+            assertEquals("executor unavailable SECRET", result.getExceptionMessage());
+            assertTrue(result.getStackTrace().contains("java.lang.IllegalStateException: executor unavailable SECRET"));
             assertEquals(1L, scheduler.getRejectCount());
             assertFalse(scheduler.isOccupied("S1"));
             assertSame(result, scheduler.peekResult("S1"));
@@ -480,11 +499,11 @@ class SourceModificationSchedulerTest {
     }
 
     @Test
-    void shouldCacheMaskedParseFailedResultWithoutRawTableLeak() {
+    void shouldCacheRawParseFailedResultWithoutMasking() {
         SourceModificationTask task = mock(SourceModificationTask.class);
         when(task.execute(any(SourceTaskInput.class))).thenReturn(
                 SourceModificationResult.parseFailed("2026-12-29 10:00:00", Collections.singletonList(
-                        buildError("***.***.***", "E28", "表项前缀与源库 ID 不匹配"))));
+                        buildError("S2.SECRET_SCHEMA.SECRET_TABLE", "E28", "表项前缀与源库 ID 不匹配"))));
         SourceModificationScheduler scheduler = newSinglePoolScheduler(task);
         SourceTaskInput input = input("S1", "S2.SECRET_SCHEMA.SECRET_TABLE");
 
@@ -495,9 +514,13 @@ class SourceModificationSchedulerTest {
         assertNull(cached.getLatestModifiedTime());
         assertNull(cached.getQueryEndedAt());
         assertEquals("2026-12-29 10:00:00", cached.getFailedAt());
+        assertNull(cached.getFailureStage());
+        assertNull(cached.getExceptionType());
+        assertNull(cached.getExceptionMessage());
+        assertNull(cached.getStackTrace());
         assertEquals(1, cached.getErrors().size());
-        assertEquals("***.***.***", cached.getErrors().get(0).getExcerpt());
-        assertFalse(cached.getErrors().get(0).getExcerpt().contains("SECRET"));
+        assertEquals("S2.SECRET_SCHEMA.SECRET_TABLE", cached.getErrors().get(0).getExcerpt());
+        assertTrue(cached.getErrors().get(0).getExcerpt().contains("SECRET"));
         assertSame(cached, scheduler.getOrSchedule(input));
     }
 

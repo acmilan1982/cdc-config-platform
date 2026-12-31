@@ -51,6 +51,7 @@ class ConfigSnapshotReaderTest {
         when(clientRs.getString("CLIENT_ID")).thenReturn("hosp-006");
         when(clientRs.getString("DATA_SOURCE_ID")).thenReturn("S1,S2");
         when(clientRs.getString("FG_ACTIVE")).thenReturn("1");
+        when(clientRs.getString("CLIENT_DESC")).thenReturn("院区描述");
 
         when(sourceRs.next()).thenReturn(true, false);
         when(sourceRs.getString("DATA_SOURCE_ID")).thenReturn("S1");
@@ -81,6 +82,7 @@ class ConfigSnapshotReaderTest {
         assertEquals("hosp-006", snapshot.getClients().get(0).getClientId());
         assertEquals("S1,S2", snapshot.getClients().get(0).getDataSourceId());
         assertEquals("1", snapshot.getClients().get(0).getFgActive());
+        assertEquals("院区描述", snapshot.getClients().get(0).getClientDesc());
         assertEquals(1, snapshot.getDataSources().size());
         assertEquals("S1", snapshot.getDataSources().get(0).getId());
         assertEquals("SOURCE", snapshot.getDataSources().get(0).getCategory());
@@ -136,7 +138,8 @@ class ConfigSnapshotReaderTest {
             assertFalse(sql.toUpperCase().contains("UPDATE"), sql);
             assertFalse(sql.toUpperCase().contains("DELETE"), sql);
         }
-        assertTrue(ConfigSnapshotReader.SQL_CLIENTS.startsWith("SELECT CLIENT_ID, DATA_SOURCE_ID, FG_ACTIVE FROM CDC_CLIENT_MULTIPLE"));
+        assertTrue(ConfigSnapshotReader.SQL_CLIENTS.startsWith(
+                "SELECT CLIENT_ID, DATA_SOURCE_ID, FG_ACTIVE, CLIENT_DESC FROM CDC_CLIENT_MULTIPLE"));
         assertTrue(ConfigSnapshotReader.SQL_DATA_SOURCES.startsWith(
                 "SELECT DATA_SOURCE_ID, FG_ACTIVE, DATA_SOURCE_CATEGORY, DATA_SOURCE_NAME, DATA_SOURCE_ORG, "
                         + "DATA_SOURCE_TYPE, DATA_SOURCE_HOST, DATA_SOURCE_PORT, DATA_SOURCE_SERVICE_NAME, "

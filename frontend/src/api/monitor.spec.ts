@@ -16,6 +16,7 @@ function okClients(): ApiResponse<ZooKeeperClientMonitorResponse> {
       selectionReset: false,
       warnings: [],
       clientOptions: ['hosp-006', 'hosp-007'],
+      clientDescriptions: {},
       appliedClientIds: [],
       clients: []
     }

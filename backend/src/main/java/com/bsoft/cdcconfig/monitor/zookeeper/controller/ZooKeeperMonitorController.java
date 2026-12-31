@@ -75,7 +75,7 @@ public class ZooKeeperMonitorController {
 
     @ExceptionHandler(ConfigDataLoadException.class)
     public ResponseEntity<ApiResponse<Void>> handleConfigDataLoadException(ConfigDataLoadException e) {
-        log.warn("ZK monitor config data load failed: {}", e.getClass().getSimpleName());
+        log.warn("ZK monitor config data load failed", e);
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .cacheControl(CacheControl.noStore())
                 .body(ApiResponse.fail(50301, "配置数据加载失败"));
@@ -83,7 +83,7 @@ public class ZooKeeperMonitorController {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpectedException(Exception e) {
-        log.error("ZK monitor unexpected error: {}", e.getClass().getSimpleName());
+        log.error("ZK monitor unexpected error", e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .cacheControl(CacheControl.noStore())
                 .body(ApiResponse.fail(500, "服务器内部错误"));
@@ -106,7 +106,7 @@ public class ZooKeeperMonitorController {
                 health.setErrorMessage("ZooKeeper 未连接");
             }
         } catch (Exception e) {
-            log.warn("ZK health check failed: {}", e.getClass().getSimpleName());
+            log.warn("ZK health check failed", e);
             health.setConnected(false);
             health.setErrorMessage(e.getMessage());
         }

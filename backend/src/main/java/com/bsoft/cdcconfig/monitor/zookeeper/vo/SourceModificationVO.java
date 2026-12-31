@@ -17,6 +17,10 @@ public class SourceModificationVO {
     private String queryEndedAt;
     private String failedAt;
     private String reason;
+    private String failureStage;
+    private String exceptionType;
+    private String exceptionMessage;
+    private String stackTrace;
     private List<SourceModificationErrorVO> errors;
 
     public SourceModificationVO() {
@@ -61,6 +65,38 @@ public class SourceModificationVO {
 
     public void setReason(String reason) {
         this.reason = reason;
+    }
+
+    public String getFailureStage() {
+        return failureStage;
+    }
+
+    public void setFailureStage(String failureStage) {
+        this.failureStage = failureStage;
+    }
+
+    public String getExceptionType() {
+        return exceptionType;
+    }
+
+    public void setExceptionType(String exceptionType) {
+        this.exceptionType = exceptionType;
+    }
+
+    public String getExceptionMessage() {
+        return exceptionMessage;
+    }
+
+    public void setExceptionMessage(String exceptionMessage) {
+        this.exceptionMessage = exceptionMessage;
+    }
+
+    public String getStackTrace() {
+        return stackTrace;
+    }
+
+    public void setStackTrace(String stackTrace) {
+        this.stackTrace = stackTrace;
     }
 
     public List<SourceModificationErrorVO> getErrors() {

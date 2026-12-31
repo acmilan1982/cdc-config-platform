@@ -68,7 +68,12 @@ class ZooKeeperMonitorServiceTest {
     }
 
     private static ConfigSnapshot.ClientRow clientRow(String clientId, String dataSourceId, String active) {
-        return new ConfigSnapshot.ClientRow(clientId, dataSourceId, active);
+        return new ConfigSnapshot.ClientRow(clientId, dataSourceId, active, null);
+    }
+
+    private static ConfigSnapshot.ClientRow clientRow(String clientId, String dataSourceId, String active,
+                                                      String clientDesc) {
+        return new ConfigSnapshot.ClientRow(clientId, dataSourceId, active, clientDesc);
     }
 
     private static ConfigSnapshot.DataSourceRow sourceRow(String id, String active, String category, String name,
@@ -177,6 +182,7 @@ class ZooKeeperMonitorServiceTest {
         assertFalse(response.getSelectionReset());
         assertTrue(response.getWarnings().isEmpty());
         assertTrue(response.getClientOptions().isEmpty());
+        assertTrue(response.getClientDescriptions().isEmpty());
         assertTrue(response.getAppliedClientIds().isEmpty());
         assertTrue(response.getClients().isEmpty());
         verify(snapshotReader, times(1)).read();
@@ -778,34 +784,32 @@ class ZooKeeperMonitorServiceTest {
     }
 
     @Test
-    void shouldSanitizeClientAndJobStatusTextBeforeResponseSerialization() throws Exception {
+    void shouldPreserveRawClientAndJobDiagnosticsInResponse() throws Exception {
         givenSnapshot(
                 new ConfigSnapshot.ClientRow[]{clientRow("C1", "S1", "1")},
                 new ConfigSnapshot.DataSourceRow[]{source("S1", "机构1", "源库1")},
                 null);
-        String secondSecretPassword = "SecondTestPwd#2026";
-        String secretUser = "secretUser";
-        String secretHost = "10.20.30.40";
-        String secretService = "PRODSVC";
-        String secretTable = "SECRET_TABLE";
-        String secretColumn = "SECRET_COLUMN";
-        String secretStackClass = "InternalWorker";
+        String rawPassword = "SecondTestPwd#2026";
+        String rawHost = "10.20.30.40";
+        String rawService = "PRODSVC";
+        String rawTable = "SECRET_TABLE";
+        String rawStackClass = "InternalWorker";
         String normalDiagnostic = "正常诊断：归档日志空间不足，请尽快处理。";
         String clientBase = clientPath("C1");
         zkClient.existsResults.put(clientBase + "/alive", true);
         zkClient.dataResults.put(clientBase + "/ip", "{\"ip\":\"10.0.0.9\"}");
         Map<String, String> clientStatus = new HashMap<>();
         clientStatus.put("code", "500");
-        clientStatus.put("description", "连接失败 password=" + secondSecretPassword
-                + " jdbc:oracle:thin:@//" + secretHost + ":1521/" + secretService);
+        clientStatus.put("description", "连接失败 password=" + rawPassword
+                + " jdbc:oracle:thin:@//" + rawHost + ":1521/" + rawService);
         clientStatus.put("updateTime", "2026-12-29 09:00:00");
-        clientStatus.put("detailInfo", "java.sql.SQLException: ORA-00257: archiver error\n"
-                + "\tat com.bsoft.secret." + secretStackClass + ".run(InternalWorker.java:123)\n"
-                + "连接串 jdbc:oracle:thin:@//" + secretHost + ":1521/" + secretService
-                + "?user=" + secretUser + "\n"
-                + "执行 SQL: SELECT " + secretColumn + " FROM " + secretTable
-                + " WHERE PASSWORD='" + secondSecretPassword + "'\n"
-                + normalDiagnostic);
+        String clientDetail = "java.sql.SQLException: ORA-00257: archiver error\n"
+                + "\tat com.bsoft.secret." + rawStackClass + ".run(InternalWorker.java:123)\n"
+                + "连接串 jdbc:oracle:thin:@//" + rawHost + ":1521/" + rawService + "\n"
+                + "执行 SQL: SELECT SECRET_COLUMN FROM " + rawTable
+                + " WHERE PASSWORD='" + rawPassword + "'\n"
+                + normalDiagnostic;
+        clientStatus.put("detailInfo", clientDetail);
         ObjectMapper objectMapper = new ObjectMapper();
         zkClient.dataResults.put(clientBase + "/status", objectMapper.writeValueAsString(clientStatus));
 
@@ -813,15 +817,12 @@ class ZooKeeperMonitorServiceTest {
         zkClient.existsResults.put(jobBase + "/alive", true);
         Map<String, String> jobStatus = new HashMap<>();
         jobStatus.put("code", "500");
-        jobStatus.put("description", "任务连接失败 password=" + secondSecretPassword
-                + " jdbc:oracle:thin:@//" + secretHost + ":1521/" + secretService);
-        jobStatus.put("detailInfo", "java.sql.SQLException: ORA-00257: archiver error\n"
-                + "\tat com.bsoft.secret." + secretStackClass + ".run(InternalWorker.java:456)\n"
-                + "连接串 jdbc:oracle:thin:@//" + secretHost + ":1521/" + secretService
-                + "?user=" + secretUser + "\n"
-                + "执行 SQL: SELECT " + secretColumn + " FROM " + secretTable
-                + " WHERE PASSWORD='" + secondSecretPassword + "'\n"
-                + normalDiagnostic);
+        jobStatus.put("description", "任务连接失败 password=" + rawPassword
+                + " jdbc:oracle:thin:@//" + rawHost + ":1521/" + rawService);
+        String jobDetail = "java.sql.SQLException: ORA-00257: archiver error\n"
+                + "\tat com.bsoft.secret." + rawStackClass + ".run(InternalWorker.java:456)\n"
+                + normalDiagnostic;
+        jobStatus.put("detailInfo", jobDetail);
         zkClient.dataResults.put(jobBase + "/status", objectMapper.writeValueAsString(jobStatus));
         zkClient.dataResults.put(jobBase, "{\"dataSourceOrg\":\"机构A\"}");
         zkClient.dataResults.put(jobBase + "/scn",
@@ -830,29 +831,49 @@ class ZooKeeperMonitorServiceTest {
         ZooKeeperClientMonitorResponse response = service.getClients();
         String serialized = objectMapper.writeValueAsString(response);
 
-        for (String secret : Arrays.asList(secondSecretPassword, secretUser, secretHost, secretService,
-                secretTable, secretColumn, secretStackClass, "jdbc:", "SELECT ", "InternalWorker.java")) {
-            assertFalse(serialized.contains(secret), "leaked: " + secret);
-        }
         assertTrue(serialized.contains("ORA-00257"));
-        assertTrue(serialized.contains(normalDiagnostic));
+        assertTrue(serialized.contains("InternalWorker.java"));
+        assertTrue(serialized.contains(rawPassword));
+        assertTrue(serialized.contains(rawHost));
 
         ZooKeeperClientVO client = clientByName(response, "C1");
-        assertNotNull(client.getDetailInfo());
-        assertFalse(client.getDetailInfo().contains(secondSecretPassword));
-        assertTrue(client.getDetailInfo().contains(normalDiagnostic));
-        assertFalse(client.getStatusMessage().contains(secondSecretPassword));
-        assertFalse(client.getStatusMessage().contains(secretHost));
-        assertTrue(client.getStatusMessage().contains("连接失败"));
+        assertEquals(clientDetail, client.getDetailInfo());
+        assertEquals(clientStatus.get("description"), client.getStatusMessage());
 
         ZooKeeperJobVO job = jobByName(client, "S1");
-        assertNotNull(job.getDetailInfo());
-        assertFalse(job.getDetailInfo().contains(secondSecretPassword));
-        assertTrue(job.getDetailInfo().contains(normalDiagnostic));
-        assertFalse(job.getStatusMessage().contains(secondSecretPassword));
-        assertFalse(job.getStatusMessage().contains(secretHost));
-        assertTrue(job.getStatusMessage().contains("任务连接失败"));
+        assertEquals(jobDetail, job.getDetailInfo());
+        assertEquals(jobStatus.get("description"), job.getStatusMessage());
         assertEquals("12345", job.getScn());
+    }
+
+    @Test
+    void shouldExposeRawDescriptionsForAllEnabledCandidatesIndependentOfFilter() {
+        givenSnapshot(
+                new ConfigSnapshot.ClientRow[]{
+                        clientRow("C2", "S1", "1", " 院区 B <script>alert(1)</script> "),
+                        clientRow("C1", "S1", "1", null),
+                        clientRow("C3", "S1", "1", "   "),
+                        clientRow("C1", "S2", "1", "重复启用行描述"),
+                        clientRow("C4", "S1", "0", "停用行描述"),
+                        clientRow("bad/id", "S1", "1", "特殊ID描述"),
+                        clientRow(" ", "S1", "1", "空白ID描述")},
+                new ConfigSnapshot.DataSourceRow[]{source("S1", "机构1", "源库1")},
+                null);
+        givenQuietClient("C2");
+        zkClient.existsResults.put(clientPath("C2") + "/alive", false);
+
+        ZooKeeperClientMonitorResponse response = service.getClients(Collections.singletonList("C2"));
+
+        assertEquals(Collections.singletonList("C2"), response.getAppliedClientIds());
+        assertTrue(response.getClientOptions().containsAll(Arrays.asList("C1", "C2", "C3", "bad/id")));
+        assertEquals(4, response.getClientDescriptions().size());
+        assertEquals(" 院区 B <script>alert(1)</script> ", response.getClientDescriptions().get("C2"));
+        assertTrue(response.getClientDescriptions().containsKey("C1"));
+        assertNull(response.getClientDescriptions().get("C1"));
+        assertEquals("   ", response.getClientDescriptions().get("C3"));
+        assertEquals("特殊ID描述", response.getClientDescriptions().get("bad/id"));
+        assertFalse(response.getClientDescriptions().containsKey("C4"));
+        assertFalse(response.getClientDescriptions().containsKey(" "));
     }
 
     @Test

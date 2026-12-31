@@ -5,13 +5,20 @@ export type SourceModificationStatus =
   | 'PARSE_FAILED'
   | 'FAILED'
 
+export type SourceModificationFailureStage =
+  | 'CONFIG'
+  | 'SUBMIT'
+  | 'CONNECT'
+  | 'QUERY'
+  | 'UNKNOWN'
+
 export interface SourceModificationErrorVO {
   sourceId: string
   subscriptionId: string
   field: string
   position: number | null
   code: string
-  excerpt: string
+  excerpt: string | null
   reason: string
 }
 
@@ -21,6 +28,10 @@ export interface SourceModificationVO {
   queryEndedAt: string | null
   failedAt: string | null
   reason: string | null
+  failureStage: SourceModificationFailureStage | null
+  exceptionType: string | null
+  exceptionMessage: string | null
+  stackTrace: string | null
   errors: SourceModificationErrorVO[]
 }
 
@@ -40,6 +51,11 @@ export interface ZooKeeperJobVO {
   readStatus: string
   warnings: string[] | null
   sourceModification: SourceModificationVO | null
+}
+
+export interface SourceModificationDetailSnapshot {
+  jobName: string
+  sourceModification: SourceModificationVO
 }
 
 export interface ZooKeeperClientVO {
@@ -67,6 +83,7 @@ export interface ZooKeeperClientMonitorResponse {
   selectionReset: boolean
   warnings: string[]
   clientOptions: string[]
+  clientDescriptions: Record<string, string | null>
   appliedClientIds: string[]
   clients: ZooKeeperClientVO[]
 }

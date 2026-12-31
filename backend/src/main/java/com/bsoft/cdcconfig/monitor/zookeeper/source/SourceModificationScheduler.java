@@ -84,7 +84,7 @@ public class SourceModificationScheduler {
         if (occupiedHolder[0]) {
             dedupCount.incrementAndGet();
             log.debug("source-modification dedup source={} queueDepth={}",
-                    MonitorTime.maskId(sourceId), executor.getQueue().size());
+                    sourceId, executor.getQueue().size());
             return previousHolder[0] != null ? previousHolder[0] : SourceModificationResult.pending();
         }
 
@@ -96,23 +96,22 @@ public class SourceModificationScheduler {
         } catch (RejectedExecutionException e) {
             rejectCount.incrementAndGet();
             SourceModificationResult failure = SourceModificationResult.failedPreAttempt(
-                    QUEUE_FULL_REASON, currentTime());
+                    SourceModificationResult.FAILURE_STAGE_SUBMIT, QUEUE_FULL_REASON, currentTime(), e);
             finishSlot(sourceId, token, failure);
             log.warn("source-modification submit rejected source={} queueDepth={}",
-                    MonitorTime.maskId(sourceId), executor.getQueue().size());
+                    sourceId, executor.getQueue().size(), e);
             return failure;
         } catch (RuntimeException e) {
             rejectCount.incrementAndGet();
             SourceModificationResult failure = SourceModificationResult.failedPreAttempt(
-                    SUBMIT_FAILED_REASON, currentTime());
+                    SourceModificationResult.FAILURE_STAGE_SUBMIT, SUBMIT_FAILED_REASON, currentTime(), e);
             finishSlot(sourceId, token, failure);
-            log.warn("source-modification submit failed source={} error={}",
-                    MonitorTime.maskId(sourceId), e.getClass().getSimpleName());
+            log.warn("source-modification submit failed source={}", sourceId, e);
             return failure;
         }
 
         log.debug("source-modification scheduled source={} queueDepth={}",
-                MonitorTime.maskId(sourceId), executor.getQueue().size());
+                sourceId, executor.getQueue().size());
         return previous != null ? previous : SourceModificationResult.pending();
     }
 
@@ -226,17 +225,21 @@ public class SourceModificationScheduler {
         @Override
         public void run() {
             SourceModificationResult result = null;
+            Throwable failure = null;
             try {
                 result = task.execute(input);
             } catch (Throwable t) {
-                log.warn("source-modification task failed source={} error={}",
-                        MonitorTime.maskId(sourceId), t.getClass().getSimpleName());
+                failure = t;
+                log.warn("source-modification task failed source={}", sourceId, t);
             } finally {
                 if (result == null) {
                     try {
-                        result = SourceModificationResult.failedAttempted("查询执行失败", currentTime());
+                        result = SourceModificationResult.failedAttempted(
+                                SourceModificationResult.FAILURE_STAGE_QUERY, "查询执行失败",
+                                currentTime(), failure);
                     } catch (Throwable ignored) {
-                        result = SourceModificationResult.failedAttempted("查询执行失败", null);
+                        result = SourceModificationResult.failedAttempted(
+                                SourceModificationResult.FAILURE_STAGE_QUERY, "查询执行失败", null, failure);
                     }
                 }
                 finishSlot(sourceId, token, result);

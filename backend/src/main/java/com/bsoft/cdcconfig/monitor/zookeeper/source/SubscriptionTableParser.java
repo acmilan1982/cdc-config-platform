@@ -11,7 +11,7 @@ import java.util.Map;
 
 /**
  * 订阅表原文严格解析（E24、E27～E29）。逐记录按英文逗号保留空段切分，
- * 先赋从 1 开始的原位置再去首尾空格并跳过空项；收集全部错误；
+ * 先赋从 1 开始的原位置再去首尾空格并跳过空项；收集全部错误并保留原始错误项；
  * 全部合法后按 (Schema, 表名) 原始大小写二元组去重。
  */
 public final class SubscriptionTableParser {
@@ -47,13 +47,14 @@ public final class SubscriptionTableParser {
                                     List<SourceModificationErrorVO> errors,
                                     Map<String, TablePair> pairs) {
         if (rawTable == null) {
-            errors.add(error(sourceId, subscriptionId, null, "E24", "", "订阅表清单为空"));
+            errors.add(error(sourceId, subscriptionId, null, "E24", null, "订阅表清单为空"));
             return;
         }
         String[] rawItems = rawTable.split(",", -1);
         boolean hasNonEmptyItem = false;
         for (int i = 0; i < rawItems.length; i++) {
-            String item = rawItems[i].trim();
+            String rawItem = rawItems[i];
+            String item = rawItem.trim();
             if (item.isEmpty()) {
                 continue;
             }
@@ -61,26 +62,23 @@ public final class SubscriptionTableParser {
             int position = i + 1;
             String[] parts = item.split("\\.", -1);
             if (parts.length != 3) {
-                errors.add(error(sourceId, subscriptionId, position, "E27",
-                        maskExcerpt(sourceId, item), "源表格式错误，应为源库ID.Schema.表名"));
+                errors.add(error(sourceId, subscriptionId, position, "E27", rawItem,
+                        "源表格式错误，应为源库ID.Schema.表名"));
                 continue;
             }
             if (!parts[0].trim().equals(sourceId)) {
-                errors.add(error(sourceId, subscriptionId, position, "E28",
-                        maskExcerpt(sourceId, item), "表项前缀与源库 ID 不匹配"));
+                errors.add(error(sourceId, subscriptionId, position, "E28", rawItem,
+                        "表项前缀与源库 ID 不匹配"));
                 continue;
             }
             String schema = parts[1].trim();
             String table = parts[2].trim();
             if (schema.isEmpty() && table.isEmpty()) {
-                errors.add(error(sourceId, subscriptionId, position, "E29",
-                        maskExcerpt(sourceId, item), "缺少 Schema 和表名"));
+                errors.add(error(sourceId, subscriptionId, position, "E29", rawItem, "缺少 Schema 和表名"));
             } else if (schema.isEmpty()) {
-                errors.add(error(sourceId, subscriptionId, position, "E29",
-                        maskExcerpt(sourceId, item), "缺少 Schema"));
+                errors.add(error(sourceId, subscriptionId, position, "E29", rawItem, "缺少 Schema"));
             } else if (table.isEmpty()) {
-                errors.add(error(sourceId, subscriptionId, position, "E29",
-                        maskExcerpt(sourceId, item), "缺少表名"));
+                errors.add(error(sourceId, subscriptionId, position, "E29", rawItem, "缺少表名"));
             } else {
                 String key = schema.length() + ":" + schema + ":" + table;
                 if (!pairs.containsKey(key)) {
@@ -89,7 +87,7 @@ public final class SubscriptionTableParser {
             }
         }
         if (!hasNonEmptyItem) {
-            errors.add(error(sourceId, subscriptionId, null, "E24", "", "订阅表清单为空"));
+            errors.add(error(sourceId, subscriptionId, null, "E24", rawTable, "订阅表清单为空"));
         }
     }
 
@@ -97,56 +95,6 @@ public final class SubscriptionTableParser {
                                                    String code, String excerpt, String reason) {
         return new SourceModificationErrorVO(sourceId, subscriptionId, FIELD_DATA_SOURCE_TABLE,
                 position, code, excerpt, reason);
-    }
-
-    /**
-     * 仅回显确认为当前源库 ID 的首段与空段结构，其余非空段以 *** 脱敏。
-     * 无点号、陌生前缀、换行/控制字符或无法辨识的输入不整段回显。
-     * 例：S.H. -> S.***.；S1.INVALID -> S1.***；S2.H.T -> ***.***.***。
-     */
-    static String maskExcerpt(String sourceId, String item) {
-        if (item == null || item.indexOf('.') < 0 || hasLineBreakOrControl(item)) {
-            return "***";
-        }
-        String safeSourceId = safeSourceId(sourceId);
-        String[] parts = item.split("\\.", -1);
-        StringBuilder builder = new StringBuilder();
-        for (int i = 0; i < parts.length; i++) {
-            if (i > 0) {
-                builder.append('.');
-            }
-            if (i == 0) {
-                if (parts[0].isEmpty()) {
-                    continue;
-                }
-                if (safeSourceId != null && parts[0].trim().equals(safeSourceId)) {
-                    builder.append(safeSourceId);
-                } else {
-                    builder.append("***");
-                }
-            } else if (!parts[i].isEmpty()) {
-                builder.append("***");
-            }
-        }
-        return builder.toString();
-    }
-
-    private static String safeSourceId(String sourceId) {
-        if (sourceId == null || sourceId.trim().isEmpty() || hasLineBreakOrControl(sourceId)
-                || sourceId.indexOf('.') >= 0) {
-            return null;
-        }
-        return sourceId.trim();
-    }
-
-    private static boolean hasLineBreakOrControl(String value) {
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            if (c == '\r' || c == '\n' || Character.isISOControl(c)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     public static final class ParseOutcome {

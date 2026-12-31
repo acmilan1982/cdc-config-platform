@@ -100,6 +100,10 @@ class SourceModificationTaskTest {
         assertNull(result.getQueryEndedAt());
         assertNull(result.getFailedAt());
         assertNull(result.getReason());
+        assertNull(result.getFailureStage());
+        assertNull(result.getExceptionType());
+        assertNull(result.getExceptionMessage());
+        assertNull(result.getStackTrace());
         assertTrue(result.getErrors().isEmpty());
         verifyNoInteractions(connectionFactory);
 
@@ -119,6 +123,10 @@ class SourceModificationTaskTest {
         assertNull(result.getQueryEndedAt());
         assertEquals(FIXED_TIME, result.getFailedAt());
         assertNull(result.getReason());
+        assertNull(result.getFailureStage());
+        assertNull(result.getExceptionType());
+        assertNull(result.getExceptionMessage());
+        assertNull(result.getStackTrace());
         assertEquals(1, result.getErrors().size());
         SourceModificationErrorVO error = result.getErrors().get(0);
         assertEquals("S1", error.getSourceId());
@@ -126,7 +134,7 @@ class SourceModificationTaskTest {
         assertEquals("DATA_SOURCE_TABLE", error.getField());
         assertEquals(Integer.valueOf(1), error.getPosition());
         assertEquals("E29", error.getCode());
-        assertEquals("S1..***", error.getExcerpt());
+        assertEquals("S1..BAD", error.getExcerpt());
         assertEquals("缺少 Schema", error.getReason());
         verifyNoInteractions(connectionFactory);
     }
@@ -143,6 +151,10 @@ class SourceModificationTaskTest {
         assertNull(result.getLatestModifiedTime());
         assertNull(result.getQueryEndedAt());
         assertEquals(FIXED_TIME, result.getFailedAt());
+        assertEquals(SourceModificationResult.FAILURE_STAGE_CONFIG, result.getFailureStage());
+        assertNull(result.getExceptionType());
+        assertNull(result.getExceptionMessage());
+        assertNull(result.getStackTrace());
         assertTrue(result.getErrors().isEmpty());
         verifyNoInteractions(connectionFactory);
     }
@@ -185,6 +197,8 @@ class SourceModificationTaskTest {
             assertEquals(SourceModificationResult.STATUS_FAILED, result.getStatus());
             assertEquals(FIXED_TIME, result.getQueryEndedAt());
             assertNull(result.getFailedAt());
+            assertEquals(SourceModificationResult.FAILURE_STAGE_CONNECT, result.getFailureStage());
+            assertNotNull(result.getExceptionType());
             assertFalse(result.getReason().contains("端口缺失或无效"), "port " + port);
         }
 
@@ -198,6 +212,9 @@ class SourceModificationTaskTest {
             assertTrue(result.getReason().contains("端口缺失或无效"), "port " + port);
             assertNull(result.getQueryEndedAt(), "port " + port);
             assertEquals(FIXED_TIME, result.getFailedAt(), "port " + port);
+            assertEquals(SourceModificationResult.FAILURE_STAGE_CONFIG, result.getFailureStage(), "port " + port);
+            assertNull(result.getExceptionType(), "port " + port);
+            assertNull(result.getStackTrace(), "port " + port);
         }
         verifyNoInteractions(factory);
     }
@@ -492,7 +509,12 @@ class SourceModificationTaskTest {
             assertNull(result.getLatestModifiedTime(), invalidValue);
             assertEquals(FIXED_TIME, result.getQueryEndedAt(), invalidValue);
             assertNull(result.getFailedAt(), invalidValue);
+            assertEquals(SourceModificationResult.FAILURE_STAGE_QUERY, result.getFailureStage(), invalidValue);
             assertEquals("源库返回时间格式无效", result.getReason(), invalidValue);
+            assertEquals("java.time.format.DateTimeParseException", result.getExceptionType(), invalidValue);
+            assertNotNull(result.getExceptionMessage(), invalidValue);
+            assertTrue(result.getStackTrace().contains("Caused by")
+                    || result.getStackTrace().contains("DateTimeParseException"), invalidValue);
             assertFalse(result.getReason().contains(invalidValue), invalidValue);
             assertTrue(result.getErrors().isEmpty(), invalidValue);
             verify(fixture.preparedStatement).close();
@@ -546,9 +568,13 @@ class SourceModificationTaskTest {
         assertNull(result.getLatestModifiedTime());
         assertEquals(FIXED_TIME, result.getQueryEndedAt());
         assertNull(result.getFailedAt());
+        assertEquals(SourceModificationResult.FAILURE_STAGE_QUERY, result.getFailureStage());
         assertEquals("源库返回时间格式无效", result.getReason());
         assertFalse(result.getReason().contains("SECRET"));
         assertFalse(result.getReason().contains("2025-02-29"));
+        assertEquals("java.time.format.DateTimeParseException", result.getExceptionType());
+        assertTrue(result.getExceptionMessage().contains("SECRET-INVALID-2025-02-29 00:00:00"));
+        assertTrue(result.getStackTrace().contains("DateTimeParseException"));
         verify(connection, times(2)).prepareStatement(anyString());
         verifyNoInteractions(ps3);
         verify(rs1).close();
@@ -562,7 +588,7 @@ class SourceModificationTaskTest {
     }
 
     @Test
-    void shouldReturnSafeParseFailedWithZeroConnectionAndKeepOtherSourceUnaffected() throws Exception {
+    void shouldReturnRawParseFailedWithZeroConnectionAndKeepOtherSourceUnaffected() throws Exception {
         SourceModificationResult bad = task.execute(input("S1",
                 "OtherPrefix.SecretSchema.SecretTable,SecretNoDot"));
 
@@ -571,11 +597,15 @@ class SourceModificationTaskTest {
         assertNull(bad.getQueryEndedAt());
         assertEquals(FIXED_TIME, bad.getFailedAt());
         assertNull(bad.getReason());
+        assertNull(bad.getFailureStage());
+        assertNull(bad.getExceptionType());
+        assertNull(bad.getExceptionMessage());
+        assertNull(bad.getStackTrace());
         assertEquals(2, bad.getErrors().size());
-        assertEquals("***.***.***", bad.getErrors().get(0).getExcerpt());
-        assertEquals("***", bad.getErrors().get(1).getExcerpt());
+        assertEquals("OtherPrefix.SecretSchema.SecretTable", bad.getErrors().get(0).getExcerpt());
+        assertEquals("SecretNoDot", bad.getErrors().get(1).getExcerpt());
         for (SourceModificationErrorVO error : bad.getErrors()) {
-            assertFalse(error.getExcerpt().contains("Secret"));
+            assertTrue(error.getExcerpt().contains("Secret"));
             assertFalse(error.getReason().contains("Secret"));
         }
         verifyNoInteractions(connectionFactory);
@@ -615,8 +645,13 @@ class SourceModificationTaskTest {
         assertNull(result.getLatestModifiedTime());
         assertEquals(FIXED_TIME, result.getQueryEndedAt());
         assertNull(result.getFailedAt());
+        assertEquals(SourceModificationResult.FAILURE_STAGE_QUERY, result.getFailureStage());
         assertEquals("权限不足（ORA-01031）", result.getReason());
         assertFalse(result.getReason().contains("insufficient"));
+        assertEquals("java.sql.SQLException", result.getExceptionType());
+        assertEquals("ORA-01031: insufficient privileges", result.getExceptionMessage());
+        assertTrue(result.getStackTrace().contains("java.sql.SQLException"));
+        assertTrue(result.getStackTrace().contains("ORA-01031: insufficient privileges"));
         verify(connection, times(2)).prepareStatement(anyString());
         verifyNoInteractions(ps3);
         verify(ps1).close();
@@ -653,9 +688,14 @@ class SourceModificationTaskTest {
         assertNull(result.getLatestModifiedTime());
         assertNull(result.getFailedAt());
         assertEquals(FIXED_TIME, result.getQueryEndedAt());
+        assertEquals(SourceModificationResult.FAILURE_STAGE_CONNECT, result.getFailureStage());
         assertEquals(expectedReason, result.getReason());
         assertFalse(result.getReason().contains("SECRET"));
         assertFalse(result.getReason().contains("secret"));
+        assertEquals(error.getClass().getName(), result.getExceptionType());
+        assertEquals(error.getMessage(), result.getExceptionMessage());
+        assertTrue(result.getStackTrace().contains(error.getClass().getName()));
+        assertTrue(result.getStackTrace().contains("at "));
         assertTrue(result.getErrors().isEmpty());
     }
 
@@ -667,10 +707,14 @@ class SourceModificationTaskTest {
         SourceModificationResult result = task.execute(input("S1", "S1.HIS.T"));
 
         assertEquals(SourceModificationResult.STATUS_FAILED, result.getStatus());
+        assertEquals(SourceModificationResult.FAILURE_STAGE_CONNECT, result.getFailureStage());
         assertEquals("源库连接失败", result.getReason());
         assertEquals(FIXED_TIME, result.getQueryEndedAt());
         assertNull(result.getFailedAt());
         assertNull(result.getLatestModifiedTime());
+        assertNull(result.getExceptionType());
+        assertNull(result.getExceptionMessage());
+        assertNull(result.getStackTrace());
     }
 
     @Test
@@ -703,14 +747,45 @@ class SourceModificationTaskTest {
         assertNull(result.getLatestModifiedTime());
         assertEquals(FIXED_TIME, result.getQueryEndedAt());
         assertNull(result.getFailedAt());
+        assertEquals(SourceModificationResult.FAILURE_STAGE_QUERY, result.getFailureStage());
         assertEquals(expectedReason, result.getReason());
         assertFalse(result.getReason().contains("SECRET"));
         assertFalse(result.getReason().contains("secret"));
+        assertEquals(failure.getClass().getName(), result.getExceptionType());
+        assertEquals(failure.getMessage(), result.getExceptionMessage());
+        assertTrue(result.getStackTrace().contains(failure.getClass().getName()));
+        if (failure.getCause() != null) {
+            assertTrue(result.getStackTrace().contains("Caused by: " + failure.getCause().getClass().getName()));
+        }
         verify(fixture.preparedStatement).close();
         verify(fixture.readOnlyStatement).close();
         verify(fixture.connection, times(1)).rollback();
         verify(fixture.connection, times(1)).setAutoCommit(true);
         verify(fixture.connection, times(1)).close();
+    }
+
+    @Test
+    void shouldKeepRawNestedCauseStackAndMessageWithoutExportingConnectionConfig() throws Exception {
+        RuntimeException cause = new IllegalStateException("inner SECRET detail");
+        SQLException failure = new SQLException("outer message for SECRET_USER", "08006", new SQLException(cause));
+        Fixture fixture = new Fixture();
+        fixture.stubOpen();
+        when(fixture.connection.prepareStatement(anyString())).thenReturn(fixture.preparedStatement);
+        when(fixture.preparedStatement.executeQuery()).thenThrow(failure);
+
+        SourceModificationResult result = task.execute(input("S1", "S1.HIS.T"));
+
+        assertEquals(SourceModificationResult.STATUS_FAILED, result.getStatus());
+        assertEquals(SourceModificationResult.FAILURE_STAGE_QUERY, result.getFailureStage());
+        assertEquals("查询执行失败", result.getReason());
+        assertEquals("java.sql.SQLException", result.getExceptionType());
+        assertEquals("outer message for SECRET_USER", result.getExceptionMessage());
+        assertTrue(result.getStackTrace().contains("java.sql.SQLException: outer message for SECRET_USER"));
+        assertTrue(result.getStackTrace().contains("Caused by: java.sql.SQLException"));
+        assertTrue(result.getStackTrace().contains("Caused by: java.lang.IllegalStateException: inner SECRET detail"));
+        assertFalse(result.getStackTrace().contains("jdbc:oracle:thin"));
+        assertFalse(result.getStackTrace().contains("pwd1"));
+        assertTrue(result.getErrors().isEmpty());
     }
 
     @Test
