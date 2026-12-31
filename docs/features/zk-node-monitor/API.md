@@ -1,6 +1,6 @@
 # CDC 节点状态｜节点列表接口契约
 
-> 2026-12-30 · R2 负责人批准修订 · 设计基线 `APPROVED` · 当前实现 `IMPLEMENTED_PENDING_REVIEW` · R2 待执行 · 正式验收 `NOT_RUN`
+> 2026-12-31 · R3 负责人批准修订 · 基线 `APPROVED` · 当前实现 `IMPLEMENTED_PENDING_REVIEW` · R3 待执行 · 正式验收 `NOT_RUN`
 >
 > 项目负责人已批准[阶段 4 草案](https://github.com/acmilan1982/cdc-config-platform/commit/622b058abd561ff7581d932a4b07c97f0c05d84f)及 D01～D05 修订。依据 [已批准需求](REQUIREMENTS.md) 和 [验收清单](ACCEPTANCE.md)，基准 [1f8051c](https://github.com/acmilan1982/cdc-config-platform/commit/1f8051cc289e3ab1dd5f3f1904420ce8cd296b51)。返回[功能入口](README.md)。
 
@@ -22,11 +22,14 @@
 |selectionReset|布尔，传入具体选择且全部失效时为 true，含空候选场景|
 |clients|实际范围内的卡片数组，按 clientName 升序。统计由前端据此计算|
 |source、refreshedAt|字符串，前者只标识 ZK clients 根路径，后者为本轮成功聚合时间|
-|zkUnavailable、partialFailure、warnings|整体失联标志、任意 ZK 读取异常标志及告警字符串数组。整体失联两标志均真。源库错误独立放在对应行|
+|zkUnavailable、partialFailure、warnings|整体故障时两标志为真，clients 为空，refreshedAt 为 null，前端优先转错误页。局部状态错误可汇总 partialFailure，仅在对应文字提示。源库错误独立放在对应行|
 
-保留附录中的客户端和任务字段。路径、标识、展示名为字符串，ip、状态码、说明、原始详情和上报时间为可空字符串。pid、instanceId、startTime 缺失用 `--`。jobs 为按 jobName 升序的数组。online 和 running 均为 boolean 或 null，依次表示确认存在、确认不存在或未知。前端须将 online 扩为可空。readStatus 为 OK、PARTIAL、ERROR，分别表示正常、部分字段异常、无法可靠读取状态，warnings 为脱敏字符串数组。明确缺失 alive 属正常判定。
+clientName 和 jobName 保留原始 ID。任务 displayName 只取配置 DATA_SOURCE_ORG，空白或无值返回 null。jobs 按 jobName 升序。保留节点路径、ip、状态码、说明、detailInfo 及上报时间等原字段。探针 detailInfo 只取探针 status.detailInfo。pid、instanceId、startTime 缺失用 `--`。online 与 running 取 true、false 或 null，分别代表确认存在、确认不存在、局部无法判定。
 
-scn、scnUpdateTime 可空。scnStale 仅 true 提示，false 或 null 不提示。scnStaleThresholdHours 和 scnStaleDurationSeconds 为可空整数，单位分别为小时和秒。每项任务增加必返对象 sourceModification。保留无参调用，列表成员来源和失联语义改变，前后端配套发布。
+- 复用各自的 warnings 字符串数组传递具体原因。探针或任务存在性无法判断时该对象 readStatus=ERROR，探针前端显示未知，任务 statusMessage 为“状态获取失败”。确认存在但任务 description 不可用时 running=true、readStatus=PARTIAL、statusMessage 为“状态获取失败”。以状态及错误字段判别，不能仅按文案匹配。
+- 确认任务未运行返回“未运行”。探针根正常缺失时 online=false、任务 running=false，均 OK、warnings=[]。普通字段缺失、SCN 解析失败等按需求 §11 占位，不单独触发 PARTIAL、warnings 或 partialFailure。任务错误不得污染探针详情。
+
+scn、scnUpdateTime 可空。无 SCN 两者均空，时间无效只清时间。超时计算不受 online 或 running 限制。scnStale 仅 true 提示，false 或 null 不提示。scnStaleThresholdHours 和 scnStaleDurationSeconds 为可空整数，单位分别为小时和秒。每项任务增加必返对象 sourceModification。保留无参调用，列表成员来源和失联语义改变，前后端配套发布。
 
 ## 3. sourceModification
 
@@ -77,12 +80,12 @@ exceptionType、exceptionMessage、stackTrace 为可空字符串。实际捕获�
 
 |HTTP / code|返回与调用方行为|
 |---|---|
-|200 / 200|配置读取成功。正常空态、ZK 异常、源库失败及拒绝均可返回，按字段分别呈现|
+|200 / 200|配置读取成功。先判 zkUnavailable，为真则按 ZK-R02 处理，不应用候选、结果或成功时间。正常空态、局部异常及源库失败按字段展示|
 |400 / 400|参数无效，data 为 null，不访问配置或下游|
-|503 / 50301|配置数据加载失败，data 为 null。清结果及统计，保留重试和计时|
+|503 / 50301|配置数据加载失败，data 为 null，进入公共错误页并停止计时|
 |500 / 500|其他未预期错误，data 为 null，仅给安全摘要|
 
-配置失败由专用异常映射，前端核对 HTTP 和业务码，不能把网关 503 或网络中断误判为配置异常。请求设置 skipGlobalErrorPopup，由页面统一反馈。请求和错误恢复见 [UI](UI.md)，快照与准入见 [DESIGN](DESIGN.md)。
+配置失败由专用异常映射，前端核对 HTTP 和业务码，不能把网关 503 或网络中断误判为配置异常。请求设置 skipGlobalErrorPopup，由页面统一反馈。连接后端失败或 HTTP 超时也进入错误页。重新加载只发一次无 clientId 请求。请求和错误恢复见 [UI](UI.md)，快照与准入见 [DESIGN](DESIGN.md)。
 
 对应 AC01～10、AC15～32、AC62～79、AC83～86、EX13～17、EX24～34、G-E～J。核对重复键、缺省与失效、布尔空值、失败时间互斥、描述映射及诊断原文一致性。
 
