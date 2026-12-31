@@ -324,7 +324,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
         vo.setJobs(new ArrayList<>());
 
         if (!isValidPathSegment(clientId)) {
-            vo.addWarning("客户端路径无效");
+            vo.addWarning(invalidPathWarning("客户端", clientPath));
             vo.setStatusCode(PLACEHOLDER);
             vo.setStatusMessage(STATUS_UNKNOWN);
             buildJobs(ctx, vo, jobIds, false, false);
@@ -339,11 +339,11 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
             rootChecked = true;
         } catch (Exception e) {
             log.warn("Failed to check client root for client={}", clientId, e);
-            vo.addWarning("客户端根节点检查失败");
             handleGlobalFailure(ctx, e);
             if (ctx.globalDown) {
                 return vo;
             }
+            vo.addWarning(describeLocalFailure("检查探针根节点存在性", clientPath, e));
         }
 
         if (rootChecked && !rootExists) {
@@ -369,7 +369,8 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
                 if (ctx.globalDown) {
                     return vo;
                 }
-                vo.addWarning("client alive 检查失败");
+                vo.addWarning(describeLocalFailure(
+                        "检查探针 alive 节点存在性", clientPath + "/alive", e));
             }
         }
 
@@ -490,7 +491,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
                 continue;
             }
             if (!clientSegmentValid) {
-                job.addWarning("job alive 检查失败");
+                job.addWarning(invalidPathWarning("任务", jobPath));
                 job.setStatusCode(PLACEHOLDER);
                 job.setStatusMessage(STATUS_GET_FAILED);
                 job.setReadStatus("ERROR");
@@ -498,7 +499,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
                 continue;
             }
             if (!isValidPathSegment(jobId)) {
-                job.addWarning("任务路径无效");
+                job.addWarning(invalidPathWarning("任务", jobPath));
                 job.setStatusCode(PLACEHOLDER);
                 job.setStatusMessage(STATUS_GET_FAILED);
                 job.setReadStatus("ERROR");
@@ -541,12 +542,13 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
             }
         } catch (Exception e) {
             log.warn("Failed to check job alive for job={}", jobId, e);
-            job.addWarning("job alive 检查失败");
             handleGlobalFailure(ctx, e);
             if (ctx.globalDown) {
                 return;
             }
             job.setRunning(null);
+            job.addWarning(describeLocalFailure(
+                    "检查任务 alive 节点存在性", jobPath + "/alive", e));
         }
         if (ctx.globalDown) {
             return;
@@ -573,7 +575,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
             if (!ctx.globalDown && Boolean.TRUE.equals(job.getRunning())) {
                 job.setStatusCode(PLACEHOLDER);
                 job.setStatusMessage(STATUS_GET_FAILED);
-                job.addWarning("job status 读取失败");
+                job.addWarning(describeLocalFailure("读取任务 status 节点", path, e));
             }
             return;
         }
@@ -581,16 +583,27 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
             if (Boolean.TRUE.equals(job.getRunning())) {
                 job.setStatusCode(PLACEHOLDER);
                 job.setStatusMessage(STATUS_GET_FAILED);
-                job.addWarning("job status 节点不存在");
+                job.addWarning(describeLocalFact("读取任务 status 节点", path,
+                        "节点不存在或内容为空（读取接口无法区分缺失与空内容）"));
             }
             return;
         }
         JsonNode statusJson = parser.parseJson(data);
-        if (statusJson == null || !statusJson.isObject()) {
+        if (statusJson == null) {
             if (Boolean.TRUE.equals(job.getRunning())) {
                 job.setStatusCode(PLACEHOLDER);
                 job.setStatusMessage(STATUS_GET_FAILED);
-                job.addWarning("job status 数据解析失败");
+                job.addWarning(describeLocalFact("读取任务 status 节点", path,
+                        "节点内容不是合法 JSON"));
+            }
+            return;
+        }
+        if (!statusJson.isObject()) {
+            if (Boolean.TRUE.equals(job.getRunning())) {
+                job.setStatusCode(PLACEHOLDER);
+                job.setStatusMessage(STATUS_GET_FAILED);
+                job.addWarning(describeLocalFact("读取任务 status 节点", path,
+                        "节点内容不是 JSON 对象"));
             }
             return;
         }
@@ -605,7 +618,8 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
             job.setStatusMessage(description);
         } else {
             job.setStatusMessage(STATUS_GET_FAILED);
-            job.addWarning("job status description 不可用");
+            job.addWarning(describeLocalFact("读取任务 status 节点", path,
+                    describeDescriptionUnavailable(statusJson)));
         }
     }
 
@@ -724,6 +738,79 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
             }
         }
         return true;
+    }
+
+    private static String invalidPathWarning(String target, String path) {
+        return target + "路径无效，未访问节点：节点路径=" + path;
+    }
+
+    private static String describeLocalFailure(String operation, String path, Throwable error) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(operation).append("失败：节点路径=").append(path);
+        if (error == null) {
+            sb.append("；异常类型=未知");
+            return sb.toString();
+        }
+        sb.append("；异常类型=").append(error.getClass().getName())
+                .append("；异常消息=").append(formatExceptionMessage(error.getMessage()));
+        List<String> causes = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        seen.add(throwableKey(error));
+        Throwable cause = error.getCause();
+        int depth = 0;
+        while (cause != null && depth < 10) {
+            if (seen.add(throwableKey(cause))) {
+                causes.add(cause.getClass().getName() + "：" + formatExceptionMessage(cause.getMessage()));
+            }
+            Throwable next = cause.getCause();
+            if (next == cause) {
+                break;
+            }
+            cause = next;
+            depth++;
+        }
+        if (!causes.isEmpty()) {
+            sb.append("；底层原因=").append(String.join(" <- ", causes));
+        }
+        return sb.toString();
+    }
+
+    private static String describeLocalFact(String operation, String path, String fact) {
+        return operation + "失败：节点路径=" + path + "；原因=" + fact;
+    }
+
+    private static String describeDescriptionUnavailable(JsonNode statusJson) {
+        JsonNode value = statusJson == null ? null : statusJson.get("description");
+        if (value == null || value.isMissingNode()) {
+            return "description 字段缺失";
+        }
+        if (value.isNull()) {
+            return "description 为 null";
+        }
+        if (!value.isValueNode()) {
+            return "description 不是有效文本";
+        }
+        return "description 为空";
+    }
+
+    private static String throwableKey(Throwable error) {
+        return error.getClass().getName() + "|" + normalizeExceptionMessage(error.getMessage());
+    }
+
+    private static String formatExceptionMessage(String message) {
+        String normalized = normalizeExceptionMessage(message);
+        return normalized.isEmpty() ? "为空" : normalized;
+    }
+
+    private static String normalizeExceptionMessage(String message) {
+        if (message == null) {
+            return "";
+        }
+        String normalized = message.replaceAll("\\s+", " ").trim();
+        if (normalized.length() > 300) {
+            return normalized.substring(0, 300) + "...";
+        }
+        return normalized;
     }
 
     private static String placeholder(String value) {

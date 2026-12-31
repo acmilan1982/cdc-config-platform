@@ -102,6 +102,24 @@ function visibleSmPopover(): HTMLElement | null {
   return visible[visible.length - 1] ?? null
 }
 
+function visibleReasonTooltipTexts(): string[] {
+  return (Array.from(document.querySelectorAll('.el-popper.zk-reason-tooltip')) as HTMLElement[])
+    .filter((el) => el.style.display !== 'none')
+    .map((el) => {
+      const content = el.querySelector('.el-popper__content') as HTMLElement | null
+      return (content ?? el).textContent?.trim() ?? ''
+    })
+    .filter((text) => text.length > 0)
+}
+
+async function hoverElementAndWait(target: { trigger: (event: string) => Promise<void> }, ms = 350): Promise<void> {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  await target.trigger('mouseenter')
+  await vi.advanceTimersByTimeAsync(ms)
+  await nextTick()
+  await flushPromises()
+}
+
 async function hoverSmCell(wrapper: VueWrapper, index = 0): Promise<HTMLElement> {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   const cells = wrapper.findAll('.sm-cell')
@@ -206,18 +224,77 @@ describe('ClientCard 探针三态与基本字段', () => {
     expect(text).not.toContain('读取异常')
   })
 
-  it('R3-05 探针未知不在卡片内展示原因，仅保留橙色未知状态', async () => {
+  it('R4 P01 未知文字悬停显示本探针警告，圆点与在线离线无提示，详情和正文不写原因', async () => {
+    const probeReason =
+      '检查探针 alive 节点存在性失败：节点路径=/bsoft-cdc/clients/hosp-006/alive；异常类型=org.apache.zookeeper.KeeperException$OperationTimeoutException；异常消息=为空'
+    const jobReason =
+      '读取任务 status 节点失败：节点路径=/bsoft-cdc/clients/hosp-006/jobs/my-19c/status；原因=节点内容不是合法 JSON'
     const wrapper = await mountCard(
       baseClient({
         online: null,
         readStatus: 'ERROR',
-        warnings: ['client alive 检查失败'],
-        jobs: []
+        warnings: ['客户端 hosp-006 存在读取异常', probeReason],
+        detailInfo: '探针 status.detailInfo 原文',
+        jobs: [
+          baseJob({
+            readStatus: 'PARTIAL',
+            warnings: [jobReason],
+            sourceModification: sm({
+              status: 'FAILED',
+              failedAt: '2026-12-29 10:08:00',
+              reason: '第五列独立错误'
+            })
+          })
+        ]
       })
     )
-    expect(wrapper.text()).toContain('未知')
+    expect(wrapper.find('.online-text--unknown').text()).toBe('未知')
+    expect(wrapper.find('.online-dot').classes()).toContain('unknown')
+    expect(wrapper.find('.path-icon').exists()).toBe(true)
     expect(wrapper.find('.el-alert').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('client alive 检查失败')
+    expect(wrapper.find('.detail-content').text()).toBe('探针 status.detailInfo 原文')
+    expect(wrapper.text()).not.toContain(probeReason)
+    expect(wrapper.text()).not.toContain(jobReason)
+    expect(wrapper.text()).not.toContain('客户端 hosp-006 存在读取异常')
+    expect(wrapper.find('.online-dot').classes()).not.toContain('zk-reason-tooltip')
+
+    await hoverElementAndWait(wrapper.find('.online-text--unknown'))
+    const tooltips = visibleReasonTooltipTexts()
+    expect(tooltips).toEqual([probeReason])
+    expect(tooltips[0]).not.toContain(jobReason)
+    expect(tooltips[0]).not.toContain('第五列独立错误')
+    expect(tooltips[0]).not.toContain('存在读取异常')
+  })
+
+  it('R4 P01 未知且无警告时悬停显示兜底原因，圆点不触发提示', async () => {
+    const wrapper = await mountCard(baseClient({ online: null, warnings: null, detailInfo: null }))
+    await hoverElementAndWait(wrapper.find('.online-dot'))
+    expect(visibleReasonTooltipTexts()).toEqual([])
+
+    await hoverElementAndWait(wrapper.find('.online-text--unknown'))
+    expect(visibleReasonTooltipTexts()).toEqual(['状态未知'])
+  })
+
+  it('R4 P01 在线与离线文字的悬停均不显示未知原因提示', async () => {
+    const online = await mountCard(
+      baseClient({ clientName: 'online-probe', online: true, warnings: ['不应出现的在线提示'] })
+    )
+    await hoverElementAndWait(online.find('.online-dot'))
+    await hoverElementAndWait(online.find('.online-text'))
+    expect(visibleReasonTooltipTexts()).toEqual([])
+    expect(online.find('.online-text--unknown').exists()).toBe(false)
+
+    const offline = await mountCard(
+      baseClient({
+        clientName: 'offline-probe',
+        online: false,
+        warnings: ['不应出现的离线提示']
+      })
+    )
+    await hoverElementAndWait(offline.find('.online-dot'))
+    await hoverElementAndWait(offline.find('.online-text'))
+    expect(visibleReasonTooltipTexts()).toEqual([])
+    expect(offline.find('.online-text--unknown').exists()).toBe(false)
   })
 })
 
@@ -347,6 +424,45 @@ describe('ClientCard 任务表结构与列约束（UI-01）', () => {
     expect(twelve.find('.jobs-table-wrap').classes()).toContain('scrollable')
   })
 
+  it('R4 P04 displayName 真实 null 显示 -- 不回退 jobName，空格任务名亦不回退', async () => {
+    const nullJob: ZooKeeperJobVO = baseJob({ jobName: 'job-null-name', displayName: null })
+    const blankJob: ZooKeeperJobVO = baseJob({ jobName: 'job-blank-name', displayName: '   ' })
+    const wrapper = await mountCard(baseClient({ jobs: [nullJob, blankJob] }))
+    const names = wrapper.findAll('.job-name-text').map((el) => el.text())
+    expect(names).toEqual(['--', '--'])
+    expect(wrapper.findAll('.job-name-text--empty').length).toBe(2)
+    expect(wrapper.text()).not.toContain('job-null-name')
+    expect(wrapper.text()).not.toContain('job-blank-name')
+  })
+
+  it('R4 P02 长诊断警告按纯文本完整展示，不新增弹窗或改写详情与第五列', async () => {
+    const longReason =
+      '检查任务 alive 节点存在性失败：节点路径=/bsoft-cdc/clients/hosp-006/jobs/my-19c/alive；异常类型=org.apache.zookeeper.KeeperException$OperationTimeoutException；异常消息=为空；底层原因=java.util.concurrent.TimeoutException：无法在指定时间内完成读取且这是一段用于验证长行换行的超长诊断原因'
+    const wrapper = await mountCard(
+      baseClient({
+        detailInfo: '探针详情原文保持不变',
+        jobs: [
+          baseJob({
+            jobName: 'a',
+            running: null,
+            statusMessage: '状态获取失败',
+            warnings: [longReason],
+            readStatus: 'ERROR',
+            sourceModification: smSuccess('2026-12-29 09:30:00')
+          })
+        ]
+      })
+    )
+    expect(wrapper.find('.detail-content').text()).toBe('探针详情原文保持不变')
+    expect(wrapper.findAll('.sm-cell')[0].text()).toBe('2026-12-29 09:30:00')
+    expect(document.querySelector('.el-dialog')).toBeNull()
+    await hoverElementAndWait(wrapper.find('.status-text'), 550)
+    expect(visibleReasonTooltipTexts()).toEqual([longReason])
+    expect(document.querySelector('.el-dialog')).toBeNull()
+    const popper = document.querySelector('.el-popper.zk-reason-tooltip') as HTMLElement | null
+    expect(popper).not.toBeNull()
+  })
+
   it('R3-08 SCN 缺失或无效时两列均为 --；SCN 有效但时间无效仅时间占位；不依赖 running', async () => {
     const wrapper = await mountCard(
       baseClient({
@@ -422,7 +538,7 @@ describe('ClientCard R3 状态描述列', () => {
     expect(status.classes()).not.toContain('status-text--error')
   })
 
-  it('R3-07 其余局部状态异常统一红色状态获取失败并悬停具体原因，不串到第五列', async () => {
+  it('R3-07/R4 P03 其余局部状态异常统一红色状态获取失败并悬停具体原因，不串到第五列', async () => {
     const wrapper = await mountCard(
       baseClient({
         jobs: [
@@ -450,12 +566,20 @@ describe('ClientCard R3 状态描述列', () => {
             statusMessage: '',
             warnings: null,
             readStatus: 'OK'
+          }),
+          baseJob({
+            jobName: 'd',
+            running: null,
+            statusCode: '--',
+            statusMessage: '状态获取失败',
+            warnings: null,
+            readStatus: 'ERROR'
           })
         ]
       })
     )
     const statuses = wrapper.findAll('.status-col .status-text')
-    expect(statuses.length).toBe(3)
+    expect(statuses.length).toBe(4)
     for (const el of statuses) {
       expect(el.text()).toBe('状态获取失败')
       expect(el.classes()).toContain('status-text--error')
@@ -465,10 +589,131 @@ describe('ClientCard R3 状态描述列', () => {
       .map((tooltip) => tooltip.props('content'))
     expect(tooltipContents).toContain('job alive 检查失败')
     expect(tooltipContents).toContain('job status 描述；job status description 不可用')
-    expect(tooltipContents).toContain('状态获取失败')
+    expect(tooltipContents).toContain('任务状态描述缺失')
+    expect(tooltipContents).toContain('任务运行状态无法判定')
     const cells = wrapper.findAll('.sm-cell')
     expect(cells[0].text()).toBe('2026-12-29 09:30:00')
     expect(cells[1].text()).toBe('2026-12-29 08:00:00')
+  })
+
+  it('R4 P03 正常同文案保持普通样式，真实读取失败并列异常并悬停详细原因', async () => {
+    const statusReason =
+      '读取任务 status 节点失败：节点路径=/bsoft-cdc/clients/hosp-006/jobs/b/status；原因=节点内容不是合法 JSON'
+    const descriptionReason =
+      '读取任务 status 节点失败：节点路径=/bsoft-cdc/clients/hosp-006/jobs/c/status；原因=description 为空'
+    const wrapper = await mountCard(
+      baseClient({
+        jobs: [
+          baseJob({
+            jobName: 'a',
+            running: true,
+            statusCode: '1101',
+            statusMessage: '状态获取失败',
+            warnings: null,
+            readStatus: 'OK'
+          }),
+          baseJob({
+            jobName: 'b',
+            running: true,
+            statusCode: '--',
+            statusMessage: '状态获取失败',
+            warnings: [statusReason],
+            readStatus: 'PARTIAL'
+          }),
+          baseJob({
+            jobName: 'c',
+            running: true,
+            statusCode: '--',
+            statusMessage: '状态获取失败',
+            warnings: [descriptionReason],
+            readStatus: 'PARTIAL'
+          }),
+          baseJob({
+            jobName: 'd',
+            running: true,
+            statusCode: '1101',
+            statusMessage: '正常运行',
+            warnings: [statusReason],
+            readStatus: 'OK'
+          }),
+          baseJob({
+            jobName: 'e',
+            running: true,
+            statusCode: '1101',
+            statusMessage: '正常运行',
+            warnings: null,
+            readStatus: 'OK',
+            scnStale: true,
+            scnUpdateTime: '2026-12-29 09:00:00',
+            sourceModification: sm({
+              status: 'FAILED',
+              latestModifiedTime: null,
+              queryEndedAt: null,
+              failedAt: '2026-12-29 10:08:00',
+              reason: '第五列错误不影响状态'
+            })
+          }),
+          baseJob({
+            jobName: 'f',
+            running: true,
+            statusCode: '1101',
+            statusMessage: '正常运行',
+            warnings: null,
+            readStatus: 'ERROR'
+          })
+        ]
+      })
+    )
+    const statuses = wrapper.findAll('.status-col .status-text')
+    expect(statuses.length).toBe(6)
+    expect(statuses[0].text()).toBe('状态获取失败')
+    expect(statuses[0].classes()).not.toContain('status-text--error')
+    for (const index of [1, 2, 3, 5]) {
+      expect(statuses[index].text()).toBe('状态获取失败')
+      expect(statuses[index].classes()).toContain('status-text--error')
+    }
+    expect(statuses[4].text()).toBe('正常运行')
+    expect(statuses[4].classes()).not.toContain('status-text--error')
+
+    const tooltipContents = wrapper
+      .findAllComponents({ name: 'ElTooltip' })
+      .map((tooltip) => tooltip.props('content'))
+    expect(tooltipContents).toContain(statusReason)
+    expect(tooltipContents).toContain(descriptionReason)
+    expect(tooltipContents).toContain('任务状态读取异常')
+
+    await hoverElementAndWait(wrapper.findAll('.status-col .status-text')[1], 550)
+    expect(visibleReasonTooltipTexts()).toContain(statusReason)
+    const tooltipProps = wrapper
+      .findAllComponents({ name: 'ElTooltip' })
+      .map((tooltip) => tooltip.props('popperClass'))
+    expect(tooltipProps).toContain('zk-reason-tooltip')
+
+    expect(wrapper.findAll('.sm-cell')[4].text()).toBe('查询失败')
+    expect(wrapper.findAll('.sm-cell')[4].classes()).toContain('sm-text--error')
+    expect(wrapper.find('.scn-time-stale').text()).toBe('2026-12-29 09:00:00')
+  })
+
+  it('R4 P03/P02 正常读取且描述为状态获取失败文案时不按文案误判', async () => {
+    const wrapper = await mountCard(
+      baseClient({
+        jobs: [
+          baseJob({
+            jobName: 'a',
+            running: true,
+            statusMessage: '状态获取失败',
+            warnings: null,
+            readStatus: 'OK'
+          })
+        ]
+      })
+    )
+    const status = wrapper.find('.status-col .status-text')
+    expect(status.text()).toBe('状态获取失败')
+    expect(status.classes()).not.toContain('status-text--error')
+    const hovered = wrapper.find('.status-col .status-text')
+    await hoverElementAndWait(hovered, 550)
+    expect(visibleReasonTooltipTexts()).toEqual(['状态获取失败'])
   })
 })
 

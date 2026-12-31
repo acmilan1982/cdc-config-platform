@@ -287,6 +287,44 @@ function visibleDialogOverlayCount(): number {
   }).length
 }
 
+function visibleReasonTooltipTexts(): string[] {
+  return (Array.from(document.querySelectorAll('.el-popper.zk-reason-tooltip')) as HTMLElement[])
+    .filter((el) => el.style.display !== 'none')
+    .map((el) => {
+      const content = el.querySelector('.el-popper__content') as HTMLElement | null
+      return (content ?? el).textContent?.trim() ?? ''
+    })
+    .filter((text) => text.length > 0)
+}
+
+function cardByName(wrapper: VueWrapper, name: string) {
+  const card = wrapper
+    .findAll('.client-card')
+    .find((el) => el.find('.client-name').text() === name)
+  if (!card) throw new Error(`client card not found: ${name}`)
+  return card
+}
+
+async function hoverTarget(
+  target: { trigger: (event: string) => Promise<void> },
+  ms = 350
+): Promise<void> {
+  await target.trigger('mouseenter')
+  await vi.advanceTimersByTimeAsync(ms)
+  await nextTick()
+  await flushAsync()
+}
+
+async function leaveTarget(
+  target: { trigger: (event: string) => Promise<void> },
+  ms = 600
+): Promise<void> {
+  await target.trigger('mouseleave')
+  await vi.advanceTimersByTimeAsync(ms)
+  await nextTick()
+  await flushAsync()
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   mockedFetchClients.mockReset()
@@ -681,14 +719,23 @@ describe('CDC 节点状态页面：配置失败、请求失败与判定边界', 
     expect(wrapper.find('.page-error-state').exists()).toBe(false)
   })
 
-  it('ZK 不可用进入公共错误页替换业务内容，不保留卡片、工具栏或告警', async () => {
-    mockedFetchClients.mockResolvedValue(
+  it('R4 P04 ZK 整体不可用 refreshedAt 为 null 进入错误页不合成刷新时间，重新加载恢复', async () => {
+    mockedFetchClients.mockResolvedValueOnce(
       apiRes(
         makeResponse({
+          refreshedAt: null,
           zkUnavailable: true,
           partialFailure: true,
           warnings: ['节点读取异常（脱敏）'],
           clients: [client('A', null), client('B', false)]
+        })
+      )
+    )
+    mockedFetchClients.mockResolvedValueOnce(
+      apiRes(
+        makeResponse({
+          refreshedAt: '2026-12-29 12:00:00',
+          clients: [client('A', true)]
         })
       )
     )
@@ -697,8 +744,27 @@ describe('CDC 节点状态页面：配置失败、请求失败与判定边界', 
     expect(wrapper.find('.page-error-description').text()).toContain('ZooKeeper 整体不可用')
     expect(wrapper.findAll('.client-card').length).toBe(0)
     expect(wrapper.find('.page-toolbar').exists()).toBe(false)
+    expect(wrapper.find('.last-refresh-actual').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('节点读取异常（脱敏）')
     expect(wrapper.text()).not.toContain('未知')
+    expect(mockedFetchClients.mock.calls[0][0]).toEqual([])
+
+    await clickButton(wrapper, '重新加载')
+    expect(mockedFetchClients).toHaveBeenCalledTimes(2)
+    expect(mockedFetchClients.mock.calls[1][0]).toEqual([])
+    expect(wrapper.findAll('.client-card').length).toBe(1)
+    expect(wrapper.find('.page-error-state').exists()).toBe(false)
+    expect(lastRefreshActual(wrapper)).toBe('2026-12-29 12:00:00')
+  })
+
+  it('R4 P04 成功响应 refreshedAt 为 null 时不合成当前时间', async () => {
+    mockedFetchClients.mockResolvedValue(
+      apiRes(makeResponse({ refreshedAt: null, clients: [client('A', true)] }))
+    )
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('.page-toolbar').exists()).toBe(true)
+    expect(lastRefreshActual(wrapper)).toBe('')
+    expect(wrapper.findAll('.client-card').length).toBe(1)
   })
 })
 
@@ -1827,41 +1893,109 @@ describe('CDC 节点状态页面：R3 定向回归（R3-01～R3-10）', () => {
     expect(mockedFetchClients).toHaveBeenCalledTimes(2)
   })
 
-  it('R3-05 探针未知仅在顶部橙色未知文字悬停显示具体原因，卡片与详情不写原因', async () => {
+  it('R4 P01 工具栏未知不再汇总悬停，仅各卡片未知文字悬停显示本探针原因', async () => {
+    const probeReasonU =
+      '检查探针根节点存在性失败：节点路径=/bsoft-cdc/clients/U；异常类型=org.apache.zookeeper.KeeperException$OperationTimeoutException；异常消息=为空'
+    const jobReasonU =
+      '读取任务 status 节点失败：节点路径=/bsoft-cdc/clients/U/jobs/J1/status；原因=节点内容不是合法 JSON'
     mockedFetchClients.mockResolvedValue(
       apiRes(
         makeResponse({
           clients: [
             client('U', null, {
               readStatus: 'ERROR',
-              warnings: ['客户端 U 存在读取异常', 'client alive 检查失败'],
-              detailInfo: '历史详情'
+              warnings: ['客户端 U 存在读取异常', probeReasonU],
+              detailInfo: 'U探针详情原文',
+              jobs: [
+                pageJob({
+                  jobName: 'J1',
+                  jobPath: '/bsoft-cdc/clients/U/jobs/J1',
+                  running: true,
+                  statusMessage: '状态获取失败',
+                  readStatus: 'PARTIAL',
+                  warnings: [jobReasonU],
+                  sourceModification: pendingSm({
+                    status: 'FAILED',
+                    failedAt: '2026-12-29 10:08:00',
+                    failureStage: 'CONNECT',
+                    reason: 'U第五列错误'
+                  })
+                })
+              ]
             }),
-            client('V', null, { warnings: null })
+            client('V', null, { warnings: null }),
+            client('A', true, { warnings: null }),
+            client('B', false, { warnings: null })
           ]
         })
       )
     )
     const { wrapper } = await mountPage()
-    const unknownTag = wrapper.find('.summary-tag--unknown')
-    expect(unknownTag.text()).toBe('未知 2')
+    expect(wrapper.find('.summary-tag--unknown').text()).toBe('未知 2')
+    expect(wrapper.find('.summary-tag--online').text()).toBe('在线 1')
+    expect(wrapper.find('.summary-tag--offline').text()).toBe('离线 1')
     expect(wrapper.find('.el-alert').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('client alive 检查失败')
-    expect(wrapper.text()).not.toContain('存在读取异常')
-    const cards = wrapper.findAll('.client-card')
-    expect(cards.length).toBe(2)
-    expect(cards[0].text()).toContain('历史详情')
-    expect(cards[0].text()).not.toContain('client alive 检查失败')
-    expect(cards[0].text()).not.toContain('存在读取异常')
-    expect(cards[1].text()).not.toContain('状态未知')
+    expect(document.querySelectorAll('.unknown-reason-line').length).toBe(0)
 
-    await unknownTag.trigger('mouseenter')
-    await vi.advanceTimersByTimeAsync(350)
-    await nextTick()
-    const lines = Array.from(document.querySelectorAll('.unknown-reason-line')).map(
-      (el) => el.textContent?.trim() ?? ''
+    await hoverTarget(wrapper.find('.summary-tag--unknown'))
+    expect(visibleReasonTooltipTexts()).toEqual([])
+    expect(document.querySelectorAll('.unknown-reason-line').length).toBe(0)
+
+    const cardU = cardByName(wrapper, 'U')
+    const cardV = cardByName(wrapper, 'V')
+    const cardA = cardByName(wrapper, 'A')
+    const cardB = cardByName(wrapper, 'B')
+    expect(cardU.text()).toContain('U探针详情原文')
+    expect(cardU.text()).not.toContain(probeReasonU)
+    expect(cardU.text()).not.toContain(jobReasonU)
+    expect(cardU.text()).not.toContain('存在读取异常')
+    expect(cardU.text()).not.toContain('U第五列错误')
+    expect(cardU.findAll('.sm-cell')[0].text()).toBe('查询失败')
+    expect(cardV.text()).not.toContain('状态未知')
+    expect(wrapper.text()).not.toContain(probeReasonU)
+    expect(wrapper.text()).not.toContain(jobReasonU)
+
+    await hoverTarget(cardU.find('.online-text--unknown'))
+    expect(visibleReasonTooltipTexts()).toEqual([probeReasonU])
+    expect(visibleReasonTooltipTexts()[0]).not.toContain(jobReasonU)
+    await leaveTarget(cardU.find('.online-text--unknown'))
+    expect(visibleReasonTooltipTexts()).toEqual([])
+
+    await hoverTarget(cardA.find('.online-text'))
+    await hoverTarget(cardA.find('.online-dot'))
+    expect(visibleReasonTooltipTexts()).toEqual([])
+    expect(cardA.find('.online-text--unknown').exists()).toBe(false)
+    await leaveTarget(cardA.find('.online-dot'))
+
+    await hoverTarget(cardB.find('.online-text'))
+    await hoverTarget(cardB.find('.online-dot'))
+    expect(visibleReasonTooltipTexts()).toEqual([])
+    expect(cardB.find('.online-text--unknown').exists()).toBe(false)
+    await leaveTarget(cardB.find('.online-dot'))
+
+    await hoverTarget(cardV.find('.online-text--unknown'))
+    expect(visibleReasonTooltipTexts()).toEqual(['状态未知'])
+    await leaveTarget(cardV.find('.online-text--unknown'))
+    expect(visibleReasonTooltipTexts()).toEqual([])
+  })
+
+  it('R4 P04 真实 null 契约：displayName 为 null 显示 --，不回退任务 ID', async () => {
+    const nullNameJob: ZooKeeperJobVO = pageJob({
+      jobName: 'JNULL',
+      displayName: null,
+      running: false
+    })
+    mockedFetchClients.mockResolvedValue(
+      apiRes(
+        makeResponse({
+          clients: [client('A', true, { jobs: [nullNameJob] })]
+        })
+      )
     )
-    expect(lines).toEqual(['U：client alive 检查失败', 'V：状态未知'])
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('.job-name-text').text()).toBe('--')
+    expect(wrapper.find('.job-name-text').classes()).toContain('job-name-text--empty')
+    expect(wrapper.find('.job-name-cell').text()).not.toContain('JNULL')
   })
 
   it('R3-09 路由切走关闭详情弹窗、遮罩与第五列浮层，切回保留列表且不恢复旧快照', async () => {

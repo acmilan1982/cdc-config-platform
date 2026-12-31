@@ -18,24 +18,9 @@
           <el-tag size="small" class="stat-tag summary-tag--total">客户端 {{ totalCount }}</el-tag>
           <el-tag size="small" class="stat-tag summary-tag--online">在线 {{ onlineCount }}</el-tag>
           <el-tag size="small" class="stat-tag summary-tag--offline">离线 {{ offlineCount }}</el-tag>
-          <el-tooltip
-            placement="bottom"
-            :show-after="300"
-            :disabled="unknownReasons.length === 0"
-          >
-            <template #content>
-              <div
-                v-for="(reason, idx) in unknownReasons"
-                :key="idx"
-                class="unknown-reason-line"
-              >
-                {{ reason }}
-              </div>
-            </template>
-            <el-tag size="small" class="stat-tag summary-tag--unknown">
-              未知 {{ unknownCount }}
-            </el-tag>
-          </el-tooltip>
+          <el-tag size="small" class="stat-tag summary-tag--unknown">
+            未知 {{ unknownCount }}
+          </el-tag>
           <span class="probe-label">探针端</span>
           <el-select
             :model-value="draftSelection"
@@ -251,22 +236,6 @@ const unknownCount = computed(
   () => clients.value.filter((c) => c.online !== true && c.online !== false).length
 )
 
-const unknownReasons = computed<string[]>(() => {
-  const result: string[] = []
-  for (const client of clients.value) {
-    if (client.online === true || client.online === false) continue
-    const aggregate = `客户端 ${client.clientName} 存在读取异常`
-    const reasons = (Array.isArray(client.warnings) ? client.warnings : [])
-      .filter(
-        (warning): warning is string =>
-          typeof warning === 'string' && warning.trim().length > 0 && warning.trim() !== aggregate
-      )
-      .map((warning) => warning.trim())
-    result.push(`${client.clientName}：${reasons.length > 0 ? reasons.join('；') : '状态未知'}`)
-  }
-  return result
-})
-
 const sortedClients = computed<ZooKeeperClientVO[]>(() =>
   [...clients.value].sort((a, b) => a.clientName.localeCompare(b.clientName))
 )
@@ -386,7 +355,7 @@ function applySuccess(
   draftSelection.value = reconciled.draft
   data.value = response
   errorState.value = null
-  lastRefreshedAt.value = response.refreshedAt || formatNow()
+  lastRefreshedAt.value = response.refreshedAt ?? ''
   resultScope.value = scopeKey(reconciled.applied)
   if (response.selectionReset) {
     ElMessage.warning('所选探针端已失效，已切换为全部')
@@ -509,12 +478,6 @@ watch(isActive, (active) => {
     clearTimer()
   }
 })
-
-function formatNow(): string {
-  const d = new Date()
-  const pad = (n: number) => n.toString().padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-}
 
 onMounted(() => {
   alive = true

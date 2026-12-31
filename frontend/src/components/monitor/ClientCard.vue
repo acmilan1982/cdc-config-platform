@@ -7,7 +7,16 @@
     <!-- Left color bar + card header -->
     <div class="card-header">
       <span class="online-dot" :class="statusKey"></span>
-      <span class="online-text">{{ statusText }}</span>
+      <el-tooltip
+        v-if="statusKey === 'unknown'"
+        placement="top"
+        :show-after="300"
+        :content="unknownReason"
+        popper-class="zk-reason-tooltip"
+      >
+        <span class="online-text online-text--unknown">{{ statusText }}</span>
+      </el-tooltip>
+      <span v-else class="online-text">{{ statusText }}</span>
       <span class="client-name">{{ client.clientName }}</span>
       <el-tooltip :content="client.clientPath" placement="top" :show-after="500">
         <el-icon class="path-icon"><InfoFilled /></el-icon>
@@ -116,6 +125,7 @@
                 :show-after="500"
                 :disabled="!jobStatusInfo(row).tooltip"
                 :content="jobStatusInfo(row).tooltip"
+                popper-class="zk-reason-tooltip"
               >
                 <span
                   class="status-text"
@@ -283,6 +293,15 @@ const statusText = computed(() => {
   return '未知'
 })
 
+const unknownReason = computed(() => {
+  if (statusKey.value !== 'unknown') return ''
+  const aggregate = `客户端 ${props.client.clientName} 存在读取异常`
+  const cleaned = (props.client.warnings ?? [])
+    .filter((warning) => hasValue(warning) && warning.trim() !== aggregate)
+    .map((warning) => warning.trim())
+  return Array.from(new Set(cleaned)).join('；') || '状态未知'
+})
+
 const sortedJobs = computed<ZooKeeperJobVO[]>(() => {
   if (!props.client.jobs || props.client.jobs.length === 0) return []
   return [...props.client.jobs].sort((a, b) => a.jobName.localeCompare(b.jobName))
@@ -290,12 +309,12 @@ const sortedJobs = computed<ZooKeeperJobVO[]>(() => {
 
 const hasDetailInfo = computed(() => hasValue(props.client.detailInfo))
 
-function hasValue(value: string | null | undefined): boolean {
+function hasValue(value: string | null | undefined): value is string {
   return typeof value === 'string' && value.trim().length > 0
 }
 
 function displayValue(value: string | null | undefined): string {
-  return hasValue(value) ? (value as string) : '--'
+  return hasValue(value) ? value : '--'
 }
 
 interface SmDisplay {
@@ -304,7 +323,7 @@ interface SmDisplay {
 }
 
 function jobDisplayName(job: ZooKeeperJobVO): string {
-  return hasValue(job.displayName) ? (job.displayName as string).trim() : ''
+  return hasValue(job.displayName) ? job.displayName.trim() : ''
 }
 
 interface JobStatusInfo {
@@ -324,24 +343,25 @@ function jobStatusInfo(job: ZooKeeperJobVO): JobStatusInfo {
   if (job.running === false) {
     return { text: STATUS_NOT_RUNNING, failed: false, tooltip: '' }
   }
-  if (job.running === true) {
-    const message = hasValue(job.statusMessage) ? (job.statusMessage as string) : ''
-    const failed =
-      !message || message.trim() === STATUS_GET_FAILED || job.readStatus === 'ERROR'
-    if (!failed) {
-      return { text: message, failed: false, tooltip: message }
-    }
+  const reasons = joinReasons(job.warnings)
+  if (job.running === null) {
     return {
       text: STATUS_GET_FAILED,
       failed: true,
-      tooltip: joinReasons(job.warnings) || STATUS_GET_FAILED
+      tooltip: reasons || '任务运行状态无法判定'
     }
   }
-  return {
-    text: STATUS_GET_FAILED,
-    failed: true,
-    tooltip: joinReasons(job.warnings) || STATUS_GET_FAILED
+  const message = hasValue(job.statusMessage) ? job.statusMessage : ''
+  const statusReadFailed =
+    job.readStatus === 'ERROR' || job.readStatus === 'PARTIAL' || reasons.length > 0
+  if (statusReadFailed || !message) {
+    return {
+      text: STATUS_GET_FAILED,
+      failed: true,
+      tooltip: reasons || (!message ? '任务状态描述缺失' : '任务状态读取异常')
+    }
   }
+  return { text: message, failed: false, tooltip: message }
 }
 
 function hasValidScn(job: ZooKeeperJobVO): boolean {
@@ -560,7 +580,8 @@ function formatDuration(totalSeconds: number | null): string {
 }
 .online-dot.online ~ .online-text { color: #10B981; }
 .online-dot.offline ~ .online-text { color: #F87171; }
-.online-dot.unknown ~ .online-text { color: #D97706; }
+.online-dot.unknown ~ .online-text,
+.online-text--unknown { color: #D97706; }
 
 .client-name {
   font-weight: 700;
@@ -861,5 +882,16 @@ function formatDuration(totalSeconds: number | null): string {
 <style>
 .sm-popover {
   max-width: min(520px, calc(100vw - 16px));
+}
+.el-popper.zk-reason-tooltip {
+  max-width: min(520px, calc(100vw - 32px));
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.el-popper.zk-reason-tooltip .el-popper__content {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 </style>

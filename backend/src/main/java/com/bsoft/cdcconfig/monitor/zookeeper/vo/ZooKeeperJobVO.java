@@ -39,6 +39,7 @@ public class ZooKeeperJobVO {
         this.jobPath = jobPath;
     }
 
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     public String getDisplayName() {
         return displayName;
     }

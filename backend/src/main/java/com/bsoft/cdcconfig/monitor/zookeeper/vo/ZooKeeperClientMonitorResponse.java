@@ -35,6 +35,7 @@ public class ZooKeeperClientMonitorResponse {
         this.clients = new ArrayList<>();
     }
 
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     public String getRefreshedAt() {
         return refreshedAt;
     }

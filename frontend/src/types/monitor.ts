@@ -38,7 +38,7 @@ export interface SourceModificationVO {
 export interface ZooKeeperJobVO {
   jobName: string
   jobPath: string
-  displayName: string
+  displayName: string | null
   running: boolean | null
   statusCode: string | null
   statusMessage: string | null
@@ -76,7 +76,7 @@ export interface ZooKeeperClientVO {
 }
 
 export interface ZooKeeperClientMonitorResponse {
-  refreshedAt: string
+  refreshedAt: string | null
   source: string
   partialFailure: boolean
   zkUnavailable: boolean

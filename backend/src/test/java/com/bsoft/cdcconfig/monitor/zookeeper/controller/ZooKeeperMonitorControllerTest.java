@@ -158,19 +158,25 @@ class ZooKeeperMonitorControllerTest {
         job.setJobName("my-19c");
         job.setRunning(null);
         job.setReadStatus("ERROR");
+        job.setDisplayName(null);
         SourceModificationVO sm = new SourceModificationVO();
         sm.setStatus("PENDING");
         sm.setErrors(Collections.emptyList());
         job.setSourceModification(sm);
         client.setJobs(Collections.singletonList(job));
         resp.setClients(Collections.singletonList(client));
+        resp.setRefreshedAt(null);
 
         when(monitorService.getClients()).thenReturn(resp);
 
         mockMvc.perform(get("/api/monitor/zookeeper/clients"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("\"online\":null")))
+                .andExpect(content().string(containsString("\"refreshedAt\":null")))
                 .andExpect(content().string(containsString("\"running\":null")))
+                .andExpect(content().string(containsString("\"displayName\":null")))
+                .andExpect(jsonPath("$.data.refreshedAt").value(nullValue()))
+                .andExpect(jsonPath("$.data.clients[0].jobs[0].displayName").value(nullValue()))
                 .andExpect(content().string(containsString("\"sourceModification\"")))
                 .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.status").value("PENDING"))
                 .andExpect(jsonPath("$.data.clients[0].jobs[0].sourceModification.latestModifiedTime").value(nullValue()))

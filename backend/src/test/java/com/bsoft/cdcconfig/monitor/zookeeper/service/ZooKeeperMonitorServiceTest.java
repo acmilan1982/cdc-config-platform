@@ -600,7 +600,10 @@ class ZooKeeperMonitorServiceTest {
         assertEquals("原始详情", client.getDetailInfo());
         assertEquals("2026-12-29 09:00:00", client.getUpdateTime());
         assertEquals("ERROR", client.getReadStatus());
-        assertEquals(Collections.singletonList("客户端根节点检查失败"), client.getWarnings());
+        assertEquals(Collections.singletonList(
+                "检查探针根节点存在性失败：节点路径=" + clientPath("C1")
+                        + "；异常类型=" + OperationTimeoutException.class.getName()
+                        + "；异常消息=local operation timeout"), client.getWarnings());
 
         ZooKeeperJobVO job = jobByName(client, "S1");
         assertEquals(Boolean.TRUE, job.getRunning());
@@ -762,7 +765,10 @@ class ZooKeeperMonitorServiceTest {
         assertEquals("历史详情", client.getDetailInfo());
         assertEquals("2026-12-29 09:00:00", client.getUpdateTime());
         assertEquals("ERROR", client.getReadStatus());
-        assertEquals(Collections.singletonList("client alive 检查失败"), client.getWarnings());
+        assertEquals(Collections.singletonList(
+                "检查探针 alive 节点存在性失败：节点路径=" + clientPath("C1") + "/alive"
+                        + "；异常类型=" + RuntimeException.class.getName()
+                        + "；异常消息=local alive failure"), client.getWarnings());
         assertFalse(zkClient.dataCalls.contains(clientPath("C1") + "/alive"));
 
         ZooKeeperJobVO job = jobByName(client, "S1");
@@ -794,10 +800,98 @@ class ZooKeeperMonitorServiceTest {
         assertEquals("状态未知", client.getStatusMessage());
         assertEquals("原始详情", client.getDetailInfo());
         assertEquals("ERROR", client.getReadStatus());
-        assertEquals(Collections.singletonList("客户端根节点检查失败"), client.getWarnings());
+        assertEquals(Collections.singletonList(
+                "检查探针根节点存在性失败：节点路径=" + clientPath("C1")
+                        + "；异常类型=" + RuntimeException.class.getName()
+                        + "；异常消息=local root failure"), client.getWarnings());
         assertFalse(zkClient.existsCalls.contains(clientPath("C1") + "/alive"));
         assertEquals(Boolean.TRUE, jobByName(client, "S1").getRunning());
         captureSchedulerInputs(1);
+    }
+
+    @Test
+    void shouldDescribeLocalAliveTimeoutWithPathTypeAndEmptyMessage() {
+        givenSingleClientWithSubscription();
+        zkClient.existsResults.put(clientPath("C1"), true);
+        zkClient.existsResults.put(clientPath("C1") + "/alive", new OperationTimeoutException(""));
+        zkClient.dataResults.put(clientPath("C1") + "/status",
+                "{\"code\":\"200\",\"description\":\"运行中\",\"detailInfo\":\"详情\"}");
+        givenOnlineJob("C1", "S1");
+
+        ZooKeeperClientMonitorResponse response = service.getClients();
+
+        assertFalse(response.getZkUnavailable());
+        assertTrue(response.getPartialFailure());
+        ZooKeeperClientVO client = clientByName(response, "C1");
+        assertNull(client.getOnline());
+        assertEquals("ERROR", client.getReadStatus());
+        assertEquals(Collections.singletonList(
+                "检查探针 alive 节点存在性失败：节点路径=" + clientPath("C1") + "/alive"
+                        + "；异常类型=" + OperationTimeoutException.class.getName()
+                        + "；异常消息=为空"), client.getWarnings());
+        ZooKeeperJobVO job = jobByName(client, "S1");
+        assertEquals(Boolean.TRUE, job.getRunning());
+        assertEquals("任务运行中", job.getStatusMessage());
+        assertEquals("OK", job.getReadStatus());
+        assertTrue(job.getWarnings().isEmpty());
+        assertTrue(zkClient.isConnectedCalls >= 2);
+        captureSchedulerInputs(1);
+    }
+
+    @Test
+    void shouldPreserveUnderlyingCauseWhenLocalFailureWrapsIt() {
+        givenSingleClientWithSubscription();
+        zkClient.existsResults.put(clientPath("C1"),
+                new RuntimeException("", new IllegalStateException("root cause detail")));
+
+        ZooKeeperClientMonitorResponse response = service.getClients();
+
+        assertFalse(response.getZkUnavailable());
+        ZooKeeperClientVO client = clientByName(response, "C1");
+        assertNull(client.getOnline());
+        assertEquals(Collections.singletonList(
+                "检查探针根节点存在性失败：节点路径=" + clientPath("C1")
+                        + "；异常类型=" + RuntimeException.class.getName()
+                        + "；异常消息=为空"
+                        + "；底层原因=" + IllegalStateException.class.getName()
+                        + "：root cause detail"), client.getWarnings());
+    }
+
+    @Test
+    void shouldDescribeJobStatusFactsAndEmptyExceptionMessages() {
+        String[] ids = {"JOBJ", "JMISSING", "JNULL", "JEMPTYDESC", "JERR"};
+        List<ConfigSnapshot.DataSourceRow> sources = new ArrayList<>();
+        for (String id : ids) {
+            sources.add(source(id, "机构-" + id, "源-" + id));
+        }
+        givenSnapshot(
+                new ConfigSnapshot.ClientRow[]{clientRow("C1", String.join(",", ids), "1")},
+                sources.toArray(new ConfigSnapshot.DataSourceRow[0]),
+                null);
+        givenQuietClient("C1");
+        for (String id : ids) {
+            zkClient.existsResults.put(jobPath("C1", id) + "/alive", true);
+        }
+        zkClient.dataResults.put(jobPath("C1", "JOBJ") + "/status", "[1,2]");
+        zkClient.dataResults.put(jobPath("C1", "JMISSING") + "/status", "{\"code\":\"1\"}");
+        zkClient.dataResults.put(jobPath("C1", "JNULL") + "/status",
+                "{\"code\":\"1\",\"description\":null}");
+        zkClient.dataResults.put(jobPath("C1", "JEMPTYDESC") + "/status",
+                "{\"code\":\"1\",\"description\":\"\"}");
+        zkClient.dataResults.put(jobPath("C1", "JERR") + "/status", new RuntimeException(""));
+
+        ZooKeeperClientMonitorResponse response = service.getClients();
+
+        assertFalse(response.getZkUnavailable());
+        ZooKeeperClientVO client = clientByName(response, "C1");
+        assertJobStatusFailure(client, "JOBJ", jobStatusFact("JOBJ", "节点内容不是 JSON 对象"), "--");
+        assertJobStatusFailure(client, "JMISSING", jobStatusFact("JMISSING", "description 字段缺失"), "1");
+        assertJobStatusFailure(client, "JNULL", jobStatusFact("JNULL", "description 为 null"), "1");
+        assertJobStatusFailure(client, "JEMPTYDESC", jobStatusFact("JEMPTYDESC", "description 为空"), "1");
+        assertJobStatusFailure(client, "JERR",
+                "读取任务 status 节点失败：节点路径=" + jobPath("C1", "JERR") + "/status"
+                        + "；异常类型=" + RuntimeException.class.getName()
+                        + "；异常消息=为空", "--");
     }
 
     @Test
@@ -925,7 +1019,10 @@ class ZooKeeperMonitorServiceTest {
         assertEquals("--", jFail.getStatusCode());
         assertEquals("状态获取失败", jFail.getStatusMessage());
         assertEquals("ERROR", jFail.getReadStatus());
-        assertEquals(Collections.singletonList("job alive 检查失败"), jFail.getWarnings());
+        assertEquals(Collections.singletonList(
+                "检查任务 alive 节点存在性失败：节点路径=" + jobPath("C1", "JFAIL") + "/alive"
+                        + "；异常类型=" + RuntimeException.class.getName()
+                        + "；异常消息=local alive"), jFail.getWarnings());
         assertEquals("1", jFail.getScn());
 
         ZooKeeperJobVO jOk = jobByName(client, "JOK");
@@ -935,13 +1032,18 @@ class ZooKeeperMonitorServiceTest {
         assertEquals("OK", jOk.getReadStatus());
         assertTrue(jOk.getWarnings().isEmpty());
 
-        assertJobStatusFailure(client, "JMISS", "job status 节点不存在", "--");
-        assertJobStatusFailure(client, "JBLANK", "job status description 不可用", "200");
-        assertJobStatusFailure(client, "JCNT", "job status description 不可用", "200");
-        assertJobStatusFailure(client, "JARR", "job status description 不可用", "--");
-        assertJobStatusFailure(client, "JBAD", "job status 数据解析失败", "--");
-        assertJobStatusFailure(client, "JERR", "job status 读取失败", "--");
-        assertJobStatusFailure(client, "JBLANKDATA", "job status 节点不存在", "--");
+        assertJobStatusFailure(client, "JMISS", jobStatusFact(
+                "JMISS", "节点不存在或内容为空（读取接口无法区分缺失与空内容）"), "--");
+        assertJobStatusFailure(client, "JBLANK", jobStatusFact("JBLANK", "description 为空"), "200");
+        assertJobStatusFailure(client, "JCNT", jobStatusFact("JCNT", "description 不是有效文本"), "200");
+        assertJobStatusFailure(client, "JARR", jobStatusFact("JARR", "description 不是有效文本"), "--");
+        assertJobStatusFailure(client, "JBAD", jobStatusFact("JBAD", "节点内容不是合法 JSON"), "--");
+        assertJobStatusFailure(client, "JERR",
+                "读取任务 status 节点失败：节点路径=" + jobPath("C1", "JERR") + "/status"
+                        + "；异常类型=" + RuntimeException.class.getName()
+                        + "；异常消息=local status failure", "--");
+        assertJobStatusFailure(client, "JBLANKDATA", jobStatusFact(
+                "JBLANKDATA", "节点不存在或内容为空（读取接口无法区分缺失与空内容）"), "--");
 
         for (String id : ids) {
             String jobBase = jobPath("C1", id);
@@ -960,6 +1062,11 @@ class ZooKeeperMonitorServiceTest {
         assertEquals("状态获取失败", job.getStatusMessage());
         assertEquals("PARTIAL", job.getReadStatus());
         assertEquals(Collections.singletonList(warning), job.getWarnings());
+    }
+
+    private static String jobStatusFact(String jobId, String fact) {
+        return "读取任务 status 节点失败：节点路径=" + jobPath("C1", jobId) + "/status"
+                + "；原因=" + fact;
     }
 
     @Test
@@ -1136,7 +1243,10 @@ class ZooKeeperMonitorServiceTest {
         assertEquals("--", jUnknown.getStatusCode());
         assertEquals("状态获取失败", jUnknown.getStatusMessage());
         assertEquals("jd", jUnknown.getDetailInfo());
-        assertEquals(Collections.singletonList("job alive 检查失败"), jUnknown.getWarnings());
+        assertEquals(Collections.singletonList(
+                "检查任务 alive 节点存在性失败：节点路径=" + jobPath("C1", "JUNKNOWN") + "/alive"
+                        + "；异常类型=" + RuntimeException.class.getName()
+                        + "；异常消息=local alive"), jUnknown.getWarnings());
         assertEquals("ERROR", jUnknown.getReadStatus());
         assertEquals("7", jUnknown.getScn());
         assertEquals("2026-12-01 00:00:00", jUnknown.getScnUpdateTime());
@@ -1207,7 +1317,8 @@ class ZooKeeperMonitorServiceTest {
         assertNull(invalidJob.getRunning());
         assertEquals("--", invalidJob.getStatusCode());
         assertEquals("状态获取失败", invalidJob.getStatusMessage());
-        assertEquals(Collections.singletonList("任务路径无效"), invalidJob.getWarnings());
+        assertEquals(Collections.singletonList(
+                "任务路径无效，未访问节点：节点路径=" + jobPath("C1", "..")), invalidJob.getWarnings());
         assertEquals("ERROR", invalidJob.getReadStatus());
         assertEquals("点机构", invalidJob.getDisplayName());
 
@@ -1216,12 +1327,14 @@ class ZooKeeperMonitorServiceTest {
         assertEquals("--", badClient.getStatusCode());
         assertEquals("状态未知", badClient.getStatusMessage());
         assertEquals("ERROR", badClient.getReadStatus());
-        assertEquals(Collections.singletonList("客户端路径无效"), badClient.getWarnings());
+        assertEquals(Collections.singletonList(
+                "客户端路径无效，未访问节点：节点路径=" + clientPath("bad/id")), badClient.getWarnings());
         ZooKeeperJobVO badClientJob = jobByName(badClient, "S1");
         assertNull(badClientJob.getRunning());
         assertEquals("--", badClientJob.getStatusCode());
         assertEquals("状态获取失败", badClientJob.getStatusMessage());
-        assertEquals(Collections.singletonList("job alive 检查失败"), badClientJob.getWarnings());
+        assertEquals(Collections.singletonList(
+                "任务路径无效，未访问节点：节点路径=" + jobPath("bad/id", "S1")), badClientJob.getWarnings());
         assertEquals("ERROR", badClientJob.getReadStatus());
         assertEquals("机构1", badClientJob.getDisplayName());
 
