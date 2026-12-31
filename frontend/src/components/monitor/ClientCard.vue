@@ -14,35 +14,25 @@
       </el-tooltip>
     </div>
 
-    <!-- Warnings -->
-    <el-alert
-      v-if="client.readStatus === 'ERROR' || (client.warnings && client.warnings.length > 0)"
-      :title="client.warnings?.join('; ') || '读取异常'"
-      type="warning"
-      :closable="false"
-      show-icon
-      class="card-alert"
-    />
-
     <!-- Info: fixed three-row layout -->
     <el-descriptions :column="2" size="small" border class="client-descriptions">
       <el-descriptions-item label="IP">
-        {{ client.ip || '—' }}
+        {{ displayValue(client.ip) }}
       </el-descriptions-item>
       <el-descriptions-item label="PID">
-        {{ client.pid }}
+        {{ displayValue(client.pid) }}
       </el-descriptions-item>
       <el-descriptions-item label="状态码">
-        {{ client.statusCode || '—' }}
+        {{ displayValue(client.statusCode) }}
       </el-descriptions-item>
       <el-descriptions-item label="状态">
-        {{ client.statusMessage || '—' }}
+        {{ displayValue(client.statusMessage) }}
       </el-descriptions-item>
       <el-descriptions-item label="启动时间">
-        {{ client.startTime }}
+        {{ displayValue(client.startTime) }}
       </el-descriptions-item>
       <el-descriptions-item label="更新时间">
-        {{ client.updateTime || '—' }}
+        {{ displayValue(client.updateTime) }}
       </el-descriptions-item>
     </el-descriptions>
 
@@ -52,22 +42,23 @@
         <span class="detail-title">详细信息</span>
       </div>
       <el-popover
+        ref="detailPopoverRef"
         placement="bottom"
         :width="700"
         trigger="hover"
-        :disabled="!client.detailInfo"
+        :disabled="!hasDetailInfo"
         :show-after="300"
       >
         <template #reference>
           <div
             class="detail-content"
             :class="{
-              empty: !client.detailInfo,
-              'terminal-text--error': statusKey === 'offline' && client.detailInfo,
-              'terminal-text--normal': statusKey !== 'offline' && client.detailInfo
+              empty: !hasDetailInfo,
+              'terminal-text--error': statusKey === 'offline' && hasDetailInfo,
+              'terminal-text--normal': statusKey !== 'offline' && hasDetailInfo
             }"
           >
-            {{ client.detailInfo || '(无详细信息)' }}
+            {{ hasDetailInfo ? client.detailInfo : '(无详细信息)' }}
           </div>
         </template>
         <div
@@ -85,14 +76,6 @@
     <!-- Jobs table -->
     <div class="jobs-section">
       <div class="jobs-title">采集任务 ({{ client.jobs.length }})</div>
-      <el-alert
-        v-if="jobWarnings.length > 0"
-        :title="jobWarnings.join('; ')"
-        type="warning"
-        :closable="false"
-        show-icon
-        class="jobs-alert"
-      />
       <div class="jobs-table-wrap" :class="{ scrollable: client.jobs.length > 8 }">
         <el-table
           :data="sortedJobs"
@@ -107,9 +90,13 @@
                 <el-tooltip
                   placement="top"
                   :show-after="500"
+                  :disabled="!jobDisplayName(row)"
                   :content="jobDisplayName(row)"
                 >
-                  <span class="job-name-text">{{ jobDisplayName(row) }}</span>
+                  <span
+                    class="job-name-text"
+                    :class="{ 'job-name-text--empty': !jobDisplayName(row) }"
+                  >{{ jobDisplayName(row) || '--' }}</span>
                 </el-tooltip>
                 <el-tooltip placement="top" :show-after="500">
                   <template #content>
@@ -122,39 +109,56 @@
               </span>
             </template>
           </el-table-column>
-          <el-table-column
-            prop="statusMessage"
-            label="状态描述"
-            min-width="55"
-            show-overflow-tooltip
-            class-name="status-col"
-          />
+          <el-table-column label="状态描述" min-width="55" class-name="status-col">
+            <template #default="{ row }">
+              <el-tooltip
+                placement="top"
+                :show-after="500"
+                :disabled="!jobStatusInfo(row).tooltip"
+                :content="jobStatusInfo(row).tooltip"
+              >
+                <span
+                  class="status-text"
+                  :class="{ 'status-text--error': jobStatusInfo(row).failed }"
+                >{{ jobStatusInfo(row).text }}</span>
+              </el-tooltip>
+            </template>
+          </el-table-column>
           <el-table-column label="SCN" min-width="80" align="right">
             <template #default="{ row }">
-              <el-tooltip v-if="row.scn" placement="top" :show-after="500" :content="row.scn">
+              <el-tooltip
+                v-if="hasValidScn(row)"
+                placement="top"
+                :show-after="500"
+                :content="row.scn"
+              >
                 <span class="scn-value">{{ row.scn }}</span>
               </el-tooltip>
-              <span v-else class="scn-value scn-value--empty">—</span>
+              <span v-else class="scn-value scn-value--empty">--</span>
             </template>
           </el-table-column>
           <el-table-column label="SCN 更新时间" width="160">
             <template #default="{ row }">
-              <el-tooltip v-if="row.scnStale" placement="top" :show-after="500">
-                <template #content>
-                  <div>SCN长时间未更新</div>
-                  <div>告警阈值：{{ row.scnStaleThresholdHours }}小时</div>
-                  <div>最后更新时间：{{ row.scnUpdateTime }}</div>
-                  <div>已持续：{{ formatDuration(row.scnStaleDurationSeconds) }}</div>
-                </template>
-                <span class="scn-time-value scn-time-stale">{{ row.scnUpdateTime || '' }}</span>
-              </el-tooltip>
-              <span v-else class="scn-time-value">{{ row.scnUpdateTime || '' }}</span>
+              <template v-if="hasValidScnTime(row)">
+                <el-tooltip v-if="isScnStale(row)" placement="top" :show-after="500">
+                  <template #content>
+                    <div>SCN长时间未更新</div>
+                    <div>告警阈值：{{ row.scnStaleThresholdHours }}小时</div>
+                    <div>最后更新时间：{{ row.scnUpdateTime }}</div>
+                    <div>已持续：{{ formatDuration(row.scnStaleDurationSeconds) }}</div>
+                  </template>
+                  <span class="scn-time-value scn-time-stale">{{ row.scnUpdateTime }}</span>
+                </el-tooltip>
+                <span v-else class="scn-time-value">{{ row.scnUpdateTime }}</span>
+              </template>
+              <span v-else class="scn-time-value scn-time-value--empty">--</span>
             </template>
           </el-table-column>
           <el-table-column label="订阅表最近修改时间" width="170">
             <template #default="{ row }">
               <el-popover
                 v-if="row.sourceModification"
+                :ref="smPopoverRefFor(row.jobName)"
                 placement="top"
                 width="auto"
                 trigger="hover"
@@ -255,8 +259,17 @@ const props = defineProps<{
   client: ZooKeeperClientVO
 }>()
 
+const STATUS_NOT_RUNNING = '未运行'
+const STATUS_GET_FAILED = '状态获取失败'
+
+interface OverlayHandle {
+  hide?: () => void
+}
+
 const detailVisible = ref(false)
 const detailSnapshot = ref<SourceModificationDetailSnapshot | null>(null)
+const detailPopoverRef = ref<OverlayHandle | null>(null)
+const smPopoverRefs = new Map<string, OverlayHandle>()
 
 const statusKey = computed<'online' | 'offline' | 'unknown'>(() => {
   if (props.client.online === true) return 'online'
@@ -275,9 +288,15 @@ const sortedJobs = computed<ZooKeeperJobVO[]>(() => {
   return [...props.client.jobs].sort((a, b) => a.jobName.localeCompare(b.jobName))
 })
 
-const jobWarnings = computed<string[]>(() =>
-  sortedJobs.value.flatMap((job) => job.warnings ?? [])
-)
+const hasDetailInfo = computed(() => hasValue(props.client.detailInfo))
+
+function hasValue(value: string | null | undefined): boolean {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+function displayValue(value: string | null | undefined): string {
+  return hasValue(value) ? (value as string) : '--'
+}
 
 interface SmDisplay {
   text: string
@@ -285,8 +304,93 @@ interface SmDisplay {
 }
 
 function jobDisplayName(job: ZooKeeperJobVO): string {
-  return job.displayName || job.jobName
+  return hasValue(job.displayName) ? (job.displayName as string).trim() : ''
 }
+
+interface JobStatusInfo {
+  text: string
+  failed: boolean
+  tooltip: string
+}
+
+function joinReasons(warnings: string[] | null | undefined): string {
+  const cleaned = (warnings ?? [])
+    .filter((warning) => hasValue(warning))
+    .map((warning) => warning.trim())
+  return Array.from(new Set(cleaned)).join('；')
+}
+
+function jobStatusInfo(job: ZooKeeperJobVO): JobStatusInfo {
+  if (job.running === false) {
+    return { text: STATUS_NOT_RUNNING, failed: false, tooltip: '' }
+  }
+  if (job.running === true) {
+    const message = hasValue(job.statusMessage) ? (job.statusMessage as string) : ''
+    const failed =
+      !message || message.trim() === STATUS_GET_FAILED || job.readStatus === 'ERROR'
+    if (!failed) {
+      return { text: message, failed: false, tooltip: message }
+    }
+    return {
+      text: STATUS_GET_FAILED,
+      failed: true,
+      tooltip: joinReasons(job.warnings) || STATUS_GET_FAILED
+    }
+  }
+  return {
+    text: STATUS_GET_FAILED,
+    failed: true,
+    tooltip: joinReasons(job.warnings) || STATUS_GET_FAILED
+  }
+}
+
+function hasValidScn(job: ZooKeeperJobVO): boolean {
+  return hasValue(job.scn)
+}
+
+function hasValidScnTime(job: ZooKeeperJobVO): boolean {
+  return hasValidScn(job) && hasValue(job.scnUpdateTime)
+}
+
+function isScnStale(job: ZooKeeperJobVO): boolean {
+  return job.scnStale === true && hasValidScnTime(job)
+}
+
+function setSmPopoverRef(jobName: string, el: unknown): void {
+  if (!el) {
+    smPopoverRefs.delete(jobName)
+    return
+  }
+  smPopoverRefs.set(jobName, el as OverlayHandle)
+}
+
+const smPopoverSetters = new Map<string, (el: unknown) => void>()
+
+function smPopoverRefFor(jobName: string): (el: unknown) => void {
+  let setter = smPopoverSetters.get(jobName)
+  if (!setter) {
+    setter = (el: unknown) => setSmPopoverRef(jobName, el)
+    smPopoverSetters.set(jobName, setter)
+  }
+  return setter
+}
+
+function closeOverlays(): void {
+  if (detailPopoverRef.value?.hide) {
+    detailPopoverRef.value.hide()
+  }
+  smPopoverRefs.forEach((handle) => {
+    try {
+      handle.hide?.()
+    } catch {
+      // ignore stale popper handles
+    }
+  })
+  detailVisible.value = false
+  detailSnapshot.value = null
+}
+
+defineExpose({ closeOverlays })
 
 function smDisplay(job: ZooKeeperJobVO): SmDisplay {
   const sm = job.sourceModification
@@ -472,14 +576,6 @@ function formatDuration(totalSeconds: number | null): string {
 }
 .path-icon:hover { color: #2563EB; }
 
-.card-alert {
-  margin-bottom: 12px;
-}
-
-.jobs-alert {
-  margin-bottom: 8px;
-}
-
 /* ========================================
    el-descriptions: light glass cells
    ======================================== */
@@ -632,7 +728,7 @@ function formatDuration(totalSeconds: number | null): string {
 }
 
 .jobs-table-wrap.scrollable {
-  max-height: 360px;
+  max-height: 288px;
   overflow-y: auto;
 }
 
@@ -651,10 +747,25 @@ function formatDuration(totalSeconds: number | null): string {
   white-space: nowrap;
 }
 
+.job-name-text--empty {
+  color: #94A3B8;
+}
+
 .client-card :deep(.status-col .cell) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.status-text {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.status-text--error {
+  color: var(--el-color-danger, #F56C6C);
 }
 
 /* SCN value: single-line ellipsis with monospace */
@@ -673,6 +784,9 @@ function formatDuration(totalSeconds: number | null): string {
 /* SCN time: no wrap */
 .scn-time-value {
   white-space: nowrap;
+}
+.scn-time-value--empty {
+  color: #94A3B8;
 }
 
 /* Source modification time cell */

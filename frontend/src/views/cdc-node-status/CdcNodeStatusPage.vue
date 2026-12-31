@@ -1,187 +1,148 @@
 <template>
-  <div class="cdc-node-page">
-    <!-- Toolbar -->
-    <div class="page-toolbar">
-      <div class="toolbar-left">
-        <h2 class="page-title">CDC 节点状态</h2>
-        <el-tag size="small" class="stat-tag summary-tag--total">客户端 {{ totalCount }}</el-tag>
-        <el-tag size="small" class="stat-tag summary-tag--online">在线 {{ onlineCount }}</el-tag>
-        <el-tag size="small" class="stat-tag summary-tag--offline">离线 {{ offlineCount }}</el-tag>
-        <el-tag size="small" class="stat-tag summary-tag--unknown">未知 {{ unknownCount }}</el-tag>
-        <span class="probe-label">探针端</span>
-        <el-select
-          :model-value="draftSelection"
-          multiple
-          collapse-tags
-          class="probe-select"
-          popper-class="zk-probe-popper"
-          placeholder="全部"
-          @change="onProbeChange"
-        >
-          <template #label="{ label }">
-            <span class="zk-tag-label" :title="label">{{ label }}</span>
-          </template>
-          <el-option
-            v-for="opt in probeOptions"
-            :key="opt.value"
-            :label="opt.label"
-            :value="opt.value"
+  <div ref="pageRef" class="cdc-node-page">
+    <PageErrorState
+      v-if="errorState"
+      :title="errorState.title"
+      :description="errorState.description"
+      :suggestion="errorState.suggestion"
+      :loading="reloadLoading"
+      button-text="重新加载"
+      @retry="onReload"
+    />
+
+    <template v-else>
+      <!-- Toolbar -->
+      <div class="page-toolbar">
+        <div class="toolbar-left">
+          <h2 class="page-title">CDC 节点状态</h2>
+          <el-tag size="small" class="stat-tag summary-tag--total">客户端 {{ totalCount }}</el-tag>
+          <el-tag size="small" class="stat-tag summary-tag--online">在线 {{ onlineCount }}</el-tag>
+          <el-tag size="small" class="stat-tag summary-tag--offline">离线 {{ offlineCount }}</el-tag>
+          <el-tooltip
+            placement="bottom"
+            :show-after="300"
+            :disabled="unknownReasons.length === 0"
           >
-            <span class="zk-option-label" :title="opt.label">{{ opt.label }}</span>
-          </el-option>
-        </el-select>
-        <el-button
-          type="primary"
-          class="zk-query-btn"
-          :aria-busy="queryLoading ? 'true' : undefined"
-          :aria-disabled="loading ? 'true' : undefined"
-          :disabled="loading"
-          @click="onQuery"
-        >
-          <span
-            class="ql-btn-spinner"
-            :class="{ 'is-visible': queryLoading }"
-            aria-hidden="true"
-          ></span>
-          <span class="ql-action-label">查询</span>
-        </el-button>
-      </div>
-      <div class="toolbar-right">
-        <span class="refresh-label">自动刷新:</span>
-        <el-select
-          v-model="refreshInterval"
-          size="small"
-          style="width: 100px"
-          @change="onIntervalChange"
-        >
-          <el-option :value="60" label="1 分钟" />
-          <el-option :value="1800" label="30 分钟" />
-          <el-option :value="3600" label="60 分钟" />
-        </el-select>
-        <span class="last-refresh">
-          <span class="last-refresh-prefix">最后刷新: </span>
-          <span class="last-refresh-value">
-            <span class="last-refresh-reserve" aria-hidden="true">2026-12-29 10:00:00</span>
-            <span class="last-refresh-actual">{{ lastRefreshedAt }}</span>
+            <template #content>
+              <div
+                v-for="(reason, idx) in unknownReasons"
+                :key="idx"
+                class="unknown-reason-line"
+              >
+                {{ reason }}
+              </div>
+            </template>
+            <el-tag size="small" class="stat-tag summary-tag--unknown">
+              未知 {{ unknownCount }}
+            </el-tag>
+          </el-tooltip>
+          <span class="probe-label">探针端</span>
+          <el-select
+            :model-value="draftSelection"
+            multiple
+            collapse-tags
+            class="probe-select"
+            popper-class="zk-probe-popper"
+            placeholder="全部"
+            @change="onProbeChange"
+          >
+            <template #label="{ label }">
+              <span class="zk-tag-label" :title="label">{{ label }}</span>
+            </template>
+            <el-option
+              v-for="opt in probeOptions"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            >
+              <span class="zk-option-label" :title="opt.label">{{ opt.label }}</span>
+            </el-option>
+          </el-select>
+          <el-button
+            type="primary"
+            class="zk-query-btn"
+            :aria-busy="queryLoading ? 'true' : undefined"
+            :aria-disabled="loading ? 'true' : undefined"
+            :disabled="loading"
+            @click="onQuery"
+          >
+            <span
+              class="ql-btn-spinner"
+              :class="{ 'is-visible': queryLoading }"
+              aria-hidden="true"
+            ></span>
+            <span class="ql-action-label">查询</span>
+          </el-button>
+        </div>
+        <div class="toolbar-right">
+          <span class="refresh-label">自动刷新:</span>
+          <el-select
+            v-model="refreshInterval"
+            size="small"
+            style="width: 100px"
+            @change="onIntervalChange"
+          >
+            <el-option :value="60" label="1 分钟" />
+            <el-option :value="1800" label="30 分钟" />
+            <el-option :value="3600" label="60 分钟" />
+          </el-select>
+          <span class="last-refresh">
+            <span class="last-refresh-prefix">最后刷新: </span>
+            <span class="last-refresh-value">
+              <span class="last-refresh-reserve" aria-hidden="true">2026-12-29 10:00:00</span>
+              <span class="last-refresh-actual">{{ lastRefreshedAt }}</span>
+            </span>
           </span>
-        </span>
-        <el-button
-          class="zk-refresh-btn"
-          :aria-busy="refreshLoading ? 'true' : undefined"
-          :aria-disabled="loading ? 'true' : undefined"
-          :disabled="loading"
-          @click="onRefresh"
-        >
-          <span
-            class="ql-btn-spinner"
-            :class="{ 'is-visible': refreshLoading }"
-            aria-hidden="true"
-          ></span>
-          <span class="ql-action-label">刷新</span>
-        </el-button>
-      </div>
-    </div>
-
-    <!-- ZK unavailable alert -->
-    <el-alert
-      v-if="data?.zkUnavailable"
-      title="ZooKeeper 不可用"
-      type="error"
-      :closable="false"
-      show-icon
-      class="global-alert"
-    />
-
-    <!-- Partial failure alert -->
-    <el-alert
-      v-if="data?.partialFailure"
-      :title="'部分节点读取失败: ' + (data.warnings?.join('; ') || '未知错误')"
-      type="warning"
-      :closable="false"
-      show-icon
-      class="global-alert"
-    />
-
-    <!-- Request failure with retained results -->
-    <el-alert
-      v-if="failureBanner"
-      :title="failureBanner"
-      type="error"
-      :closable="false"
-      show-icon
-      class="global-alert"
-    >
-      <el-button
-        size="small"
-        :loading="retryLoading"
-        :disabled="loading"
-        @click="onRetry"
-      >
-        重试
-      </el-button>
-    </el-alert>
-
-    <div ref="resultAreaRef" class="result-area" :style="resultAreaStyle">
-      <!-- Initial loading / cross-scope request -->
-      <div v-if="!data && !errorState" class="state-box">
-        <el-icon class="is-loading" :size="28"><Loading /></el-icon>
-        <p>正在加载...</p>
-      </div>
-
-      <!-- Config failure -->
-      <div v-else-if="errorState?.kind === 'config' && !data" class="state-box">
-        <el-empty description="配置数据加载失败">
           <el-button
-            type="primary"
-            :loading="retryLoading"
+            class="zk-refresh-btn"
+            :aria-busy="refreshLoading ? 'true' : undefined"
+            :aria-disabled="loading ? 'true' : undefined"
             :disabled="loading"
-            @click="onRetry"
+            @click="onRefresh"
           >
-            重试
+            <span
+              class="ql-btn-spinner"
+              :class="{ 'is-visible': refreshLoading }"
+              aria-hidden="true"
+            ></span>
+            <span class="ql-action-label">刷新</span>
           </el-button>
-        </el-empty>
+        </div>
       </div>
 
-      <!-- Request failure without retained results -->
-      <div
-        v-else-if="errorState?.kind === 'failure' && !data"
-        class="state-box"
-      >
-        <el-empty :description="errorState.message">
-          <el-button
-            type="primary"
-            :loading="retryLoading"
-            :disabled="loading"
-            @click="onRetry"
-          >
-            重试
-          </el-button>
-        </el-empty>
-      </div>
+      <div ref="resultAreaRef" class="result-area" :style="resultAreaStyle">
+        <!-- Initial loading / cross-scope request / reload after error -->
+        <div v-if="!data" class="state-box">
+          <el-icon class="is-loading" :size="28"><Loading /></el-icon>
+          <p>正在加载...</p>
+        </div>
 
-      <!-- Success empty -->
-      <div v-else-if="data && data.clients.length === 0" class="state-box">
-        <el-empty description="暂无客户端数据" />
-      </div>
+        <!-- Success empty -->
+        <div v-else-if="clients.length === 0" class="state-box">
+          <el-empty description="暂无客户端数据" />
+        </div>
 
-      <!-- Client cards grid -->
-      <div v-else class="client-grid">
-        <ClientCard
-          v-for="client in sortedClients"
-          :key="client.clientName"
-          :client="client"
-        />
+        <!-- Client cards grid -->
+        <div v-else class="client-grid">
+          <ClientCard
+            v-for="client in sortedClients"
+            :key="client.clientName"
+            :ref="(el) => setCardRef(client.clientName, el)"
+            :client="client"
+          />
+        </div>
       </div>
-    </div>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
 import ClientCard from '@/components/monitor/ClientCard.vue'
+import PageErrorState from '@/components/common/PageErrorState.vue'
 import { fetchClients } from '@/api/monitor'
 import type { ZooKeeperClientMonitorResponse, ZooKeeperClientVO } from '@/types/monitor'
 import {
@@ -195,11 +156,48 @@ import {
 
 const PAGE_PATH = '/monitor/cdc-node'
 
-type RequestSource = 'initial' | 'query' | 'refresh' | 'retry' | 'auto' | null
+type RequestSource = 'initial' | 'query' | 'refresh' | 'reload' | 'auto' | null
+
+type ErrorKind = 'config' | 'connection' | 'timeout' | 'zk' | 'failure'
+
+interface PageErrorContent {
+  title: string
+  description: string
+  suggestion?: string
+}
+
+const ERROR_CONTENT: Record<ErrorKind, PageErrorContent> = {
+  config: {
+    title: '配置数据加载失败',
+    description: '无法读取监控配置数据，请稍后重新加载。',
+    suggestion: '如持续失败，请联系管理员检查配置数据库连接。'
+  },
+  connection: {
+    title: '服务器连接失败',
+    description: '无法连接后端服务，请检查服务状态后重新加载。'
+  },
+  timeout: {
+    title: '请求超时',
+    description: '页面请求超时，请稍后重新加载。'
+  },
+  zk: {
+    title: 'ZooKeeper 连接失败',
+    description: 'ZooKeeper 整体不可用，当前无法展示节点状态。'
+  },
+  failure: {
+    title: '加载失败',
+    description: '页面请求失败，请稍后重新加载。'
+  }
+}
+
+interface CardOverlayHandle {
+  closeOverlays: () => void
+}
 
 const route = useRoute()
 const isActive = computed(() => route.path === PAGE_PATH)
 
+const pageRef = ref<HTMLElement | null>(null)
 const data = ref<ZooKeeperClientMonitorResponse | null>(null)
 const draftSelection = ref<string[]>([ALL_OPTION])
 /** 已生效范围（具体 ID；空数组代表动态全部）。 */
@@ -211,11 +209,13 @@ const clientDescriptions = shallowRef<Record<string, string | null>>({})
 const resultScope = ref<string | null>(null)
 const loading = ref(false)
 const requestSource = ref<RequestSource>(null)
-const errorState = ref<null | { kind: 'config' } | { kind: 'failure'; message: string }>(null)
+const errorState = ref<PageErrorContent | null>(null)
 const lastRefreshedAt = ref('')
 const refreshInterval = ref(3600)
 const resultAreaRef = ref<HTMLElement | null>(null)
 const reservedResultHeight = ref(0)
+
+const cardRefs = new Map<string, CardOverlayHandle>()
 
 let timer: ReturnType<typeof setTimeout> | null = null
 let abortController: AbortController | null = null
@@ -224,7 +224,7 @@ let alive = true
 
 const queryLoading = computed(() => loading.value && requestSource.value === 'query')
 const refreshLoading = computed(() => loading.value && requestSource.value === 'refresh')
-const retryLoading = computed(() => loading.value && requestSource.value === 'retry')
+const reloadLoading = computed(() => loading.value && requestSource.value === 'reload')
 
 const resultAreaStyle = computed(() =>
   reservedResultHeight.value > 0 ? { minHeight: `${reservedResultHeight.value}px` } : undefined
@@ -251,16 +251,43 @@ const unknownCount = computed(
   () => clients.value.filter((c) => c.online !== true && c.online !== false).length
 )
 
+const unknownReasons = computed<string[]>(() => {
+  const result: string[] = []
+  for (const client of clients.value) {
+    if (client.online === true || client.online === false) continue
+    const aggregate = `客户端 ${client.clientName} 存在读取异常`
+    const reasons = (Array.isArray(client.warnings) ? client.warnings : [])
+      .filter(
+        (warning): warning is string =>
+          typeof warning === 'string' && warning.trim().length > 0 && warning.trim() !== aggregate
+      )
+      .map((warning) => warning.trim())
+    result.push(`${client.clientName}：${reasons.length > 0 ? reasons.join('；') : '状态未知'}`)
+  }
+  return result
+})
+
 const sortedClients = computed<ZooKeeperClientVO[]>(() =>
   [...clients.value].sort((a, b) => a.clientName.localeCompare(b.clientName))
 )
 
-const failureBanner = computed(() => {
-  if (errorState.value?.kind === 'failure' && data.value) {
-    return `${errorState.value.message}，当前结果未更新`
+function setCardRef(name: string, el: unknown): void {
+  if (el && typeof (el as { closeOverlays?: unknown }).closeOverlays === 'function') {
+    cardRefs.set(name, el as CardOverlayHandle)
+  } else {
+    cardRefs.delete(name)
   }
-  return ''
-})
+}
+
+function closeAllCardOverlays(): void {
+  for (const card of cardRefs.values()) {
+    try {
+      card.closeOverlays()
+    } catch {
+      // 卡片实例可能已卸载
+    }
+  }
+}
 
 function normalizeDescriptions(raw: unknown): Record<string, string | null> {
   const result: Record<string, string | null> = {}
@@ -288,16 +315,16 @@ function clearTimer(): void {
 
 function scheduleTimer(): void {
   clearTimer()
-  if (!alive || !isActive.value || loading.value) return
+  if (!alive || !isActive.value || loading.value || errorState.value !== null) return
   timer = setTimeout(() => {
     timer = null
-    if (!alive || !isActive.value || loading.value) return
+    if (!alive || !isActive.value || loading.value || errorState.value !== null) return
     void runRequest([...appliedClientIds.value], 'auto')
   }, refreshInterval.value * 1000)
 }
 
 function onIntervalChange(): void {
-  if (loading.value) return
+  if (loading.value || errorState.value !== null) return
   scheduleTimer()
 }
 
@@ -321,6 +348,23 @@ function isTimeout(err: unknown): boolean {
     e.code === 'ETIMEDOUT' ||
     /timeout/i.test(e.message ?? '')
   )
+}
+
+function isConnectionFailure(err: unknown): boolean {
+  const e = err as
+    | { isAxiosError?: boolean; response?: unknown; code?: string }
+    | null
+    | undefined
+  if (!e || e.response) return false
+  if (e.code === 'ERR_NETWORK' || e.code === 'ECONNREFUSED' || e.code === 'ENOTFOUND') {
+    return true
+  }
+  return e.isAxiosError === true && !isTimeout(err)
+}
+
+function scrollPageToTop(): void {
+  const area = pageRef.value?.closest('.content-area') as HTMLElement | null
+  if (area) area.scrollTop = 0
 }
 
 function applySuccess(
@@ -349,16 +393,27 @@ function applySuccess(
   }
 }
 
-function applyConfigFailure(): void {
+function enterError(kind: ErrorKind): void {
+  clearTimer()
+  requestSeq += 1
+  if (abortController) {
+    abortController.abort()
+    abortController = null
+  }
+  closeAllCardOverlays()
+  loading.value = false
+  requestSource.value = null
   data.value = null
   clientOptions.value = []
   clientDescriptions.value = {}
+  draftSelection.value = [ALL_OPTION]
+  appliedClientIds.value = []
   resultScope.value = null
-  errorState.value = { kind: 'config' }
-}
-
-function applyFailure(message: string): void {
-  errorState.value = { kind: 'failure', message }
+  lastRefreshedAt.value = ''
+  refreshInterval.value = 3600
+  reservedResultHeight.value = 0
+  errorState.value = ERROR_CONTENT[kind]
+  scrollPageToTop()
 }
 
 async function runRequest(scopeParam: string[], source: RequestSource): Promise<void> {
@@ -366,17 +421,21 @@ async function runRequest(scopeParam: string[], source: RequestSource): Promise<
   clearTimer()
   const seq = ++requestSeq
   const scope = [...scopeParam]
-  const targetKey = scopeKey(scope)
-  const sameScope = resultScope.value !== null && resultScope.value === targetKey
-  if (!sameScope) {
-    const previousHeight =
-      data.value !== null ? (resultAreaRef.value?.getBoundingClientRect().height ?? 0) : 0
-    reservedResultHeight.value = previousHeight > 0 ? previousHeight : 0
-    // 新范围请求开始即清除不属于新范围的旧结果，避免失败时旧卡片归给新条件
-    data.value = null
-    resultScope.value = null
+  const reloading = source === 'reload'
+  if (!reloading) {
+    const targetKey = scopeKey(scope)
+    const sameScope = resultScope.value !== null && resultScope.value === targetKey
+    if (!sameScope) {
+      const previousHeight =
+        data.value !== null ? (resultAreaRef.value?.getBoundingClientRect().height ?? 0) : 0
+      reservedResultHeight.value = previousHeight > 0 ? previousHeight : 0
+      // 新范围请求开始即清除不属于新范围的旧结果，避免失败时旧卡片归给新条件
+      data.value = null
+      resultScope.value = null
+    }
+  } else {
+    reservedResultHeight.value = 0
   }
-  if (source !== 'retry') errorState.value = null
   requestSource.value = source
   loading.value = true
   const controller = new AbortController()
@@ -385,16 +444,33 @@ async function runRequest(scopeParam: string[], source: RequestSource): Promise<
     const res = await fetchClients(scope, controller.signal)
     if (!alive || seq !== requestSeq) return
     if (res && res.code === 200 && res.data) {
+      if (res.data.zkUnavailable) {
+        enterError('zk')
+        return
+      }
+      if (reloading) {
+        draftSelection.value = [ALL_OPTION]
+        appliedClientIds.value = []
+        refreshInterval.value = 3600
+      }
       applySuccess(res.data, scope)
+      if (reloading) {
+        await nextTick()
+        scrollPageToTop()
+      }
     } else {
-      applyFailure('加载失败')
+      enterError('failure')
     }
   } catch (err) {
     if (!alive || seq !== requestSeq) return
     if (isConfigFailure(err)) {
-      applyConfigFailure()
+      enterError('config')
+    } else if (isTimeout(err)) {
+      enterError('timeout')
+    } else if (isConnectionFailure(err)) {
+      enterError('connection')
     } else {
-      applyFailure(isTimeout(err) ? '请求超时' : '加载失败')
+      enterError('failure')
     }
   } finally {
     if (alive && seq === requestSeq) {
@@ -402,7 +478,7 @@ async function runRequest(scopeParam: string[], source: RequestSource): Promise<
       requestSource.value = null
       reservedResultHeight.value = 0
       if (abortController === controller) abortController = null
-      scheduleTimer()
+      if (errorState.value === null) scheduleTimer()
     }
   }
 }
@@ -419,15 +495,16 @@ function onRefresh(): void {
   void runRequest([...appliedClientIds.value], 'refresh')
 }
 
-function onRetry(): void {
-  if (loading.value) return
-  void runRequest([...appliedClientIds.value], 'retry')
+function onReload(): void {
+  if (loading.value || errorState.value === null) return
+  void runRequest([], 'reload')
 }
 
 watch(isActive, (active) => {
   if (!alive) return
+  closeAllCardOverlays()
   if (active) {
-    if (!loading.value) scheduleTimer()
+    if (!loading.value && errorState.value === null) scheduleTimer()
   } else {
     clearTimer()
   }
@@ -447,6 +524,7 @@ onMounted(() => {
 onUnmounted(() => {
   alive = false
   clearTimer()
+  closeAllCardOverlays()
   if (abortController) {
     abortController.abort()
     abortController = null
@@ -602,10 +680,6 @@ onUnmounted(() => {
   top: 0;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-}
-
-.global-alert {
-  margin-bottom: 12px;
 }
 
 /* Query button: reference page dark action button */

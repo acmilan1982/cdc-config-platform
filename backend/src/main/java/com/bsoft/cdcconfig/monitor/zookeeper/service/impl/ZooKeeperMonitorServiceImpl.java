@@ -44,6 +44,8 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
     private static final String PLACEHOLDER = "--";
     private static final String STATUS_NOT_RUNNING = "未运行";
     private static final String STATUS_UNKNOWN = "状态未知";
+    private static final String STATUS_GET_FAILED = "状态获取失败";
+    private static final String ZK_UNAVAILABLE_WARNING = "ZooKeeper 不可用";
 
     private final ZooKeeperReadOnlyClient zkClient;
     private final NodeDataParser parser;
@@ -83,7 +85,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
         LocalDateTime now = nowProvider.get();
 
         ZooKeeperClientMonitorResponse response = new ZooKeeperClientMonitorResponse();
-        response.setRefreshedAt(MonitorTime.format(now));
+        response.setRefreshedAt(null);
         response.setSource(zkClient.getClientsPath());
         response.setPartialFailure(false);
         response.setZkUnavailable(false);
@@ -154,6 +156,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
         response.setAppliedClientIds(applied);
 
         if (effectiveClientIds.isEmpty()) {
+            response.setRefreshedAt(MonitorTime.format(now));
             log.info("ZK monitor request={} completed: clients=0 {}ms", requestId, System.currentTimeMillis() - start);
             return response;
         }
@@ -178,28 +181,43 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
         }
 
         QueryContext ctx = new QueryContext(response, now, enabledSources);
-        boolean connected;
         try {
-            connected = zkClient.isConnected();
+            if (!zkClient.isConnected()) {
+                ctx.globalDown = true;
+            }
         } catch (Exception e) {
             log.warn("ZK monitor connection check failed request={}", requestId, e);
-            connected = false;
-        }
-        if (!connected) {
             ctx.globalDown = true;
-            response.setZkUnavailable(true);
-            response.addWarning("ZooKeeper 不可用");
+        }
+        if (ctx.globalDown) {
+            applyGlobalUnavailable(response);
+            log.info("ZK monitor request={} completed: zkUnavailable=true {}ms",
+                    requestId, System.currentTimeMillis() - start);
+            return response;
         }
 
         List<ZooKeeperClientVO> clientVOs = new ArrayList<>();
         for (String clientId : effectiveClientIds) {
+            if (ctx.globalDown) {
+                break;
+            }
             ZooKeeperClientVO clientVO = buildClientVO(ctx, clientId, clientJobIds.get(clientId));
+            if (ctx.globalDown) {
+                break;
+            }
             if (!"OK".equals(clientVO.getReadStatus())
                     || (clientVO.getWarnings() != null && !clientVO.getWarnings().isEmpty())
                     || hasJobReadError(clientVO.getJobs())) {
                 response.addWarning("客户端 " + clientId + " 存在读取异常");
             }
             clientVOs.add(clientVO);
+        }
+
+        if (ctx.globalDown) {
+            applyGlobalUnavailable(response);
+            log.info("ZK monitor request={} completed: zkUnavailable=true {}ms",
+                    requestId, System.currentTimeMillis() - start);
+            return response;
         }
 
         Map<String, SourceModificationVO> sourceResults = new LinkedHashMap<>();
@@ -218,6 +236,7 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
             }
         }
         response.setClients(clientVOs);
+        response.setRefreshedAt(MonitorTime.format(now));
 
         log.info("ZK monitor request={} completed: clients={} sources={} zkUnavailable={} partialFailure={} {}ms",
                 requestId, clientVOs.size(), sourceInputs.size(), response.getZkUnavailable(),
@@ -228,6 +247,16 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
     @Override
     public boolean isZooKeeperConnected() {
         return zkClient.isConnected();
+    }
+
+    private static void applyGlobalUnavailable(ZooKeeperClientMonitorResponse response) {
+        response.setZkUnavailable(true);
+        response.setPartialFailure(true);
+        List<String> warnings = new ArrayList<>();
+        warnings.add(ZK_UNAVAILABLE_WARNING);
+        response.setWarnings(warnings);
+        response.setClients(new ArrayList<>());
+        response.setRefreshedAt(null);
     }
 
     private static boolean hasJobReadError(List<ZooKeeperJobVO> jobs) {
@@ -298,42 +327,68 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
             vo.addWarning("客户端路径无效");
             vo.setStatusCode(PLACEHOLDER);
             vo.setStatusMessage(STATUS_UNKNOWN);
-            buildJobs(ctx, vo, jobIds);
+            buildJobs(ctx, vo, jobIds, false, false);
             vo.setReadStatus("ERROR");
             return vo;
         }
 
-        if (!ctx.globalDown) {
-            try {
-                boolean exists = zkClient.nodeExists(clientPath + "/alive");
-                vo.setOnline(exists);
-            } catch (Exception e) {
-                log.warn("Failed to check client alive for client={}", clientId, e);
-                vo.addWarning("client alive 检查失败");
-                handleGlobalFailure(ctx, e);
+        boolean rootChecked = false;
+        boolean rootExists = false;
+        try {
+            rootExists = zkClient.nodeExists(clientPath);
+            rootChecked = true;
+        } catch (Exception e) {
+            log.warn("Failed to check client root for client={}", clientId, e);
+            vo.addWarning("客户端根节点检查失败");
+            handleGlobalFailure(ctx, e);
+            if (ctx.globalDown) {
+                return vo;
             }
-            if (!ctx.globalDown) {
-                readClientIp(ctx, vo, clientPath + "/ip");
-            }
-            if (!ctx.globalDown) {
-                readClientStatus(ctx, vo, clientPath + "/status");
-            }
-            if (!ctx.globalDown && Boolean.TRUE.equals(vo.getOnline())) {
-                readClientAliveData(ctx, vo, clientPath + "/alive");
-            }
-        } else {
-            vo.addWarning("client alive 检查失败");
         }
 
-        if (Boolean.FALSE.equals(vo.getOnline())) {
+        if (rootChecked && !rootExists) {
+            vo.setOnline(false);
             vo.setStatusCode(PLACEHOLDER);
             vo.setStatusMessage(STATUS_NOT_RUNNING);
             vo.setPid(PLACEHOLDER);
             vo.setInstanceId(PLACEHOLDER);
             vo.setStartTime(PLACEHOLDER);
-        } else if (vo.getOnline() == null) {
+            buildJobs(ctx, vo, jobIds, true, true);
+            vo.setReadStatus("OK");
+            return vo;
+        }
+
+        boolean rootAccessible = rootChecked && rootExists;
+        if (rootAccessible) {
+            try {
+                boolean alive = zkClient.nodeExists(clientPath + "/alive");
+                vo.setOnline(alive);
+            } catch (Exception e) {
+                log.warn("Failed to check client alive for client={}", clientId, e);
+                handleGlobalFailure(ctx, e);
+                if (ctx.globalDown) {
+                    return vo;
+                }
+                vo.addWarning("client alive 检查失败");
+            }
+        }
+
+        if (!ctx.globalDown) {
+            readClientIp(ctx, vo, clientPath + "/ip");
+        }
+        if (!ctx.globalDown) {
+            readClientStatus(ctx, vo, clientPath + "/status");
+        }
+        if (!ctx.globalDown && Boolean.TRUE.equals(vo.getOnline())) {
+            readClientAliveData(ctx, vo, clientPath + "/alive");
+        }
+        if (ctx.globalDown) {
+            return vo;
+        }
+
+        if (Boolean.FALSE.equals(vo.getOnline()) || vo.getOnline() == null) {
             vo.setStatusCode(PLACEHOLDER);
-            vo.setStatusMessage(STATUS_UNKNOWN);
+            vo.setStatusMessage(vo.getOnline() == null ? STATUS_UNKNOWN : STATUS_NOT_RUNNING);
             vo.setPid(PLACEHOLDER);
             vo.setInstanceId(PLACEHOLDER);
             vo.setStartTime(PLACEHOLDER);
@@ -343,7 +398,10 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
             vo.setStartTime(placeholder(vo.getStartTime()));
         }
 
-        buildJobs(ctx, vo, jobIds);
+        buildJobs(ctx, vo, jobIds, false, true);
+        if (ctx.globalDown) {
+            return vo;
+        }
 
         String readStatus;
         if (vo.getOnline() == null) {
@@ -360,19 +418,15 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
     private void readClientIp(QueryContext ctx, ZooKeeperClientVO vo, String path) {
         try {
             String data = zkClient.getNodeDataAsString(path);
-            if (data == null) {
-                vo.addWarning("IP 节点不存在");
+            if (!parser.hasContent(data)) {
                 return;
             }
             JsonNode json = parser.parseJson(data);
-            if (json != null) {
+            if (json != null && json.isObject()) {
                 vo.setIp(parser.getTextField(json, "ip"));
-            } else {
-                vo.addWarning("IP 数据解析失败");
             }
         } catch (Exception e) {
             log.warn("Failed to read IP for client={}", vo.getClientName(), e);
-            vo.addWarning("IP 读取失败");
             handleGlobalFailure(ctx, e);
         }
     }
@@ -380,22 +434,18 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
     private void readClientStatus(QueryContext ctx, ZooKeeperClientVO vo, String path) {
         try {
             String data = zkClient.getNodeDataAsString(path);
-            if (data == null) {
-                vo.addWarning("status 节点不存在");
+            if (!parser.hasContent(data)) {
                 return;
             }
             JsonNode json = parser.parseJson(data);
-            if (json != null) {
+            if (json != null && json.isObject()) {
                 vo.setStatusCode(parser.getTextField(json, "code"));
                 vo.setStatusMessage(parser.getTextField(json, "description"));
                 vo.setDetailInfo(parser.getTextField(json, "detailInfo"));
                 vo.setUpdateTime(parser.getTextField(json, "updateTime"));
-            } else {
-                vo.addWarning("status 数据解析失败");
             }
         } catch (Exception e) {
             log.warn("Failed to read status for client={}", vo.getClientName(), e);
-            vo.addWarning("状态读取失败");
             handleGlobalFailure(ctx, e);
         }
     }
@@ -407,23 +457,20 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
                 return;
             }
             JsonNode json = parser.parseJson(data);
-            if (json != null) {
+            if (json != null && json.isObject()) {
                 vo.setPid(placeholder(parser.getTextField(json, "pid")));
                 vo.setInstanceId(placeholder(parser.getTextField(json, "instanceId")));
                 vo.setStartTime(placeholder(parser.getTextField(json, "startTime")));
-            } else {
-                vo.addWarning("alive 数据解析失败");
             }
         } catch (Exception e) {
             log.warn("Failed to read alive data for client={}", vo.getClientName(), e);
-            vo.addWarning("alive 数据读取失败");
             handleGlobalFailure(ctx, e);
         }
     }
 
-    private void buildJobs(QueryContext ctx, ZooKeeperClientVO clientVO, List<String> jobIds) {
+    private void buildJobs(QueryContext ctx, ZooKeeperClientVO clientVO, List<String> jobIds,
+                           boolean probeRootAbsent, boolean clientSegmentValid) {
         List<ZooKeeperJobVO> jobs = new ArrayList<>();
-        boolean clientSegmentValid = isValidPathSegment(clientVO.getClientName());
         for (String jobId : jobIds) {
             ZooKeeperJobVO job = new ZooKeeperJobVO();
             String jobPath = clientVO.getClientPath() + "/jobs/" + jobId;
@@ -432,19 +479,39 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
             job.setRunning(null);
             job.setWarnings(new ArrayList<>());
             job.setScnStaleThresholdHours(monitorConfig.getScnStaleThresholdHours());
-            ConfigSnapshot.DataSourceRow dataSource = ctx.enabledSources.get(jobId);
-            job.setDisplayName(fallbackDisplayName(jobId, dataSource));
+            job.setDisplayName(configDisplayName(ctx.enabledSources.get(jobId)));
 
+            if (probeRootAbsent) {
+                job.setRunning(false);
+                job.setStatusCode(PLACEHOLDER);
+                job.setStatusMessage(STATUS_NOT_RUNNING);
+                job.setReadStatus("OK");
+                jobs.add(job);
+                continue;
+            }
+            if (!clientSegmentValid) {
+                job.addWarning("job alive 检查失败");
+                job.setStatusCode(PLACEHOLDER);
+                job.setStatusMessage(STATUS_GET_FAILED);
+                job.setReadStatus("ERROR");
+                jobs.add(job);
+                continue;
+            }
             if (!isValidPathSegment(jobId)) {
                 job.addWarning("任务路径无效");
-            } else if (!clientSegmentValid || ctx.globalDown) {
-                job.addWarning("job alive 检查失败");
-            } else {
-                readJobZk(ctx, job, jobId, dataSource);
+                job.setStatusCode(PLACEHOLDER);
+                job.setStatusMessage(STATUS_GET_FAILED);
+                job.setReadStatus("ERROR");
+                jobs.add(job);
+                continue;
+            }
+            readJobZk(ctx, job, jobId);
+            if (ctx.globalDown) {
+                return;
             }
             if (job.getRunning() == null) {
                 job.setStatusCode(PLACEHOLDER);
-                job.setStatusMessage(STATUS_UNKNOWN);
+                job.setStatusMessage(STATUS_GET_FAILED);
             }
 
             String readStatus;
@@ -461,10 +528,8 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
         clientVO.setJobs(jobs);
     }
 
-    private void readJobZk(QueryContext ctx, ZooKeeperJobVO job, String jobId,
-                           ConfigSnapshot.DataSourceRow dataSource) {
+    private void readJobZk(QueryContext ctx, ZooKeeperJobVO job, String jobId) {
         String jobPath = job.getJobPath();
-        boolean aliveCheckFailed = false;
         try {
             boolean exists = zkClient.nodeExists(jobPath + "/alive");
             if (exists) {
@@ -475,100 +540,115 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
                 job.setStatusMessage(STATUS_NOT_RUNNING);
             }
         } catch (Exception e) {
-            aliveCheckFailed = true;
             log.warn("Failed to check job alive for job={}", jobId, e);
             job.addWarning("job alive 检查失败");
             handleGlobalFailure(ctx, e);
-        }
-        if (aliveCheckFailed) {
+            if (ctx.globalDown) {
+                return;
+            }
             job.setRunning(null);
-            job.setStatusCode(PLACEHOLDER);
-            job.setStatusMessage(STATUS_UNKNOWN);
         }
-
-        if (!ctx.globalDown) {
-            try {
-                String statusData = zkClient.getNodeDataAsString(jobPath + "/status");
-                if (parser.hasContent(statusData)) {
-                    JsonNode statusJson = parser.parseJson(statusData);
-                    if (statusJson != null) {
-                        if (Boolean.TRUE.equals(job.getRunning())) {
-                            job.setStatusCode(parser.getTextField(statusJson, "code"));
-                            job.setStatusMessage(parser.getTextField(statusJson, "description"));
-                        }
-                        job.setDetailInfo(parser.getTextField(statusJson, "detailInfo"));
-                    } else {
-                        job.addWarning("job status 数据解析失败");
-                    }
-                }
-            } catch (Exception e) {
-                log.warn("Failed to read job status for job={}", jobId, e);
-                job.addWarning("job status 读取失败");
-                handleGlobalFailure(ctx, e);
-            }
+        if (ctx.globalDown) {
+            return;
         }
-
-        if (!ctx.globalDown) {
-            try {
-                String jobNodeData = zkClient.getNodeDataAsString(jobPath);
-                if (parser.hasContent(jobNodeData)) {
-                    JsonNode jobNodeJson = parser.parseJson(jobNodeData);
-                    if (jobNodeJson == null) {
-                        job.addWarning("job 元数据解析失败");
-                        job.setDisplayName(fallbackDisplayName(jobId, dataSource));
-                    } else {
-                        String dataSourceOrg = parser.getTextField(jobNodeJson, "dataSourceOrg");
-                        if (dataSourceOrg != null && !dataSourceOrg.trim().isEmpty()) {
-                            job.setDisplayName(dataSourceOrg.trim());
-                        } else {
-                            job.setDisplayName(fallbackDisplayName(jobId, dataSource));
-                        }
-                    }
-                }
-            } catch (Exception e) {
-                log.warn("Failed to read job metadata for job={}", jobId, e);
-                job.addWarning("job 元数据读取失败");
-                handleGlobalFailure(ctx, e);
-                job.setDisplayName(fallbackDisplayName(jobId, dataSource));
-            }
+        readJobStatus(ctx, job, jobId);
+        if (ctx.globalDown) {
+            return;
         }
-
-        if (!ctx.globalDown) {
-            try {
-                String scnData = zkClient.getNodeDataAsString(jobPath + "/scn");
-                if (parser.hasContent(scnData)) {
-                    JsonNode scnJson = parser.parseJson(scnData);
-                    if (scnJson != null) {
-                        String scnValue = parser.getTextField(scnJson, "scn");
-                        if (scnValue != null && !scnValue.isEmpty()) {
-                            job.setScn(scnValue);
-                            job.setScnUpdateTime(parser.getTextField(scnJson, "updateTime"));
-                        }
-                    } else {
-                        job.addWarning("SCN 数据解析失败");
-                    }
-                }
-            } catch (Exception e) {
-                log.warn("Failed to read SCN for job={}", jobId, e);
-                job.addWarning("SCN 读取失败");
-                handleGlobalFailure(ctx, e);
-            }
+        readJobScn(ctx, job, jobId);
+        if (ctx.globalDown) {
+            return;
         }
-
         evaluateScnStale(ctx, job);
+    }
+
+    private void readJobStatus(QueryContext ctx, ZooKeeperJobVO job, String jobId) {
+        String path = job.getJobPath() + "/status";
+        String data;
+        try {
+            data = zkClient.getNodeDataAsString(path);
+        } catch (Exception e) {
+            log.warn("Failed to read job status for job={}", jobId, e);
+            handleGlobalFailure(ctx, e);
+            if (!ctx.globalDown && Boolean.TRUE.equals(job.getRunning())) {
+                job.setStatusCode(PLACEHOLDER);
+                job.setStatusMessage(STATUS_GET_FAILED);
+                job.addWarning("job status 读取失败");
+            }
+            return;
+        }
+        if (!parser.hasContent(data)) {
+            if (Boolean.TRUE.equals(job.getRunning())) {
+                job.setStatusCode(PLACEHOLDER);
+                job.setStatusMessage(STATUS_GET_FAILED);
+                job.addWarning("job status 节点不存在");
+            }
+            return;
+        }
+        JsonNode statusJson = parser.parseJson(data);
+        if (statusJson == null || !statusJson.isObject()) {
+            if (Boolean.TRUE.equals(job.getRunning())) {
+                job.setStatusCode(PLACEHOLDER);
+                job.setStatusMessage(STATUS_GET_FAILED);
+                job.addWarning("job status 数据解析失败");
+            }
+            return;
+        }
+        job.setDetailInfo(parser.getTextField(statusJson, "detailInfo"));
+        if (!Boolean.TRUE.equals(job.getRunning())) {
+            return;
+        }
+        String code = parser.getTextField(statusJson, "code");
+        String description = parser.getTextField(statusJson, "description");
+        job.setStatusCode(code != null ? code : PLACEHOLDER);
+        if (description != null) {
+            job.setStatusMessage(description);
+        } else {
+            job.setStatusMessage(STATUS_GET_FAILED);
+            job.addWarning("job status description 不可用");
+        }
+    }
+
+    private void readJobScn(QueryContext ctx, ZooKeeperJobVO job, String jobId) {
+        try {
+            String scnData = zkClient.getNodeDataAsString(job.getJobPath() + "/scn");
+            if (!parser.hasContent(scnData)) {
+                return;
+            }
+            JsonNode scnJson = parser.parseJson(scnData);
+            if (scnJson == null || !scnJson.isObject()) {
+                return;
+            }
+            String scnValue = parser.getTextField(scnJson, "scn");
+            if (scnValue == null || scnValue.trim().isEmpty()) {
+                return;
+            }
+            String validTime = null;
+            String rawTime = parser.getTextField(scnJson, "updateTime");
+            if (rawTime != null) {
+                try {
+                    LocalDateTime.parse(rawTime, MonitorTime.STRICT_FORMATTER);
+                    validTime = rawTime;
+                } catch (DateTimeParseException e) {
+                    log.debug("SCN update time parse failed for job={}", jobId, e);
+                }
+            }
+            job.setScn(scnValue);
+            job.setScnUpdateTime(validTime);
+        } catch (Exception e) {
+            log.warn("Failed to read SCN for job={}", jobId, e);
+            handleGlobalFailure(ctx, e);
+        }
     }
 
     private void evaluateScnStale(QueryContext ctx, ZooKeeperJobVO job) {
         long thresholdHours = monitorConfig.getScnStaleThresholdHours();
         job.setScnStaleThresholdHours(thresholdHours);
-        if (!Boolean.TRUE.equals(job.getRunning())) {
-            return;
-        }
-        if (job.getScn() == null || job.getScn().isEmpty()) {
+        if (job.getScn() == null || job.getScn().trim().isEmpty()) {
             return;
         }
         String scnUpdateTime = job.getScnUpdateTime();
-        if (scnUpdateTime == null || scnUpdateTime.isEmpty()) {
+        if (scnUpdateTime == null || scnUpdateTime.trim().isEmpty()) {
             return;
         }
         LocalDateTime scnTime;
@@ -595,25 +675,35 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
         }
         if (isGlobalZkFailure(error)) {
             ctx.globalDown = true;
-            ctx.response.setZkUnavailable(true);
-            ctx.response.addWarning("ZooKeeper 不可用");
         }
     }
 
-    private static boolean isGlobalZkFailure(Throwable error) {
+    private boolean isGlobalZkFailure(Throwable error) {
+        boolean operationTimeout = false;
         int depth = 0;
         for (Throwable t = error; t != null && depth < 15; t = t.getCause(), depth++) {
             if (t instanceof KeeperException) {
                 KeeperException.Code code = ((KeeperException) t).code();
                 if (code == KeeperException.Code.CONNECTIONLOSS
-                        || code == KeeperException.Code.SESSIONEXPIRED
-                        || code == KeeperException.Code.OPERATIONTIMEOUT) {
+                        || code == KeeperException.Code.SESSIONEXPIRED) {
                     return true;
+                }
+                if (code == KeeperException.Code.OPERATIONTIMEOUT) {
+                    operationTimeout = true;
                 }
             }
             String name = t.getClass().getSimpleName();
-            if (name.contains("ConnectionLoss") || name.contains("SessionExpired")
-                    || name.equals("OperationTimeoutException")) {
+            if (name.contains("ConnectionLoss") || name.contains("SessionExpired")) {
+                return true;
+            }
+            if (name.equals("OperationTimeoutException") || name.contains("OperationTimeout")) {
+                operationTimeout = true;
+            }
+        }
+        if (operationTimeout) {
+            try {
+                return !zkClient.isConnected();
+            } catch (Exception e) {
                 return true;
             }
         }
@@ -640,16 +730,11 @@ public class ZooKeeperMonitorServiceImpl implements ZooKeeperMonitorService {
         return value == null || value.trim().isEmpty() ? PLACEHOLDER : value;
     }
 
-    private static String fallbackDisplayName(String jobId, ConfigSnapshot.DataSourceRow dataSource) {
-        if (dataSource != null) {
-            if (dataSource.getOrg() != null && !dataSource.getOrg().trim().isEmpty()) {
-                return dataSource.getOrg().trim();
-            }
-            if (dataSource.getName() != null && !dataSource.getName().trim().isEmpty()) {
-                return dataSource.getName().trim();
-            }
+    private static String configDisplayName(ConfigSnapshot.DataSourceRow dataSource) {
+        if (dataSource != null && dataSource.getOrg() != null && !dataSource.getOrg().trim().isEmpty()) {
+            return dataSource.getOrg().trim();
         }
-        return jobId;
+        return null;
     }
 
     private static List<String> splitTrimDropEmpty(String csv) {

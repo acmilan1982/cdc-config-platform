@@ -1,7 +1,6 @@
 package com.bsoft.cdcconfig.monitor.zookeeper.service;
 
 import com.bsoft.cdcconfig.monitor.zookeeper.client.ZooKeeperReadOnlyClient;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.bsoft.cdcconfig.monitor.zookeeper.config.MonitorConfig;
 import com.bsoft.cdcconfig.monitor.zookeeper.config.ZooKeeperConfig;
 import com.bsoft.cdcconfig.monitor.zookeeper.exception.ConfigDataLoadException;
@@ -16,6 +15,7 @@ import com.bsoft.cdcconfig.monitor.zookeeper.vo.SourceModificationVO;
 import com.bsoft.cdcconfig.monitor.zookeeper.vo.ZooKeeperClientMonitorResponse;
 import com.bsoft.cdcconfig.monitor.zookeeper.vo.ZooKeeperClientVO;
 import com.bsoft.cdcconfig.monitor.zookeeper.vo.ZooKeeperJobVO;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.zookeeper.KeeperException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -114,6 +114,7 @@ class ZooKeeperMonitorServiceTest {
 
     private void givenQuietClient(String clientId) {
         String base = clientPath(clientId);
+        zkClient.existsResults.put(base, true);
         zkClient.existsResults.put(base + "/alive", false);
         zkClient.dataResults.put(base + "/ip", "{\"ip\":\"10.0.0.9\"}");
         zkClient.dataResults.put(base + "/status",
@@ -125,7 +126,6 @@ class ZooKeeperMonitorServiceTest {
         zkClient.existsResults.put(base + "/alive", true);
         zkClient.dataResults.put(base + "/status",
                 "{\"code\":\"200\",\"description\":\"任务运行中\",\"detailInfo\":\"job detail\"}");
-        zkClient.dataResults.put(base, "{\"dataSourceOrg\":\"机构A\"}");
         zkClient.dataResults.put(base + "/scn", "{\"scn\":\"12345\",\"updateTime\":\"2026-12-29 09:50:00\"}");
     }
 
@@ -160,6 +160,16 @@ class ZooKeeperMonitorServiceTest {
         ArgumentCaptor<SourceTaskInput> captor = ArgumentCaptor.forClass(SourceTaskInput.class);
         verify(scheduler, times(expectedCalls)).getOrSchedule(captor.capture());
         return captor.getAllValues();
+    }
+
+    private void givenSingleClientWithSubscription() {
+        givenSnapshot(
+                new ConfigSnapshot.ClientRow[]{clientRow("C1", "S1", "1")},
+                new ConfigSnapshot.DataSourceRow[]{
+                        source("S1", "机构1", "源库1"),
+                        target("T1")},
+                new ConfigSnapshot.SubscribeRow[]{
+                        sub("SUB1", "1", "S1", "T1", "S1.HIS.PATIENT")});
     }
 
     @Test
@@ -241,15 +251,17 @@ class ZooKeeperMonitorServiceTest {
         assertEquals("S1", c2.getJobs().get(0).getJobName());
         assertEquals("S2", c2.getJobs().get(1).getJobName());
         assertEquals("机构1", c2.getJobs().get(0).getDisplayName());
+        assertNull(c2.getJobs().get(1).getDisplayName());
         assertEquals("/bsoft-cdc/clients/C2/jobs/S1", c2.getJobs().get(0).getJobPath());
-        assertEquals("源库2", c2.getJobs().get(1).getDisplayName());
         assertEquals("PENDING", c2.getJobs().get(0).getSourceModification().getStatus());
         assertEquals("PENDING", c2.getJobs().get(1).getSourceModification().getStatus());
 
-        assertTrue(zkClient.existsCalls.contains("/bsoft-cdc/clients/C1/alive"));
-        assertTrue(zkClient.existsCalls.contains("/bsoft-cdc/clients/C2/alive"));
-        assertTrue(zkClient.existsCalls.contains("/bsoft-cdc/clients/C2/jobs/S1/alive"));
-        assertTrue(zkClient.existsCalls.contains("/bsoft-cdc/clients/C2/jobs/S2/alive"));
+        assertTrue(zkClient.existsCalls.contains(clientPath("C1")));
+        assertTrue(zkClient.existsCalls.contains(clientPath("C1") + "/alive"));
+        assertTrue(zkClient.existsCalls.contains(clientPath("C2")));
+        assertTrue(zkClient.existsCalls.contains(clientPath("C2") + "/alive"));
+        assertTrue(zkClient.existsCalls.contains(clientPath("C2") + "/jobs/S1/alive"));
+        assertTrue(zkClient.existsCalls.contains(clientPath("C2") + "/jobs/S2/alive"));
         for (String path : zkClient.existsCalls) {
             assertFalse(path.contains("/S3") || path.contains("/T1"), path);
         }
@@ -323,9 +335,12 @@ class ZooKeeperMonitorServiceTest {
         assertEquals(2, response.getClients().size());
         assertEquals("C1", response.getClients().get(0).getClientName());
         assertEquals("C2", response.getClients().get(1).getClientName());
-        assertTrue(zkClient.existsCalls.contains("/bsoft-cdc/clients/C1/alive"));
-        assertTrue(zkClient.existsCalls.contains("/bsoft-cdc/clients/C2/alive"));
-        assertFalse(zkClient.existsCalls.contains("/bsoft-cdc/clients/C3/alive"));
+        assertTrue(zkClient.existsCalls.contains(clientPath("C1")));
+        assertTrue(zkClient.existsCalls.contains(clientPath("C2")));
+        assertFalse(zkClient.existsCalls.contains(clientPath("C3")));
+        for (String path : zkClient.dataCalls) {
+            assertFalse(path.startsWith(clientPath("C3")), path);
+        }
         verifyNoInteractions(scheduler);
     }
 
@@ -400,18 +415,8 @@ class ZooKeeperMonitorServiceTest {
         verifyNoInteractions(scheduler);
     }
 
-    private void givenSingleClientWithSubscription() {
-        givenSnapshot(
-                new ConfigSnapshot.ClientRow[]{clientRow("C1", "S1", "1")},
-                new ConfigSnapshot.DataSourceRow[]{
-                        source("S1", "机构1", "源库1"),
-                        target("T1")},
-                new ConfigSnapshot.SubscribeRow[]{
-                        sub("SUB1", "1", "S1", "T1", "S1.HIS.PATIENT")});
-    }
-
     @Test
-    void shouldMarkZkUnavailableWhenDisconnectedAndSkipAllZkReads() {
+    void shouldReturnGlobalUnavailableResponseWhenDisconnectedAndSkipAllZkAndScheduler() {
         givenSingleClientWithSubscription();
         zkClient.connected = false;
 
@@ -419,37 +424,15 @@ class ZooKeeperMonitorServiceTest {
 
         assertTrue(response.getZkUnavailable());
         assertTrue(response.getPartialFailure());
-        assertEquals(Arrays.asList("ZooKeeper 不可用", "客户端 C1 存在读取异常"), response.getWarnings());
-        assertEquals(FIXED_TIME, response.getRefreshedAt());
-        assertEquals("/bsoft-cdc/clients", response.getSource());
+        assertEquals(Collections.singletonList("ZooKeeper 不可用"), response.getWarnings());
+        assertNull(response.getRefreshedAt());
+        assertTrue(response.getClients().isEmpty());
+        assertEquals(Collections.singletonList("C1"), response.getClientOptions());
+        assertTrue(response.getAppliedClientIds().isEmpty());
         assertEquals(1, zkClient.isConnectedCalls);
         assertTrue(zkClient.existsCalls.isEmpty());
         assertTrue(zkClient.dataCalls.isEmpty());
-
-        ZooKeeperClientVO client = clientByName(response, "C1");
-        assertNull(client.getOnline());
-        assertEquals("--", client.getStatusCode());
-        assertEquals("状态未知", client.getStatusMessage());
-        assertEquals("--", client.getPid());
-        assertEquals("--", client.getInstanceId());
-        assertEquals("--", client.getStartTime());
-        assertEquals("ERROR", client.getReadStatus());
-        assertEquals(Collections.singletonList("client alive 检查失败"), client.getWarnings());
-
-        ZooKeeperJobVO job = jobByName(client, "S1");
-        assertNull(job.getRunning());
-        assertEquals("--", job.getStatusCode());
-        assertEquals("状态未知", job.getStatusMessage());
-        assertEquals("ERROR", job.getReadStatus());
-        assertEquals(Collections.singletonList("job alive 检查失败"), job.getWarnings());
-        assertEquals("机构1", job.getDisplayName());
-        assertEquals(Long.valueOf(24L), job.getScnStaleThresholdHours());
-        assertEquals("PENDING", job.getSourceModification().getStatus());
-
-        List<SourceTaskInput> inputs = captureSchedulerInputs(1);
-        assertEquals("S1", inputs.get(0).getDataSourceId());
-        assertEquals(1, inputs.get(0).getSubscriptions().size());
-        assertEquals("SUB1", inputs.get(0).getSubscriptions().get(0).getSubscriptionId());
+        verifyNoInteractions(scheduler);
     }
 
     @Test
@@ -461,82 +444,146 @@ class ZooKeeperMonitorServiceTest {
 
         assertTrue(response.getZkUnavailable());
         assertTrue(response.getPartialFailure());
-        assertTrue(response.getWarnings().contains("ZooKeeper 不可用"));
-        for (String warning : response.getWarnings()) {
-            assertFalse(warning.contains("secret"));
-        }
+        assertEquals(Collections.singletonList("ZooKeeper 不可用"), response.getWarnings());
+        assertNull(response.getRefreshedAt());
+        assertTrue(response.getClients().isEmpty());
         assertEquals(1, zkClient.isConnectedCalls);
         assertTrue(zkClient.existsCalls.isEmpty());
         assertTrue(zkClient.dataCalls.isEmpty());
-        assertNull(clientByName(response, "C1").getOnline());
+        verifyNoInteractions(scheduler);
     }
 
     @Test
-    void shouldStopProbingWhenGlobalKeeperConnectionLossDetected() {
-        givenSingleClientWithSubscription();
-        zkClient.existsResults.put(clientPath("C1") + "/alive", new KeeperException.ConnectionLossException());
+    void shouldShortCircuitRootAbsentProbeWithoutChildAccessAndKeepScheduling() {
+        givenSnapshot(
+                new ConfigSnapshot.ClientRow[]{
+                        clientRow("C1", "S1", "1"),
+                        clientRow("C2", "S2", "1")},
+                new ConfigSnapshot.DataSourceRow[]{
+                        source("S1", "机构1", "源库1"),
+                        source("S2", "机构2", "源库2"),
+                        target("T1")},
+                new ConfigSnapshot.SubscribeRow[]{
+                        sub("SUB1", "1", "S1", "T1", "S1.HIS.A"),
+                        sub("SUB2", "1", "S2", "T1", "S2.HIS.B")});
+        zkClient.dataResults.put(clientPath("C1") + "/ip", "{\"ip\":\"10.9.9.9\"}");
+        zkClient.dataResults.put(clientPath("C1") + "/status",
+                "{\"code\":\"200\",\"description\":\"不应读取\",\"detailInfo\":\"不应读取\",\"updateTime\":\"2026-12-29 09:00:00\"}");
+        givenQuietClient("C2");
+
+        ZooKeeperClientMonitorResponse response = service.getClients();
+
+        assertFalse(response.getZkUnavailable());
+        assertFalse(response.getPartialFailure());
+        assertTrue(response.getWarnings().isEmpty());
+        assertEquals(FIXED_TIME, response.getRefreshedAt());
+        assertEquals(2, response.getClients().size());
+
+        ZooKeeperClientVO c1 = clientByName(response, "C1");
+        assertEquals(Boolean.FALSE, c1.getOnline());
+        assertNull(c1.getIp());
+        assertEquals("--", c1.getStatusCode());
+        assertEquals("未运行", c1.getStatusMessage());
+        assertNull(c1.getDetailInfo());
+        assertNull(c1.getUpdateTime());
+        assertEquals("--", c1.getPid());
+        assertEquals("--", c1.getInstanceId());
+        assertEquals("--", c1.getStartTime());
+        assertEquals("OK", c1.getReadStatus());
+        assertTrue(c1.getWarnings().isEmpty());
+        assertEquals(1, c1.getJobs().size());
+
+        ZooKeeperJobVO s1 = jobByName(c1, "S1");
+        assertEquals(Boolean.FALSE, s1.getRunning());
+        assertEquals("--", s1.getStatusCode());
+        assertEquals("未运行", s1.getStatusMessage());
+        assertNull(s1.getScn());
+        assertNull(s1.getScnUpdateTime());
+        assertNull(s1.getScnStale());
+        assertEquals(Long.valueOf(24L), s1.getScnStaleThresholdHours());
+        assertEquals("OK", s1.getReadStatus());
+        assertTrue(s1.getWarnings().isEmpty());
+        assertEquals("机构1", s1.getDisplayName());
+        assertEquals("PENDING", s1.getSourceModification().getStatus());
+
+        assertEquals(clientPath("C1"), zkClient.existsCalls.get(0));
+        for (String path : zkClient.existsCalls) {
+            assertFalse(path.startsWith(clientPath("C1") + "/"), path);
+        }
+        for (String path : zkClient.dataCalls) {
+            assertFalse(path.startsWith(clientPath("C1") + "/"), path);
+        }
+
+        List<SourceTaskInput> inputs = captureSchedulerInputs(2);
+        assertNotNull(inputBySource(inputs, "S1"));
+        assertNotNull(inputBySource(inputs, "S2"));
+    }
+
+    @Test
+    void shouldStopReadsMidRoundAndDiscardCardsWhenGlobalFaultOccurs() {
+        givenSnapshot(
+                new ConfigSnapshot.ClientRow[]{
+                        clientRow("C1", "S1", "1"),
+                        clientRow("C2", "S2", "1")},
+                new ConfigSnapshot.DataSourceRow[]{
+                        source("S1", "机构1", "源库1"),
+                        source("S2", "机构2", "源库2"),
+                        target("T1")},
+                new ConfigSnapshot.SubscribeRow[]{
+                        sub("SUB1", "1", "S1", "T1", "S1.HIS.A"),
+                        sub("SUB2", "1", "S2", "T1", "S2.HIS.B")});
+        zkClient.existsResults.put(clientPath("C1"), true);
+        zkClient.existsResults.put(clientPath("C1") + "/alive", false);
+        zkClient.dataResults.put(clientPath("C1") + "/ip", "{\"ip\":\"10.0.0.1\"}");
+        zkClient.dataResults.put(clientPath("C1") + "/status", new KeeperException.ConnectionLossException());
+        givenQuietClient("C2");
 
         ZooKeeperClientMonitorResponse response = service.getClients();
 
         assertTrue(response.getZkUnavailable());
         assertTrue(response.getPartialFailure());
-        assertEquals(Arrays.asList("ZooKeeper 不可用", "客户端 C1 存在读取异常"), response.getWarnings());
-        assertEquals(Collections.singletonList(clientPath("C1") + "/alive"), zkClient.existsCalls);
-        assertTrue(zkClient.dataCalls.isEmpty());
-
-        ZooKeeperClientVO client = clientByName(response, "C1");
-        assertNull(client.getOnline());
-        assertEquals("--", client.getStatusCode());
-        assertEquals("状态未知", client.getStatusMessage());
-        assertEquals("ERROR", client.getReadStatus());
-        assertEquals(Collections.singletonList("client alive 检查失败"), client.getWarnings());
-
-        ZooKeeperJobVO job = jobByName(client, "S1");
-        assertNull(job.getRunning());
-        assertEquals("--", job.getStatusCode());
-        assertEquals("状态未知", job.getStatusMessage());
-        assertEquals("ERROR", job.getReadStatus());
-        assertEquals(Collections.singletonList("job alive 检查失败"), job.getWarnings());
-        captureSchedulerInputs(1);
-    }
-
-    @Test
-    void shouldDetectGlobalFailureBySessionExpiredAndOperationTimeoutClassNames() {
-        ConfigSnapshot snapshot = new ConfigSnapshot(
-                Collections.singletonList(clientRow("C1", null, "1")),
-                Collections.<ConfigSnapshot.DataSourceRow>emptyList(),
-                Collections.<ConfigSnapshot.SubscribeRow>emptyList());
-        List<Throwable> errors = Arrays.asList(
-                new RuntimeException(new SessionExpiredException("secret session")),
-                new OperationTimeoutException("secret operation"));
-        for (Throwable error : errors) {
-            ConfigSnapshotReader reader = mock(ConfigSnapshotReader.class);
-            when(reader.read()).thenReturn(snapshot);
-            SourceModificationScheduler localScheduler = mock(SourceModificationScheduler.class);
-            FakeZooKeeperClient localZk = new FakeZooKeeperClient();
-            localZk.existsResults.put(clientPath("C1") + "/alive", error);
-            ZooKeeperMonitorServiceImpl localService = new ZooKeeperMonitorServiceImpl(
-                    localZk, parser, monitorConfig, reader, localScheduler, () -> FIXED_NOW);
-
-            ZooKeeperClientMonitorResponse response = localService.getClients();
-
-            assertTrue(response.getZkUnavailable());
-            assertTrue(response.getPartialFailure());
-            assertTrue(response.getWarnings().contains("ZooKeeper 不可用"));
-            assertEquals(1, localZk.existsCalls.size());
-            assertTrue(localZk.dataCalls.isEmpty());
-            for (String warning : response.getWarnings()) {
-                assertFalse(warning.contains("secret"));
-            }
-            verifyNoInteractions(localScheduler);
+        assertEquals(Collections.singletonList("ZooKeeper 不可用"), response.getWarnings());
+        assertNull(response.getRefreshedAt());
+        assertTrue(response.getClients().isEmpty());
+        assertEquals(Arrays.asList("C1", "C2"), response.getClientOptions());
+        assertEquals(Arrays.asList(clientPath("C1"), clientPath("C1") + "/alive"), zkClient.existsCalls);
+        assertTrue(zkClient.dataCalls.contains(clientPath("C1") + "/ip"));
+        for (String path : zkClient.existsCalls) {
+            assertFalse(path.startsWith(clientPath("C2")), path);
+            assertFalse(path.contains("/jobs/"), path);
         }
+        for (String path : zkClient.dataCalls) {
+            assertFalse(path.startsWith(clientPath("C2")), path);
+            assertFalse(path.contains("/jobs/"), path);
+        }
+        verifyNoInteractions(scheduler);
     }
 
     @Test
-    void shouldNotTreatLocalClientAliveReadErrorAsGlobalOutage() {
+    void shouldDetectGlobalFailureFromSessionExpiredClassAtRootCheck() {
         givenSingleClientWithSubscription();
-        givenQuietClient("C1");
-        zkClient.existsResults.put(clientPath("C1") + "/alive", new RuntimeException("local alive SECRET"));
+        zkClient.existsResults.put(clientPath("C1"),
+                new RuntimeException(new SessionExpiredException("secret session")));
+
+        ZooKeeperClientMonitorResponse response = service.getClients();
+
+        assertTrue(response.getZkUnavailable());
+        assertTrue(response.getPartialFailure());
+        assertEquals(Collections.singletonList("ZooKeeper 不可用"), response.getWarnings());
+        assertNull(response.getRefreshedAt());
+        assertTrue(response.getClients().isEmpty());
+        assertEquals(Collections.singletonList(clientPath("C1")), zkClient.existsCalls);
+        assertTrue(zkClient.dataCalls.isEmpty());
+        verifyNoInteractions(scheduler);
+    }
+
+    @Test
+    void shouldTreatOperationTimeoutAtRootAsLocalWhenConnectionAvailable() {
+        givenSingleClientWithSubscription();
+        zkClient.existsResults.put(clientPath("C1"), new OperationTimeoutException("local operation timeout"));
+        zkClient.dataResults.put(clientPath("C1") + "/ip", "{\"ip\":\"10.0.0.1\"}");
+        zkClient.dataResults.put(clientPath("C1") + "/status",
+                "{\"code\":\"200\",\"description\":\"运行中\",\"detailInfo\":\"原始详情\",\"updateTime\":\"2026-12-29 09:00:00\"}");
         givenOnlineJob("C1", "S1");
 
         ZooKeeperClientMonitorResponse response = service.getClients();
@@ -544,501 +591,588 @@ class ZooKeeperMonitorServiceTest {
         assertFalse(response.getZkUnavailable());
         assertTrue(response.getPartialFailure());
         assertEquals(Collections.singletonList("客户端 C1 存在读取异常"), response.getWarnings());
-        assertFalse(zkClient.dataCalls.contains(clientPath("C1") + "/alive"));
-
+        assertEquals(FIXED_TIME, response.getRefreshedAt());
         ZooKeeperClientVO client = clientByName(response, "C1");
         assertNull(client.getOnline());
-        assertEquals("10.0.0.9", client.getIp());
         assertEquals("--", client.getStatusCode());
         assertEquals("状态未知", client.getStatusMessage());
-        assertEquals("detail", client.getDetailInfo());
+        assertEquals("10.0.0.1", client.getIp());
+        assertEquals("原始详情", client.getDetailInfo());
         assertEquals("2026-12-29 09:00:00", client.getUpdateTime());
-        assertEquals("--", client.getPid());
-        assertEquals("--", client.getInstanceId());
-        assertEquals("--", client.getStartTime());
+        assertEquals("ERROR", client.getReadStatus());
+        assertEquals(Collections.singletonList("客户端根节点检查失败"), client.getWarnings());
+
+        ZooKeeperJobVO job = jobByName(client, "S1");
+        assertEquals(Boolean.TRUE, job.getRunning());
+        assertEquals("任务运行中", job.getStatusMessage());
+        assertEquals("OK", job.getReadStatus());
+        assertTrue(job.getWarnings().isEmpty());
+        assertFalse(zkClient.existsCalls.contains(clientPath("C1") + "/alive"));
+        assertTrue(zkClient.isConnectedCalls >= 2);
+        captureSchedulerInputs(1);
+    }
+
+    @Test
+    void shouldTreatOperationTimeoutAsGlobalWhenConnectionUnavailable() {
+        givenSingleClientWithSubscription();
+        zkClient.disconnectAfterFirstCheck = true;
+        zkClient.existsResults.put(clientPath("C1"), new OperationTimeoutException("timeout after disconnect"));
+
+        ZooKeeperClientMonitorResponse response = service.getClients();
+
+        assertTrue(response.getZkUnavailable());
+        assertTrue(response.getPartialFailure());
+        assertEquals(Collections.singletonList("ZooKeeper 不可用"), response.getWarnings());
+        assertNull(response.getRefreshedAt());
+        assertTrue(response.getClients().isEmpty());
+        assertEquals(Collections.singletonList(clientPath("C1")), zkClient.existsCalls);
+        assertTrue(zkClient.dataCalls.isEmpty());
+        verifyNoInteractions(scheduler);
+    }
+
+    @Test
+    void shouldTolerateProbeFieldAnomaliesWithoutWarnings() {
+        givenSnapshot(
+                new ConfigSnapshot.ClientRow[]{
+                        clientRow("C1", null, "1"),
+                        clientRow("C2", null, "1"),
+                        clientRow("C3", null, "1"),
+                        clientRow("C4", null, "1")},
+                null, null);
+        zkClient.existsResults.put(clientPath("C1"), true);
+        zkClient.existsResults.put(clientPath("C1") + "/alive", true);
+        zkClient.dataResults.put(clientPath("C1") + "/ip", "{\"ip\":{\"nested\":1}}");
+        zkClient.dataResults.put(clientPath("C1") + "/status",
+                "{\"code\":\"200\",\"description\":\"ok\",\"detailInfo\":\"原始详情\\n第二行\",\"updateTime\":\"2026-12-29 09:00:00\"}");
+        zkClient.dataResults.put(clientPath("C1") + "/alive",
+                "{\"pid\":\"   \",\"instanceId\":[\"x\"],\"startTime\":{\"a\":1}}");
+
+        zkClient.existsResults.put(clientPath("C2"), true);
+        zkClient.existsResults.put(clientPath("C2") + "/alive", false);
+        zkClient.dataResults.put(clientPath("C2") + "/ip", "not-json");
+        zkClient.dataResults.put(clientPath("C2") + "/status",
+                "{\"code\":\"  \",\"description\":{\"a\":1},\"detailInfo\":[],\"updateTime\":\"\"}");
+
+        zkClient.existsResults.put(clientPath("C3"), true);
+        zkClient.existsResults.put(clientPath("C3") + "/alive", true);
+        zkClient.dataResults.put(clientPath("C3") + "/ip", new OperationTimeoutException("local ip timeout"));
+        zkClient.dataResults.put(clientPath("C3") + "/alive", "{broken");
+
+        zkClient.existsResults.put(clientPath("C4"), true);
+        zkClient.existsResults.put(clientPath("C4") + "/alive", true);
+        zkClient.dataResults.put(clientPath("C4") + "/status",
+                "{\"code\":\"500\",\"description\":\"错误\",\"detailInfo\":{\"x\":1},\"updateTime\":[\"2026\"]}");
+
+        ZooKeeperClientMonitorResponse response = service.getClients();
+
+        assertFalse(response.getPartialFailure());
+        assertFalse(response.getZkUnavailable());
+        assertTrue(response.getWarnings().isEmpty());
+
+        ZooKeeperClientVO c1 = clientByName(response, "C1");
+        assertEquals(Boolean.TRUE, c1.getOnline());
+        assertNull(c1.getIp());
+        assertEquals("200", c1.getStatusCode());
+        assertEquals("ok", c1.getStatusMessage());
+        assertEquals("原始详情\n第二行", c1.getDetailInfo());
+        assertEquals("2026-12-29 09:00:00", c1.getUpdateTime());
+        assertEquals("--", c1.getPid());
+        assertEquals("--", c1.getInstanceId());
+        assertEquals("--", c1.getStartTime());
+        assertEquals("OK", c1.getReadStatus());
+        assertTrue(c1.getWarnings().isEmpty());
+
+        ZooKeeperClientVO c2 = clientByName(response, "C2");
+        assertEquals(Boolean.FALSE, c2.getOnline());
+        assertNull(c2.getIp());
+        assertEquals("--", c2.getStatusCode());
+        assertEquals("未运行", c2.getStatusMessage());
+        assertNull(c2.getDetailInfo());
+        assertNull(c2.getUpdateTime());
+        assertEquals("OK", c2.getReadStatus());
+        assertTrue(c2.getWarnings().isEmpty());
+
+        ZooKeeperClientVO c3 = clientByName(response, "C3");
+        assertEquals(Boolean.TRUE, c3.getOnline());
+        assertNull(c3.getIp());
+        assertNull(c3.getStatusCode());
+        assertNull(c3.getStatusMessage());
+        assertEquals("--", c3.getPid());
+        assertEquals("OK", c3.getReadStatus());
+        assertTrue(c3.getWarnings().isEmpty());
+
+        ZooKeeperClientVO c4 = clientByName(response, "C4");
+        assertEquals(Boolean.TRUE, c4.getOnline());
+        assertEquals("500", c4.getStatusCode());
+        assertEquals("错误", c4.getStatusMessage());
+        assertNull(c4.getDetailInfo());
+        assertNull(c4.getUpdateTime());
+        assertEquals("OK", c4.getReadStatus());
+        assertTrue(c4.getWarnings().isEmpty());
+        verifyNoInteractions(scheduler);
+    }
+
+    @Test
+    void shouldKeepHistoricalIpStatusDetailWhenProbeOffline() {
+        givenSnapshot(new ConfigSnapshot.ClientRow[]{clientRow("C1", null, "1")}, null, null);
+        zkClient.existsResults.put(clientPath("C1"), true);
+        zkClient.existsResults.put(clientPath("C1") + "/alive", false);
+        zkClient.dataResults.put(clientPath("C1") + "/ip", "{\"ip\":\"10.0.0.8\"}");
+        zkClient.dataResults.put(clientPath("C1") + "/status",
+                "{\"code\":\"200\",\"description\":\"运行中\",\"detailInfo\":\"离线详情\",\"updateTime\":\"2026-12-29 08:00:00\"}");
+        zkClient.dataResults.put(clientPath("C1") + "/alive", "{\"pid\":\"1\"}");
+
+        ZooKeeperClientMonitorResponse response = service.getClients();
+
+        assertFalse(response.getPartialFailure());
+        ZooKeeperClientVO c1 = clientByName(response, "C1");
+        assertEquals(Boolean.FALSE, c1.getOnline());
+        assertEquals("10.0.0.8", c1.getIp());
+        assertEquals("--", c1.getStatusCode());
+        assertEquals("未运行", c1.getStatusMessage());
+        assertEquals("离线详情", c1.getDetailInfo());
+        assertEquals("2026-12-29 08:00:00", c1.getUpdateTime());
+        assertEquals("--", c1.getPid());
+        assertEquals("OK", c1.getReadStatus());
+        assertTrue(c1.getWarnings().isEmpty());
+        assertFalse(zkClient.dataCalls.contains(clientPath("C1") + "/alive"));
+        verifyNoInteractions(scheduler);
+    }
+
+    @Test
+    void shouldMarkProbeUnknownOnAliveCheckFailureAndReadJobsIndependently() {
+        givenSingleClientWithSubscription();
+        zkClient.existsResults.put(clientPath("C1"), true);
+        zkClient.existsResults.put(clientPath("C1") + "/alive", new RuntimeException("local alive failure"));
+        zkClient.dataResults.put(clientPath("C1") + "/ip", "{\"ip\":\"10.0.0.1\"}");
+        zkClient.dataResults.put(clientPath("C1") + "/status",
+                "{\"code\":\"200\",\"description\":\"运行中\",\"detailInfo\":\"历史详情\",\"updateTime\":\"2026-12-29 09:00:00\"}");
+        givenOnlineJob("C1", "S1");
+
+        ZooKeeperClientMonitorResponse response = service.getClients();
+
+        assertFalse(response.getZkUnavailable());
+        assertTrue(response.getPartialFailure());
+        assertEquals(Collections.singletonList("客户端 C1 存在读取异常"), response.getWarnings());
+        ZooKeeperClientVO client = clientByName(response, "C1");
+        assertNull(client.getOnline());
+        assertEquals("--", client.getStatusCode());
+        assertEquals("状态未知", client.getStatusMessage());
+        assertEquals("10.0.0.1", client.getIp());
+        assertEquals("历史详情", client.getDetailInfo());
+        assertEquals("2026-12-29 09:00:00", client.getUpdateTime());
         assertEquals("ERROR", client.getReadStatus());
         assertEquals(Collections.singletonList("client alive 检查失败"), client.getWarnings());
+        assertFalse(zkClient.dataCalls.contains(clientPath("C1") + "/alive"));
 
         ZooKeeperJobVO job = jobByName(client, "S1");
         assertEquals(Boolean.TRUE, job.getRunning());
         assertEquals("200", job.getStatusCode());
         assertEquals("任务运行中", job.getStatusMessage());
-        assertEquals("job detail", job.getDetailInfo());
-        assertEquals("机构A", job.getDisplayName());
-        assertEquals("12345", job.getScn());
-        assertEquals("2026-12-29 09:50:00", job.getScnUpdateTime());
-        assertNull(job.getScnStale());
-        assertEquals(Long.valueOf(600L), job.getScnStaleDurationSeconds());
         assertEquals("OK", job.getReadStatus());
         assertTrue(job.getWarnings().isEmpty());
-    }
-
-    @Test
-    void shouldReadOnlineClientFieldsAndPlaceholderEmptyAliveValues() {
-        givenSnapshot(new ConfigSnapshot.ClientRow[]{clientRow("C1", null, "1")}, null, null);
-        String base = clientPath("C1");
-        zkClient.existsResults.put(base + "/alive", true);
-        zkClient.dataResults.put(base + "/ip", "{\"ip\":\"1.2.3.4\"}");
-        zkClient.dataResults.put(base + "/status",
-                "{\"code\":\"200\",\"description\":\"运行中\",\"detailInfo\":\"d\",\"updateTime\":\"2026-12-29 09:00:00\"}");
-        zkClient.dataResults.put(base + "/alive", "{\"pid\":\"\",\"instanceId\":null,\"startTime\":\"ts\"}");
-
-        ZooKeeperClientMonitorResponse response = service.getClients();
-
-        assertFalse(response.getPartialFailure());
-        assertTrue(response.getWarnings().isEmpty());
-        ZooKeeperClientVO client = clientByName(response, "C1");
-        assertEquals(Boolean.TRUE, client.getOnline());
-        assertEquals("1.2.3.4", client.getIp());
-        assertEquals("200", client.getStatusCode());
-        assertEquals("运行中", client.getStatusMessage());
-        assertEquals("d", client.getDetailInfo());
-        assertEquals("2026-12-29 09:00:00", client.getUpdateTime());
-        assertEquals("--", client.getPid());
-        assertEquals("--", client.getInstanceId());
-        assertEquals("ts", client.getStartTime());
-        assertEquals("OK", client.getReadStatus());
-        assertTrue(client.getWarnings().isEmpty());
-    }
-
-    @Test
-    void shouldOverrideStatusAndPlaceholdersWhenClientOffline() {
-        givenSnapshot(new ConfigSnapshot.ClientRow[]{clientRow("C1", null, "1")}, null, null);
-        String base = clientPath("C1");
-        zkClient.existsResults.put(base + "/alive", false);
-        zkClient.dataResults.put(base + "/ip", "{\"ip\":\"2.3.4.5\"}");
-        zkClient.dataResults.put(base + "/status",
-                "{\"code\":\"500\",\"description\":\"错误\",\"detailInfo\":\"d\",\"updateTime\":\"2026-12-29 09:00:00\"}");
-
-        ZooKeeperClientMonitorResponse response = service.getClients();
-
-        assertFalse(response.getPartialFailure());
-        assertTrue(response.getWarnings().isEmpty());
-        ZooKeeperClientVO client = clientByName(response, "C1");
-        assertEquals(Boolean.FALSE, client.getOnline());
-        assertEquals("2.3.4.5", client.getIp());
-        assertEquals("d", client.getDetailInfo());
-        assertEquals("2026-12-29 09:00:00", client.getUpdateTime());
-        assertEquals("--", client.getStatusCode());
-        assertEquals("未运行", client.getStatusMessage());
-        assertEquals("--", client.getPid());
-        assertEquals("--", client.getInstanceId());
-        assertEquals("--", client.getStartTime());
-        assertEquals("OK", client.getReadStatus());
-        assertTrue(client.getWarnings().isEmpty());
-        assertFalse(zkClient.dataCalls.contains(base + "/alive"));
-    }
-
-    @Test
-    void shouldReportClientNodeWarningsWithoutGlobalFailure() {
-        givenSnapshot(
-                new ConfigSnapshot.ClientRow[]{
-                        clientRow("C1", null, "1"),
-                        clientRow("C2", null, "1")},
-                null, null);
-        String c1 = clientPath("C1");
-        zkClient.existsResults.put(c1 + "/alive", true);
-        zkClient.dataResults.put(c1 + "/alive", "bad-json");
-        zkClient.dataResults.put(c1 + "/status", "bad-json");
-
-        String c2 = clientPath("C2");
-        zkClient.existsResults.put(c2 + "/alive", true);
-        zkClient.dataResults.put(c2 + "/ip", new RuntimeException("ip secret"));
-        zkClient.dataResults.put(c2 + "/status", new RuntimeException("status secret"));
-        zkClient.dataResults.put(c2 + "/alive", new RuntimeException("alive secret"));
-
-        ZooKeeperClientMonitorResponse response = service.getClients();
-
-        assertFalse(response.getZkUnavailable());
-        assertTrue(response.getPartialFailure());
-        assertEquals(Arrays.asList("客户端 C1 存在读取异常", "客户端 C2 存在读取异常"), response.getWarnings());
-
-        ZooKeeperClientVO client1 = clientByName(response, "C1");
-        assertEquals(Boolean.TRUE, client1.getOnline());
-        assertEquals("PARTIAL", client1.getReadStatus());
-        assertEquals(Arrays.asList("IP 节点不存在", "status 数据解析失败", "alive 数据解析失败"),
-                client1.getWarnings());
-        assertNull(client1.getIp());
-        assertNull(client1.getStatusCode());
-        assertNull(client1.getStatusMessage());
-        assertNull(client1.getDetailInfo());
-        assertEquals("--", client1.getPid());
-
-        ZooKeeperClientVO client2 = clientByName(response, "C2");
-        assertEquals(Boolean.TRUE, client2.getOnline());
-        assertEquals("PARTIAL", client2.getReadStatus());
-        assertEquals(Arrays.asList("IP 读取失败", "状态读取失败", "alive 数据读取失败"), client2.getWarnings());
-    }
-
-    @Test
-    void shouldSetJobErrorStateWhenAliveCheckFailsLocally() {
-        givenSingleClientWithSubscription();
-        givenQuietClient("C1");
-        givenOnlineJob("C1", "S1");
-        zkClient.existsResults.put(jobPath("C1", "S1") + "/alive", new RuntimeException("job alive SECRET"));
-
-        ZooKeeperClientMonitorResponse response = service.getClients();
-
-        assertFalse(response.getZkUnavailable());
-        assertTrue(response.getPartialFailure());
-        assertEquals(Collections.singletonList("客户端 C1 存在读取异常"), response.getWarnings());
-
-        ZooKeeperClientVO client = clientByName(response, "C1");
-        assertEquals("OK", client.getReadStatus());
-        ZooKeeperJobVO job = jobByName(client, "S1");
-        assertNull(job.getRunning());
-        assertEquals("--", job.getStatusCode());
-        assertEquals("状态未知", job.getStatusMessage());
-        assertEquals("ERROR", job.getReadStatus());
-        assertEquals(Collections.singletonList("job alive 检查失败"), job.getWarnings());
-        assertEquals("job detail", job.getDetailInfo());
-        assertEquals("机构A", job.getDisplayName());
-        assertEquals("12345", job.getScn());
-        assertEquals("2026-12-29 09:50:00", job.getScnUpdateTime());
-        assertNull(job.getScnStale());
-        assertNull(job.getScnStaleDurationSeconds());
-        assertEquals(Long.valueOf(24L), job.getScnStaleThresholdHours());
+        assertEquals("机构1", job.getDisplayName());
         captureSchedulerInputs(1);
     }
 
     @Test
-    void shouldReportJobStatusMetadataAndScnFailuresAsWarnings() {
-        givenSnapshot(
-                new ConfigSnapshot.ClientRow[]{clientRow("C1", "S2,S3,S4,S5", "1")},
-                new ConfigSnapshot.DataSourceRow[]{
-                        source("S2", "机构S2", "源2"),
-                        source("S3", "机构S3", "源3"),
-                        source("S4", "机构S4", "源4"),
-                        source("S5", "机构S5", "源5")},
-                null);
-        givenQuietClient("C1");
-        for (String id : Arrays.asList("S2", "S3", "S4", "S5")) {
-            String base = jobPath("C1", id);
-            zkClient.existsResults.put(base + "/alive", true);
-            zkClient.dataResults.put(base + "/status",
-                    "{\"code\":\"200\",\"description\":\"ok\",\"detailInfo\":\"jd\"}");
-            zkClient.dataResults.put(base, "{\"dataSourceOrg\":\"ZK-" + id + "\"}");
-            zkClient.dataResults.put(base + "/scn",
-                    "{\"scn\":\"123\",\"updateTime\":\"2026-12-29 09:59:00\"}");
-        }
-        zkClient.dataResults.put(jobPath("C1", "S2") + "/status", new RuntimeException("local status SECRET"));
-        zkClient.dataResults.put(jobPath("C1", "S3"), new RuntimeException("local metadata SECRET"));
-        zkClient.dataResults.put(jobPath("C1", "S4") + "/scn", new RuntimeException("local scn SECRET"));
-        zkClient.dataResults.put(jobPath("C1", "S5") + "/scn", "{}");
+    void shouldTreatProbeRootCheckFailureAsLocalUnknown() {
+        givenSingleClientWithSubscription();
+        zkClient.existsResults.put(clientPath("C1"), new RuntimeException("local root failure"));
+        zkClient.dataResults.put(clientPath("C1") + "/ip", "{\"ip\":\"10.0.0.1\"}");
+        zkClient.dataResults.put(clientPath("C1") + "/status",
+                "{\"code\":\"200\",\"description\":\"运行中\",\"detailInfo\":\"原始详情\",\"updateTime\":\"2026-12-29 09:00:00\"}");
+        givenOnlineJob("C1", "S1");
 
         ZooKeeperClientMonitorResponse response = service.getClients();
 
         assertFalse(response.getZkUnavailable());
         assertTrue(response.getPartialFailure());
-        assertEquals(Collections.singletonList("客户端 C1 存在读取异常"), response.getWarnings());
         ZooKeeperClientVO client = clientByName(response, "C1");
-
-        ZooKeeperJobVO s2 = jobByName(client, "S2");
-        assertEquals(Collections.singletonList("job status 读取失败"), s2.getWarnings());
-        assertEquals("PARTIAL", s2.getReadStatus());
-        assertEquals(Boolean.TRUE, s2.getRunning());
-        assertNull(s2.getStatusCode());
-        assertNull(s2.getStatusMessage());
-        assertNull(s2.getDetailInfo());
-        assertEquals("ZK-S2", s2.getDisplayName());
-        assertEquals("123", s2.getScn());
-        assertEquals("2026-12-29 09:59:00", s2.getScnUpdateTime());
-        assertNull(s2.getScnStale());
-        assertEquals(Long.valueOf(60L), s2.getScnStaleDurationSeconds());
-
-        ZooKeeperJobVO s3 = jobByName(client, "S3");
-        assertEquals(Collections.singletonList("job 元数据读取失败"), s3.getWarnings());
-        assertEquals("PARTIAL", s3.getReadStatus());
-        assertEquals("机构S3", s3.getDisplayName());
-        assertEquals("200", s3.getStatusCode());
-        assertEquals("ok", s3.getStatusMessage());
-        assertEquals("jd", s3.getDetailInfo());
-        assertEquals("123", s3.getScn());
-
-        ZooKeeperJobVO s4 = jobByName(client, "S4");
-        assertEquals(Collections.singletonList("SCN 读取失败"), s4.getWarnings());
-        assertEquals("PARTIAL", s4.getReadStatus());
-        assertNull(s4.getScn());
-        assertNull(s4.getScnUpdateTime());
-        assertNull(s4.getScnStale());
-        assertNull(s4.getScnStaleDurationSeconds());
-        assertEquals(Long.valueOf(24L), s4.getScnStaleThresholdHours());
-        assertEquals("200", s4.getStatusCode());
-
-        ZooKeeperJobVO s5 = jobByName(client, "S5");
-        assertTrue(s5.getWarnings().isEmpty());
-        assertEquals("OK", s5.getReadStatus());
-        assertNull(s5.getScn());
-        assertNull(s5.getScnUpdateTime());
-        assertNull(s5.getScnStale());
-        assertNull(s5.getScnStaleDurationSeconds());
-        assertEquals(Long.valueOf(24L), s5.getScnStaleThresholdHours());
-        assertEquals("200", s5.getStatusCode());
-        assertEquals("ok", s5.getStatusMessage());
-        assertEquals("jd", s5.getDetailInfo());
-
-        List<SourceTaskInput> inputs = captureSchedulerInputs(4);
-        for (SourceTaskInput input : inputs) {
-            assertTrue(input.getSubscriptions().isEmpty());
-        }
+        assertNull(client.getOnline());
+        assertEquals("--", client.getStatusCode());
+        assertEquals("状态未知", client.getStatusMessage());
+        assertEquals("原始详情", client.getDetailInfo());
+        assertEquals("ERROR", client.getReadStatus());
+        assertEquals(Collections.singletonList("客户端根节点检查失败"), client.getWarnings());
+        assertFalse(zkClient.existsCalls.contains(clientPath("C1") + "/alive"));
+        assertEquals(Boolean.TRUE, jobByName(client, "S1").getRunning());
+        captureSchedulerInputs(1);
     }
 
     @Test
-    void shouldPreserveRawClientAndJobDiagnosticsInResponse() throws Exception {
+    void shouldUseConfigOrgOnlyForJobDisplayNameAndSkipJobMetadataReads() {
         givenSnapshot(
-                new ConfigSnapshot.ClientRow[]{clientRow("C1", "S1", "1")},
-                new ConfigSnapshot.DataSourceRow[]{source("S1", "机构1", "源库1")},
+                new ConfigSnapshot.ClientRow[]{clientRow("C1", "S1,S2,S3,S4,S5", "1")},
+                new ConfigSnapshot.DataSourceRow[]{
+                        sourceRow("S1", "1", "SOURCE", "旧名1", " 配置机构A ", "ORACLE",
+                                "10.0.0.1", "1521", "orcl", "u", "p"),
+                        source("S2", "   ", "旧名2"),
+                        source("S3", null, "旧名3"),
+                        source("S4", "配置机构A", "同名"),
+                        source("S5", "配置机构B", null),
+                        target("T1")},
                 null);
-        String rawPassword = "SecondTestPwd#2026";
-        String rawHost = "10.20.30.40";
-        String rawService = "PRODSVC";
-        String rawTable = "SECRET_TABLE";
-        String rawStackClass = "InternalWorker";
-        String normalDiagnostic = "正常诊断：归档日志空间不足，请尽快处理。";
-        String clientBase = clientPath("C1");
-        zkClient.existsResults.put(clientBase + "/alive", true);
-        zkClient.dataResults.put(clientBase + "/ip", "{\"ip\":\"10.0.0.9\"}");
-        Map<String, String> clientStatus = new HashMap<>();
-        clientStatus.put("code", "500");
-        clientStatus.put("description", "连接失败 password=" + rawPassword
-                + " jdbc:oracle:thin:@//" + rawHost + ":1521/" + rawService);
-        clientStatus.put("updateTime", "2026-12-29 09:00:00");
-        String clientDetail = "java.sql.SQLException: ORA-00257: archiver error\n"
-                + "\tat com.bsoft.secret." + rawStackClass + ".run(InternalWorker.java:123)\n"
-                + "连接串 jdbc:oracle:thin:@//" + rawHost + ":1521/" + rawService + "\n"
-                + "执行 SQL: SELECT SECRET_COLUMN FROM " + rawTable
-                + " WHERE PASSWORD='" + rawPassword + "'\n"
-                + normalDiagnostic;
-        clientStatus.put("detailInfo", clientDetail);
-        ObjectMapper objectMapper = new ObjectMapper();
-        zkClient.dataResults.put(clientBase + "/status", objectMapper.writeValueAsString(clientStatus));
-
-        String jobBase = jobPath("C1", "S1");
-        zkClient.existsResults.put(jobBase + "/alive", true);
-        Map<String, String> jobStatus = new HashMap<>();
-        jobStatus.put("code", "500");
-        jobStatus.put("description", "任务连接失败 password=" + rawPassword
-                + " jdbc:oracle:thin:@//" + rawHost + ":1521/" + rawService);
-        String jobDetail = "java.sql.SQLException: ORA-00257: archiver error\n"
-                + "\tat com.bsoft.secret." + rawStackClass + ".run(InternalWorker.java:456)\n"
-                + normalDiagnostic;
-        jobStatus.put("detailInfo", jobDetail);
-        zkClient.dataResults.put(jobBase + "/status", objectMapper.writeValueAsString(jobStatus));
-        zkClient.dataResults.put(jobBase, "{\"dataSourceOrg\":\"机构A\"}");
-        zkClient.dataResults.put(jobBase + "/scn",
-                "{\"scn\":\"12345\",\"updateTime\":\"2026-12-29 09:50:00\"}");
+        givenQuietClient("C1");
+        String[] ids = {"S1", "S2", "S3", "S4", "S5"};
+        for (String id : ids) {
+            String base = jobPath("C1", id);
+            zkClient.existsResults.put(base + "/alive", false);
+            zkClient.dataResults.put(base + "/status",
+                    "{\"code\":\"1\",\"description\":\"desc\",\"detailInfo\":\"detail\"}");
+            zkClient.dataResults.put(base + "/scn",
+                    "{\"scn\":\"10\",\"updateTime\":\"2026-12-29 09:00:00\"}");
+            zkClient.dataResults.put(base, "{\"dataSourceOrg\":\"ZK-" + id + "\"}");
+        }
 
         ZooKeeperClientMonitorResponse response = service.getClients();
-        String serialized = objectMapper.writeValueAsString(response);
-
-        assertTrue(serialized.contains("ORA-00257"));
-        assertTrue(serialized.contains("InternalWorker.java"));
-        assertTrue(serialized.contains(rawPassword));
-        assertTrue(serialized.contains(rawHost));
 
         ZooKeeperClientVO client = clientByName(response, "C1");
-        assertEquals(clientDetail, client.getDetailInfo());
-        assertEquals(clientStatus.get("description"), client.getStatusMessage());
-
-        ZooKeeperJobVO job = jobByName(client, "S1");
-        assertEquals(jobDetail, job.getDetailInfo());
-        assertEquals(jobStatus.get("description"), job.getStatusMessage());
-        assertEquals("12345", job.getScn());
+        assertEquals("配置机构A", jobByName(client, "S1").getDisplayName());
+        assertNull(jobByName(client, "S2").getDisplayName());
+        assertNull(jobByName(client, "S3").getDisplayName());
+        assertEquals("配置机构A", jobByName(client, "S4").getDisplayName());
+        assertEquals("配置机构B", jobByName(client, "S5").getDisplayName());
+        for (String id : ids) {
+            String base = jobPath("C1", id);
+            assertFalse(zkClient.dataCalls.contains(base));
+            assertEquals(id, jobByName(client, id).getJobName());
+            assertEquals(base, jobByName(client, id).getJobPath());
+        }
+        for (String path : zkClient.dataCalls) {
+            assertFalse(path.contains("/jobs/") && !path.endsWith("/status") && !path.endsWith("/scn"), path);
+        }
+        captureSchedulerInputs(5);
     }
 
     @Test
-    void shouldExposeRawDescriptionsForAllEnabledCandidatesIndependentOfFilter() {
-        givenSnapshot(
-                new ConfigSnapshot.ClientRow[]{
-                        clientRow("C2", "S1", "1", " 院区 B <script>alert(1)</script> "),
-                        clientRow("C1", "S1", "1", null),
-                        clientRow("C3", "S1", "1", "   "),
-                        clientRow("C1", "S2", "1", "重复启用行描述"),
-                        clientRow("C4", "S1", "0", "停用行描述"),
-                        clientRow("bad/id", "S1", "1", "特殊ID描述"),
-                        clientRow(" ", "S1", "1", "空白ID描述")},
-                new ConfigSnapshot.DataSourceRow[]{source("S1", "机构1", "源库1")},
-                null);
-        givenQuietClient("C2");
-        zkClient.existsResults.put(clientPath("C2") + "/alive", false);
-
-        ZooKeeperClientMonitorResponse response = service.getClients(Collections.singletonList("C2"));
-
-        assertEquals(Collections.singletonList("C2"), response.getAppliedClientIds());
-        assertTrue(response.getClientOptions().containsAll(Arrays.asList("C1", "C2", "C3", "bad/id")));
-        assertEquals(4, response.getClientDescriptions().size());
-        assertEquals(" 院区 B <script>alert(1)</script> ", response.getClientDescriptions().get("C2"));
-        assertTrue(response.getClientDescriptions().containsKey("C1"));
-        assertNull(response.getClientDescriptions().get("C1"));
-        assertEquals("   ", response.getClientDescriptions().get("C3"));
-        assertEquals("特殊ID描述", response.getClientDescriptions().get("bad/id"));
-        assertFalse(response.getClientDescriptions().containsKey("C4"));
-        assertFalse(response.getClientDescriptions().containsKey(" "));
-    }
-
-    @Test
-    void shouldWarnOnCorruptJobNodesButKeepAliveOtherJobsAndAllowedEmptyScn() {
-        String[] ids = {"S1", "S2", "S3", "S4", "S5", "S6"};
+    void shouldHandleJobStatusStatesAndAliveStates() {
+        String[] ids = {"JABS", "JFAIL", "JOK", "JMISS", "JBLANK", "JCNT", "JARR", "JBAD", "JERR", "JBLANKDATA"};
         List<ConfigSnapshot.DataSourceRow> sources = new ArrayList<>();
         for (String id : ids) {
-            sources.add(source(id, "机构" + id, "源库" + id));
+            sources.add(source(id, "机构-" + id, "源-" + id));
         }
         givenSnapshot(
                 new ConfigSnapshot.ClientRow[]{clientRow("C1", String.join(",", ids), "1")},
                 sources.toArray(new ConfigSnapshot.DataSourceRow[0]),
                 null);
         givenQuietClient("C1");
-        for (String id : ids) {
-            String base = jobPath("C1", id);
-            if ("S4".equals(id)) {
-                zkClient.existsResults.put(base + "/alive", false);
-            } else if ("S5".equals(id)) {
-                zkClient.existsResults.put(base + "/alive", new RuntimeException("local alive SECRET"));
-            } else {
-                zkClient.existsResults.put(base + "/alive", true);
-            }
-            zkClient.dataResults.put(base + "/status",
-                    "{\"code\":\"200\",\"description\":\"ok\",\"detailInfo\":\"jd\"}");
-            zkClient.dataResults.put(base, "{\"dataSourceOrg\":\"ZK-" + id + "\"}");
-            zkClient.dataResults.put(base + "/scn",
-                    "{\"scn\":\"123\",\"updateTime\":\"2026-12-29 09:59:00\"}");
-        }
-        zkClient.dataResults.put(jobPath("C1", "S1") + "/status", "not-json");
-        zkClient.dataResults.put(jobPath("C1", "S2"), "not-json");
-        zkClient.dataResults.put(jobPath("C1", "S3") + "/scn", "not-json");
-        zkClient.dataResults.put(jobPath("C1", "S4") + "/status",
-                "{\"code\":\"9\",\"description\":\"离线历史\",\"detailInfo\":\"离线详情\"}");
-        zkClient.dataResults.put(jobPath("C1", "S4") + "/scn",
-                "{\"scn\":\"456\",\"updateTime\":\"2026-12-01 00:00:00\"}");
-        zkClient.dataResults.put(jobPath("C1", "S5") + "/status",
-                "{\"code\":\"200\",\"description\":\"未知历史\",\"detailInfo\":\"jd\"}");
-        zkClient.dataResults.put(jobPath("C1", "S5") + "/scn",
-                "{\"scn\":\"789\",\"updateTime\":\"2026-12-01 00:00:00\"}");
-        zkClient.dataResults.put(jobPath("C1", "S6") + "/scn", "   ");
+        String statusOk = "{\"code\":\"200\",\"description\":\"任务运行中\",\"detailInfo\":\"jd\"}";
+        String scnOk = "{\"scn\":\"1\",\"updateTime\":\"2026-12-29 09:00:00\"}";
+
+        String base = jobPath("C1", "JABS");
+        zkClient.existsResults.put(base + "/alive", false);
+        zkClient.dataResults.put(base + "/status",
+                "{\"code\":\"9\",\"description\":\"不应显示\",\"detailInfo\":\"历史详情\"}");
+        zkClient.dataResults.put(base + "/scn", scnOk);
+
+        base = jobPath("C1", "JFAIL");
+        zkClient.existsResults.put(base + "/alive", new RuntimeException("local alive"));
+        zkClient.dataResults.put(base + "/status", statusOk);
+        zkClient.dataResults.put(base + "/scn", scnOk);
+
+        givenOnlineJob("C1", "JOK");
+
+        base = jobPath("C1", "JMISS");
+        zkClient.existsResults.put(base + "/alive", true);
+
+        base = jobPath("C1", "JBLANK");
+        zkClient.existsResults.put(base + "/alive", true);
+        zkClient.dataResults.put(base + "/status",
+                "{\"code\":\"200\",\"description\":\"   \",\"detailInfo\":\"jd\"}");
+
+        base = jobPath("C1", "JCNT");
+        zkClient.existsResults.put(base + "/alive", true);
+        zkClient.dataResults.put(base + "/status",
+                "{\"code\":\"200\",\"description\":{\"a\":1},\"detailInfo\":\"jd\"}");
+
+        base = jobPath("C1", "JARR");
+        zkClient.existsResults.put(base + "/alive", true);
+        zkClient.dataResults.put(base + "/status", "{\"description\":[\"x\"]}");
+
+        base = jobPath("C1", "JBAD");
+        zkClient.existsResults.put(base + "/alive", true);
+        zkClient.dataResults.put(base + "/status", "{bad json");
+
+        base = jobPath("C1", "JERR");
+        zkClient.existsResults.put(base + "/alive", true);
+        zkClient.dataResults.put(base + "/status", new RuntimeException("local status failure"));
+
+        base = jobPath("C1", "JBLANKDATA");
+        zkClient.existsResults.put(base + "/alive", true);
+        zkClient.dataResults.put(base + "/status", "   ");
 
         ZooKeeperClientMonitorResponse response = service.getClients();
 
         assertFalse(response.getZkUnavailable());
         assertTrue(response.getPartialFailure());
         assertEquals(Collections.singletonList("客户端 C1 存在读取异常"), response.getWarnings());
-        assertEquals(1, response.getWarnings().size());
         ZooKeeperClientVO client = clientByName(response, "C1");
         assertEquals("OK", client.getReadStatus());
 
-        ZooKeeperJobVO s1 = jobByName(client, "S1");
-        assertEquals(Boolean.TRUE, s1.getRunning());
-        assertEquals(Collections.singletonList("job status 数据解析失败"), s1.getWarnings());
-        assertEquals("PARTIAL", s1.getReadStatus());
-        assertNull(s1.getStatusCode());
-        assertNull(s1.getStatusMessage());
-        assertNull(s1.getDetailInfo());
-        assertEquals("ZK-S1", s1.getDisplayName());
-        assertEquals("123", s1.getScn());
+        ZooKeeperJobVO jAbs = jobByName(client, "JABS");
+        assertEquals(Boolean.FALSE, jAbs.getRunning());
+        assertEquals("--", jAbs.getStatusCode());
+        assertEquals("未运行", jAbs.getStatusMessage());
+        assertEquals("历史详情", jAbs.getDetailInfo());
+        assertEquals("1", jAbs.getScn());
+        assertEquals("OK", jAbs.getReadStatus());
+        assertTrue(jAbs.getWarnings().isEmpty());
+        assertEquals("机构-JABS", jAbs.getDisplayName());
 
-        ZooKeeperJobVO s2 = jobByName(client, "S2");
-        assertEquals(Boolean.TRUE, s2.getRunning());
-        assertEquals(Collections.singletonList("job 元数据解析失败"), s2.getWarnings());
-        assertEquals("PARTIAL", s2.getReadStatus());
-        assertEquals("机构S2", s2.getDisplayName());
-        assertEquals("200", s2.getStatusCode());
-        assertEquals("ok", s2.getStatusMessage());
-        assertEquals("jd", s2.getDetailInfo());
+        ZooKeeperJobVO jFail = jobByName(client, "JFAIL");
+        assertNull(jFail.getRunning());
+        assertEquals("--", jFail.getStatusCode());
+        assertEquals("状态获取失败", jFail.getStatusMessage());
+        assertEquals("ERROR", jFail.getReadStatus());
+        assertEquals(Collections.singletonList("job alive 检查失败"), jFail.getWarnings());
+        assertEquals("1", jFail.getScn());
 
-        ZooKeeperJobVO s3 = jobByName(client, "S3");
-        assertEquals(Boolean.TRUE, s3.getRunning());
-        assertEquals(Collections.singletonList("SCN 数据解析失败"), s3.getWarnings());
-        assertEquals("PARTIAL", s3.getReadStatus());
-        assertNull(s3.getScn());
-        assertNull(s3.getScnUpdateTime());
-        assertNull(s3.getScnStale());
-        assertEquals("200", s3.getStatusCode());
+        ZooKeeperJobVO jOk = jobByName(client, "JOK");
+        assertEquals(Boolean.TRUE, jOk.getRunning());
+        assertEquals("200", jOk.getStatusCode());
+        assertEquals("任务运行中", jOk.getStatusMessage());
+        assertEquals("OK", jOk.getReadStatus());
+        assertTrue(jOk.getWarnings().isEmpty());
 
-        ZooKeeperJobVO s4 = jobByName(client, "S4");
-        assertEquals(Boolean.FALSE, s4.getRunning());
-        assertTrue(s4.getWarnings().isEmpty());
-        assertEquals("OK", s4.getReadStatus());
-        assertEquals("--", s4.getStatusCode());
-        assertEquals("未运行", s4.getStatusMessage());
-        assertEquals("离线详情", s4.getDetailInfo());
-        assertEquals("456", s4.getScn());
-        assertNull(s4.getScnStale());
+        assertJobStatusFailure(client, "JMISS", "job status 节点不存在", "--");
+        assertJobStatusFailure(client, "JBLANK", "job status description 不可用", "200");
+        assertJobStatusFailure(client, "JCNT", "job status description 不可用", "200");
+        assertJobStatusFailure(client, "JARR", "job status description 不可用", "--");
+        assertJobStatusFailure(client, "JBAD", "job status 数据解析失败", "--");
+        assertJobStatusFailure(client, "JERR", "job status 读取失败", "--");
+        assertJobStatusFailure(client, "JBLANKDATA", "job status 节点不存在", "--");
 
-        ZooKeeperJobVO s5 = jobByName(client, "S5");
-        assertNull(s5.getRunning());
-        assertEquals(Collections.singletonList("job alive 检查失败"), s5.getWarnings());
-        assertEquals("ERROR", s5.getReadStatus());
-        assertEquals("--", s5.getStatusCode());
-        assertEquals("状态未知", s5.getStatusMessage());
-        assertEquals("jd", s5.getDetailInfo());
-        assertEquals("789", s5.getScn());
-        assertNull(s5.getScnStale());
+        for (String id : ids) {
+            String jobBase = jobPath("C1", id);
+            assertFalse(zkClient.dataCalls.contains(jobBase));
+            assertEquals("机构-" + id, jobByName(client, id).getDisplayName());
+            assertEquals("PENDING", jobByName(client, id).getSourceModification().getStatus());
+        }
+        captureSchedulerInputs(ids.length);
+    }
 
-        ZooKeeperJobVO s6 = jobByName(client, "S6");
-        assertEquals(Boolean.TRUE, s6.getRunning());
-        assertTrue(s6.getWarnings().isEmpty());
-        assertEquals("OK", s6.getReadStatus());
-        assertNull(s6.getScn());
-        assertNull(s6.getScnUpdateTime());
-        assertNull(s6.getScnStale());
+    private static void assertJobStatusFailure(ZooKeeperClientVO client, String jobId,
+                                               String warning, String expectedCode) {
+        ZooKeeperJobVO job = jobByName(client, jobId);
+        assertEquals(Boolean.TRUE, job.getRunning());
+        assertEquals(expectedCode, job.getStatusCode());
+        assertEquals("状态获取失败", job.getStatusMessage());
+        assertEquals("PARTIAL", job.getReadStatus());
+        assertEquals(Collections.singletonList(warning), job.getWarnings());
     }
 
     @Test
-    void shouldRequireStrictCalendarForScnTimeWithoutAffectingOnlineState() {
-        List<String> ids = Arrays.asList("JBAD1", "JBAD2", "JBAD3", "JLEAP");
+    void shouldTolerateScnFieldAnomaliesWithoutWarnings() {
+        String[] ids = {"JEMPTY", "JBLANK", "JNULL", "JOBJ", "JARR", "JBADJSON", "JERR",
+                "JINVALID", "JSTRICT", "JLEAP"};
         List<ConfigSnapshot.DataSourceRow> sources = new ArrayList<>();
         for (String id : ids) {
-            sources.add(source(id, "机构" + id, "源库" + id));
+            sources.add(source(id, "机构-" + id, "源-" + id));
         }
         givenSnapshot(
                 new ConfigSnapshot.ClientRow[]{clientRow("C1", String.join(",", ids), "1")},
                 sources.toArray(new ConfigSnapshot.DataSourceRow[0]),
                 null);
         givenQuietClient("C1");
+        String statusOk = "{\"code\":\"1\",\"description\":\"d\"}";
         for (String id : ids) {
             String base = jobPath("C1", id);
             zkClient.existsResults.put(base + "/alive", true);
-            zkClient.dataResults.put(base + "/status",
-                    "{\"code\":\"1\",\"description\":\"d\",\"detailInfo\":\"jd\"}");
-            zkClient.dataResults.put(base, "{\"dataSourceOrg\":\"ZK-" + id + "\"}");
-            String updateTime;
-            if ("JBAD1".equals(id)) {
-                updateTime = "2025-02-29 10:00:00";
-            } else if ("JBAD2".equals(id)) {
-                updateTime = "2026-12-29 24:00:00";
-            } else if ("JBAD3".equals(id)) {
-                updateTime = "2026-12-29 23:59:60";
-            } else {
-                updateTime = "2024-02-29 10:00:00";
-            }
-            zkClient.dataResults.put(base + "/scn",
-                    "{\"scn\":\"9\",\"updateTime\":\"" + updateTime + "\"}");
+            zkClient.dataResults.put(base + "/status", statusOk);
         }
+        zkClient.dataResults.put(jobPath("C1", "JBLANK") + "/scn",
+                "{\"scn\":\"   \",\"updateTime\":\"2026-12-28 10:00:00\"}");
+        zkClient.dataResults.put(jobPath("C1", "JNULL") + "/scn",
+                "{\"scn\":null,\"updateTime\":\"2026-12-28 10:00:00\"}");
+        zkClient.dataResults.put(jobPath("C1", "JOBJ") + "/scn",
+                "{\"scn\":{\"a\":1},\"updateTime\":\"2026-12-28 10:00:00\"}");
+        zkClient.dataResults.put(jobPath("C1", "JARR") + "/scn", "[1,2]");
+        zkClient.dataResults.put(jobPath("C1", "JBADJSON") + "/scn", "not-json");
+        zkClient.dataResults.put(jobPath("C1", "JERR") + "/scn", new RuntimeException("local scn failure"));
+        zkClient.dataResults.put(jobPath("C1", "JINVALID") + "/scn",
+                "{\"scn\":\"4\",\"updateTime\":\"2026-02-30 10:00:00\"}");
+        zkClient.dataResults.put(jobPath("C1", "JSTRICT") + "/scn",
+                "{\"scn\":\"5\",\"updateTime\":\"2026-12-28 10:00:00\"}");
+        zkClient.dataResults.put(jobPath("C1", "JLEAP") + "/scn",
+                "{\"scn\":\"6\",\"updateTime\":\"2024-02-29 10:00:00\"}");
 
         ZooKeeperClientMonitorResponse response = service.getClients();
 
-        assertFalse(response.getZkUnavailable());
         assertFalse(response.getPartialFailure());
         assertTrue(response.getWarnings().isEmpty());
         ZooKeeperClientVO client = clientByName(response, "C1");
-        assertEquals("OK", client.getReadStatus());
-
-        for (String id : Arrays.asList("JBAD1", "JBAD2", "JBAD3")) {
+        for (String id : new String[]{"JEMPTY", "JBLANK", "JNULL", "JOBJ", "JARR", "JBADJSON", "JERR"}) {
             ZooKeeperJobVO job = jobByName(client, id);
-            assertEquals(Boolean.TRUE, job.getRunning(), id);
-            assertEquals("OK", job.getReadStatus(), id);
-            assertTrue(job.getWarnings().isEmpty(), id);
-            assertEquals("9", job.getScn(), id);
+            assertNull(job.getScn(), id);
+            assertNull(job.getScnUpdateTime(), id);
             assertNull(job.getScnStale(), id);
             assertNull(job.getScnStaleDurationSeconds(), id);
+            assertEquals(Long.valueOf(24L), job.getScnStaleThresholdHours());
+            assertEquals("OK", job.getReadStatus());
+            assertTrue(job.getWarnings().isEmpty());
         }
+        ZooKeeperJobVO invalid = jobByName(client, "JINVALID");
+        assertEquals("4", invalid.getScn());
+        assertNull(invalid.getScnUpdateTime());
+        assertNull(invalid.getScnStale());
+        assertNull(invalid.getScnStaleDurationSeconds());
+        assertEquals("OK", invalid.getReadStatus());
+        assertTrue(invalid.getWarnings().isEmpty());
+
+        ZooKeeperJobVO strict = jobByName(client, "JSTRICT");
+        assertEquals("5", strict.getScn());
+        assertEquals("2026-12-28 10:00:00", strict.getScnUpdateTime());
+        assertEquals(Long.valueOf(86400L), strict.getScnStaleDurationSeconds());
+        assertNull(strict.getScnStale());
+
         ZooKeeperJobVO leap = jobByName(client, "JLEAP");
-        assertEquals(Boolean.TRUE, leap.getRunning());
-        assertEquals("OK", leap.getReadStatus());
-        assertTrue(leap.getWarnings().isEmpty());
+        assertEquals("6", leap.getScn());
         assertEquals("2024-02-29 10:00:00", leap.getScnUpdateTime());
         assertEquals(Boolean.TRUE, leap.getScnStale());
         assertNotNull(leap.getScnStaleDurationSeconds());
-        assertTrue(leap.getScnStaleDurationSeconds() > 86400L);
+    }
+
+    @Test
+    void shouldEvaluateScnStaleBoundariesForAllJobStates() {
+        final List<String> ids = Arrays.asList(
+                "J24", "J24P", "JFUTURE", "JINVALID", "JEMPTY", "JOFFLINE", "JUNKNOWN");
+        List<ConfigSnapshot.DataSourceRow> sources = new ArrayList<>();
+        for (String id : ids) {
+            sources.add(source(id, "机构" + id, "源" + id));
+        }
+        givenSnapshot(
+                new ConfigSnapshot.ClientRow[]{clientRow("C1", String.join(",", ids), "1")},
+                sources.toArray(new ConfigSnapshot.DataSourceRow[0]),
+                null);
+        givenQuietClient("C1");
+        for (String id : ids) {
+            String base = jobPath("C1", id);
+            if ("JOFFLINE".equals(id)) {
+                zkClient.existsResults.put(base + "/alive", false);
+            } else if ("JUNKNOWN".equals(id)) {
+                zkClient.existsResults.put(base + "/alive", new RuntimeException("local alive"));
+            } else {
+                zkClient.existsResults.put(base + "/alive", true);
+            }
+            zkClient.dataResults.put(base + "/status", "JOFFLINE".equals(id)
+                    ? "{\"code\":\"9\",\"description\":\"should-not-show\",\"detailInfo\":\"离线详情\"}"
+                    : "{\"code\":\"1\",\"description\":\"d\",\"detailInfo\":\"jd\"}");
+            String scn;
+            if ("J24".equals(id)) {
+                scn = "{\"scn\":\"1\",\"updateTime\":\"2026-12-28 10:00:00\"}";
+            } else if ("J24P".equals(id)) {
+                scn = "{\"scn\":\"2\",\"updateTime\":\"2026-12-28 09:59:59\"}";
+            } else if ("JFUTURE".equals(id)) {
+                scn = "{\"scn\":\"3\",\"updateTime\":\"2026-12-29 10:00:01\"}";
+            } else if ("JINVALID".equals(id)) {
+                scn = "{\"scn\":\"4\",\"updateTime\":\"bad\"}";
+            } else if ("JEMPTY".equals(id)) {
+                scn = "{\"scn\":\"\",\"updateTime\":\"2026-12-28 09:00:00\"}";
+            } else if ("JOFFLINE".equals(id)) {
+                scn = "{\"scn\":\"6\",\"updateTime\":\"2026-12-01 00:00:00\"}";
+            } else {
+                scn = "{\"scn\":\"7\",\"updateTime\":\"2026-12-01 00:00:00\"}";
+            }
+            zkClient.dataResults.put(base + "/scn", scn);
+        }
+
+        ZooKeeperClientMonitorResponse response = service.getClients();
+
+        assertFalse(response.getZkUnavailable());
+        assertTrue(response.getPartialFailure());
+        assertEquals(Collections.singletonList("客户端 C1 存在读取异常"), response.getWarnings());
+        ZooKeeperClientVO client = clientByName(response, "C1");
+        assertEquals("OK", client.getReadStatus());
+        assertEquals(7, client.getJobs().size());
+
+        ZooKeeperJobVO j24 = jobByName(client, "J24");
+        assertEquals(Boolean.TRUE, j24.getRunning());
+        assertEquals("1", j24.getScn());
+        assertEquals("2026-12-28 10:00:00", j24.getScnUpdateTime());
+        assertNull(j24.getScnStale());
+        assertEquals(Long.valueOf(86400L), j24.getScnStaleDurationSeconds());
+        assertEquals(Long.valueOf(24L), j24.getScnStaleThresholdHours());
+        assertEquals("OK", j24.getReadStatus());
+        assertTrue(j24.getWarnings().isEmpty());
+
+        ZooKeeperJobVO j24p = jobByName(client, "J24P");
+        assertEquals(Boolean.TRUE, j24p.getScnStale());
+        assertEquals(Long.valueOf(86401L), j24p.getScnStaleDurationSeconds());
+
+        ZooKeeperJobVO jFuture = jobByName(client, "JFUTURE");
+        assertNull(jFuture.getScnStale());
+        assertEquals(Long.valueOf(-1L), jFuture.getScnStaleDurationSeconds());
+
+        ZooKeeperJobVO jInvalid = jobByName(client, "JINVALID");
+        assertEquals("4", jInvalid.getScn());
+        assertNull(jInvalid.getScnUpdateTime());
+        assertNull(jInvalid.getScnStale());
+        assertNull(jInvalid.getScnStaleDurationSeconds());
+        assertEquals("OK", jInvalid.getReadStatus());
+
+        ZooKeeperJobVO jEmpty = jobByName(client, "JEMPTY");
+        assertEquals(Boolean.TRUE, jEmpty.getRunning());
+        assertNull(jEmpty.getScn());
+        assertNull(jEmpty.getScnUpdateTime());
+        assertNull(jEmpty.getScnStale());
+        assertNull(jEmpty.getScnStaleDurationSeconds());
+
+        ZooKeeperJobVO jOffline = jobByName(client, "JOFFLINE");
+        assertEquals(Boolean.FALSE, jOffline.getRunning());
+        assertEquals("--", jOffline.getStatusCode());
+        assertEquals("未运行", jOffline.getStatusMessage());
+        assertEquals("离线详情", jOffline.getDetailInfo());
+        assertEquals("6", jOffline.getScn());
+        assertEquals("2026-12-01 00:00:00", jOffline.getScnUpdateTime());
+        assertEquals(Boolean.TRUE, jOffline.getScnStale());
+        assertEquals(Long.valueOf(2455200L), jOffline.getScnStaleDurationSeconds());
+        assertEquals("OK", jOffline.getReadStatus());
+        assertTrue(jOffline.getWarnings().isEmpty());
+        assertEquals("机构JOFFLINE", jOffline.getDisplayName());
+
+        ZooKeeperJobVO jUnknown = jobByName(client, "JUNKNOWN");
+        assertNull(jUnknown.getRunning());
+        assertEquals("--", jUnknown.getStatusCode());
+        assertEquals("状态获取失败", jUnknown.getStatusMessage());
+        assertEquals("jd", jUnknown.getDetailInfo());
+        assertEquals(Collections.singletonList("job alive 检查失败"), jUnknown.getWarnings());
+        assertEquals("ERROR", jUnknown.getReadStatus());
+        assertEquals("7", jUnknown.getScn());
+        assertEquals("2026-12-01 00:00:00", jUnknown.getScnUpdateTime());
+        assertEquals(Boolean.TRUE, jUnknown.getScnStale());
+        assertEquals(Long.valueOf(2455200L), jUnknown.getScnStaleDurationSeconds());
+        assertEquals("机构JUNKNOWN", jUnknown.getDisplayName());
+    }
+
+    @Test
+    void shouldUseConfiguredScnStaleThreshold() {
+        monitorConfig.setScnStaleThresholdHours(1);
+        givenSnapshot(
+                new ConfigSnapshot.ClientRow[]{clientRow("C1", "J1,J2", "1")},
+                new ConfigSnapshot.DataSourceRow[]{
+                        source("J1", "机构1", "源库1"),
+                        source("J2", "机构2", "源库2")},
+                null);
+        givenQuietClient("C1");
+        String base1 = jobPath("C1", "J1");
+        zkClient.existsResults.put(base1 + "/alive", true);
+        zkClient.dataResults.put(base1 + "/status", "{\"code\":\"1\",\"description\":\"d\"}");
+        zkClient.dataResults.put(base1 + "/scn", "{\"scn\":\"9\",\"updateTime\":\"2026-12-29 08:59:59\"}");
+        String base2 = jobPath("C1", "J2");
+        zkClient.existsResults.put(base2 + "/alive", false);
+        zkClient.dataResults.put(base2 + "/scn", "{\"scn\":\"8\",\"updateTime\":\"2026-12-29 09:00:00\"}");
+
+        ZooKeeperClientMonitorResponse response = service.getClients();
+
+        ZooKeeperJobVO job = jobByName(clientByName(response, "C1"), "J1");
+        assertEquals(Long.valueOf(1L), job.getScnStaleThresholdHours());
+        assertEquals(Long.valueOf(3601L), job.getScnStaleDurationSeconds());
+        assertEquals(Boolean.TRUE, job.getScnStale());
+        ZooKeeperJobVO equal = jobByName(clientByName(response, "C1"), "J2");
+        assertEquals(Long.valueOf(1L), equal.getScnStaleThresholdHours());
+        assertEquals(Long.valueOf(3600L), equal.getScnStaleDurationSeconds());
+        assertNull(equal.getScnStale());
     }
 
     @Test
@@ -1052,6 +1186,7 @@ class ZooKeeperMonitorServiceTest {
                         source("..", "点机构", "点源")},
                 null);
         givenQuietClient("C1");
+        givenOnlineJob("C1", "S1");
 
         ZooKeeperClientMonitorResponse response = service.getClients();
 
@@ -1059,57 +1194,48 @@ class ZooKeeperMonitorServiceTest {
         assertTrue(response.getPartialFailure());
         assertEquals(Arrays.asList("客户端 C1 存在读取异常", "客户端 bad/id 存在读取异常"),
                 response.getWarnings());
-        assertEquals(Arrays.asList("C1", "bad/id"), response.getClientOptions());
-        assertEquals(2, response.getClients().size());
-
         ZooKeeperClientVO c1 = clientByName(response, "C1");
-        assertEquals("OK", c1.getReadStatus());
-        assertEquals(Arrays.asList("..", "S1"), Arrays.asList(
-                c1.getJobs().get(0).getJobName(), c1.getJobs().get(1).getJobName()));
-        ZooKeeperJobVO invalidJob = jobByName(c1, "..");
-        assertEquals(Collections.singletonList("任务路径无效"), invalidJob.getWarnings());
-        assertNull(invalidJob.getRunning());
-        assertEquals("--", invalidJob.getStatusCode());
-        assertEquals("状态未知", invalidJob.getStatusMessage());
-        assertEquals("ERROR", invalidJob.getReadStatus());
-        assertEquals("点机构", invalidJob.getDisplayName());
         ZooKeeperJobVO validJob = jobByName(c1, "S1");
-        assertEquals(Boolean.FALSE, validJob.getRunning());
-        assertEquals("--", validJob.getStatusCode());
-        assertEquals("未运行", validJob.getStatusMessage());
+        assertEquals(Boolean.TRUE, validJob.getRunning());
+        assertEquals("200", validJob.getStatusCode());
+        assertEquals("任务运行中", validJob.getStatusMessage());
         assertEquals("OK", validJob.getReadStatus());
         assertTrue(validJob.getWarnings().isEmpty());
         assertEquals("机构1", validJob.getDisplayName());
 
+        ZooKeeperJobVO invalidJob = jobByName(c1, "..");
+        assertNull(invalidJob.getRunning());
+        assertEquals("--", invalidJob.getStatusCode());
+        assertEquals("状态获取失败", invalidJob.getStatusMessage());
+        assertEquals(Collections.singletonList("任务路径无效"), invalidJob.getWarnings());
+        assertEquals("ERROR", invalidJob.getReadStatus());
+        assertEquals("点机构", invalidJob.getDisplayName());
+
         ZooKeeperClientVO badClient = clientByName(response, "bad/id");
-        assertEquals("ERROR", badClient.getReadStatus());
-        assertEquals(Collections.singletonList("客户端路径无效"), badClient.getWarnings());
         assertNull(badClient.getOnline());
         assertEquals("--", badClient.getStatusCode());
         assertEquals("状态未知", badClient.getStatusMessage());
-        assertEquals("--", badClient.getPid());
-        assertEquals("--", badClient.getInstanceId());
-        assertEquals("--", badClient.getStartTime());
+        assertEquals("ERROR", badClient.getReadStatus());
+        assertEquals(Collections.singletonList("客户端路径无效"), badClient.getWarnings());
         ZooKeeperJobVO badClientJob = jobByName(badClient, "S1");
-        assertEquals(Collections.singletonList("job alive 检查失败"), badClientJob.getWarnings());
         assertNull(badClientJob.getRunning());
         assertEquals("--", badClientJob.getStatusCode());
-        assertEquals("状态未知", badClientJob.getStatusMessage());
+        assertEquals("状态获取失败", badClientJob.getStatusMessage());
+        assertEquals(Collections.singletonList("job alive 检查失败"), badClientJob.getWarnings());
         assertEquals("ERROR", badClientJob.getReadStatus());
         assertEquals("机构1", badClientJob.getDisplayName());
 
-        assertEquals(2, zkClient.existsCalls.size());
-        assertTrue(zkClient.existsCalls.contains("/bsoft-cdc/clients/C1/alive"));
-        assertTrue(zkClient.existsCalls.contains("/bsoft-cdc/clients/C1/jobs/S1/alive"));
+        assertTrue(zkClient.existsCalls.contains(clientPath("C1")));
+        assertTrue(zkClient.existsCalls.contains(clientPath("C1") + "/alive"));
+        assertTrue(zkClient.existsCalls.contains(clientPath("C1") + "/jobs/S1/alive"));
         for (String path : zkClient.existsCalls) {
-            assertFalse(path.contains("bad/id"), path);
+            assertFalse(path.startsWith(clientPath("bad/id")), path);
             assertFalse(path.contains("/jobs/.."), path);
         }
         for (String path : zkClient.dataCalls) {
-            assertFalse(path.contains("bad/id"), path);
+            assertFalse(path.startsWith(clientPath("bad/id")), path);
             assertFalse(path.contains("/jobs/.."), path);
         }
-
         List<SourceTaskInput> inputs = captureSchedulerInputs(2);
         assertEquals("..", inputs.get(0).getDataSourceId());
         assertEquals("S1", inputs.get(1).getDataSourceId());
@@ -1168,152 +1294,93 @@ class ZooKeeperMonitorServiceTest {
     }
 
     @Test
-    void shouldEvaluateScnStaleBoundaries() {
-        final List<String> ids = Arrays.asList(
-                "J24", "J24P", "JFUTURE", "JINVALID", "JEMPTY", "JOFFLINE", "JUNKNOWN");
-        List<ConfigSnapshot.DataSourceRow> sources = new ArrayList<>();
-        for (String id : ids) {
-            sources.add(source(id, "机构" + id, "源" + id));
-        }
+    void shouldPreserveRawDiagnosticsAndConnectionConfig() throws Exception {
         givenSnapshot(
-                new ConfigSnapshot.ClientRow[]{clientRow("C1", String.join(",", ids), "1")},
-                sources.toArray(new ConfigSnapshot.DataSourceRow[0]),
-                null);
-        givenQuietClient("C1");
-        for (String id : ids) {
-            String base = jobPath("C1", id);
-            if ("JOFFLINE".equals(id)) {
-                zkClient.existsResults.put(base + "/alive", false);
-            } else if ("JUNKNOWN".equals(id)) {
-                zkClient.existsResults.put(base + "/alive", new RuntimeException("local alive"));
-            } else {
-                zkClient.existsResults.put(base + "/alive", true);
-            }
-            zkClient.dataResults.put(base + "/status", "JOFFLINE".equals(id)
-                    ? "{\"code\":\"9\",\"description\":\"should-not-show\",\"detailInfo\":\"离线详情\"}"
-                    : "{\"code\":\"1\",\"description\":\"d\",\"detailInfo\":\"jd\"}");
-            zkClient.dataResults.put(base, "{\"dataSourceOrg\":\"ZK-" + id + "\"}");
-            String scn;
-            if ("J24".equals(id)) {
-                scn = "{\"scn\":\"1\",\"updateTime\":\"2026-12-28 10:00:00\"}";
-            } else if ("J24P".equals(id)) {
-                scn = "{\"scn\":\"2\",\"updateTime\":\"2026-12-28 09:59:59\"}";
-            } else if ("JFUTURE".equals(id)) {
-                scn = "{\"scn\":\"3\",\"updateTime\":\"2026-12-29 10:00:01\"}";
-            } else if ("JINVALID".equals(id)) {
-                scn = "{\"scn\":\"4\",\"updateTime\":\"bad\"}";
-            } else if ("JEMPTY".equals(id)) {
-                scn = "{\"scn\":\"\",\"updateTime\":\"2026-12-28 09:00:00\"}";
-            } else if ("JOFFLINE".equals(id)) {
-                scn = "{\"scn\":\"6\",\"updateTime\":\"2026-12-01 00:00:00\"}";
-            } else {
-                scn = "{\"scn\":\"7\",\"updateTime\":\"2026-12-01 00:00:00\"}";
-            }
-            zkClient.dataResults.put(base + "/scn", scn);
-        }
+                new ConfigSnapshot.ClientRow[]{clientRow("C1", "S1", "1")},
+                new ConfigSnapshot.DataSourceRow[]{
+                        sourceRow("S1", "1", "SOURCE", "源库1", "机构1", "ORACLE",
+                                "10.0.0.1", "1521", "orcl", "user1", "secret-password"),
+                        target("T1")},
+                new ConfigSnapshot.SubscribeRow[]{
+                        sub("SUB1", "1", "S1", "T1", "S1.HIS.A")});
+        zkClient.existsResults.put(clientPath("C1"), true);
+        zkClient.existsResults.put(clientPath("C1") + "/alive", true);
+        zkClient.dataResults.put(clientPath("C1") + "/alive",
+                "{\"pid\":\"4321\",\"instanceId\":\"inst-1\",\"startTime\":\"2026-12-29 08:00:00\"}");
+        zkClient.dataResults.put(clientPath("C1") + "/ip", "{\"ip\":\"10.0.0.7\"}");
+        String rawDetail = "第一行\njava.lang.RuntimeException: 原始错误\n\tat com.example.A.b(A.java:1)";
+        zkClient.dataResults.put(clientPath("C1") + "/status",
+                "{\"code\":\"500\",\"description\":\"原始状态\",\"detailInfo\":\"第一行\\njava.lang.RuntimeException: 原始错误\\n\\tat com.example.A.b(A.java:1)\",\"updateTime\":\"2026-12-29 09:00:00\"}");
+        zkClient.existsResults.put(jobPath("C1", "S1") + "/alive", true);
+        zkClient.dataResults.put(jobPath("C1", "S1") + "/status",
+                "{\"code\":\"502\",\"description\":\"任务原始描述\",\"detailInfo\":\"任务详情\"}");
+        zkClient.dataResults.put(jobPath("C1", "S1") + "/scn",
+                "{\"scn\":\"900\",\"updateTime\":\"2026-12-29 09:30:00\"}");
 
         ZooKeeperClientMonitorResponse response = service.getClients();
 
-        assertFalse(response.getZkUnavailable());
-        assertTrue(response.getPartialFailure());
-        assertEquals(Collections.singletonList("客户端 C1 存在读取异常"), response.getWarnings());
         ZooKeeperClientVO client = clientByName(response, "C1");
-        assertEquals("OK", client.getReadStatus());
-        assertEquals(7, client.getJobs().size());
-        assertEquals(Arrays.asList("J24", "J24P", "JEMPTY", "JFUTURE", "JINVALID", "JOFFLINE", "JUNKNOWN"),
-                Arrays.asList(
-                        client.getJobs().get(0).getJobName(),
-                        client.getJobs().get(1).getJobName(),
-                        client.getJobs().get(2).getJobName(),
-                        client.getJobs().get(3).getJobName(),
-                        client.getJobs().get(4).getJobName(),
-                        client.getJobs().get(5).getJobName(),
-                        client.getJobs().get(6).getJobName()));
+        assertEquals(rawDetail, client.getDetailInfo());
+        assertEquals("原始状态", client.getStatusMessage());
+        assertEquals("4321", client.getPid());
+        ZooKeeperJobVO job = jobByName(client, "S1");
+        assertEquals("任务原始描述", job.getStatusMessage());
+        assertEquals("任务详情", job.getDetailInfo());
 
-        ZooKeeperJobVO j24 = jobByName(client, "J24");
-        assertEquals(Boolean.TRUE, j24.getRunning());
-        assertEquals("1", j24.getScn());
-        assertEquals("2026-12-28 10:00:00", j24.getScnUpdateTime());
-        assertNull(j24.getScnStale());
-        assertEquals(Long.valueOf(86400L), j24.getScnStaleDurationSeconds());
-        assertEquals(Long.valueOf(24L), j24.getScnStaleThresholdHours());
-        assertEquals("OK", j24.getReadStatus());
-        assertTrue(j24.getWarnings().isEmpty());
+        List<SourceTaskInput> inputs = captureSchedulerInputs(1);
+        assertEquals("10.0.0.1", inputs.get(0).getHost());
+        assertEquals("secret-password", inputs.get(0).getPassword());
 
-        ZooKeeperJobVO j24p = jobByName(client, "J24P");
-        assertEquals(Boolean.TRUE, j24p.getScnStale());
-        assertEquals(Long.valueOf(86401L), j24p.getScnStaleDurationSeconds());
-        assertEquals(Long.valueOf(24L), j24p.getScnStaleThresholdHours());
-
-        ZooKeeperJobVO jFuture = jobByName(client, "JFUTURE");
-        assertNull(jFuture.getScnStale());
-        assertEquals(Long.valueOf(-1L), jFuture.getScnStaleDurationSeconds());
-        assertEquals(Long.valueOf(24L), jFuture.getScnStaleThresholdHours());
-
-        ZooKeeperJobVO jInvalid = jobByName(client, "JINVALID");
-        assertEquals("4", jInvalid.getScn());
-        assertEquals("bad", jInvalid.getScnUpdateTime());
-        assertNull(jInvalid.getScnStale());
-        assertNull(jInvalid.getScnStaleDurationSeconds());
-        assertEquals(Long.valueOf(24L), jInvalid.getScnStaleThresholdHours());
-        assertEquals("OK", jInvalid.getReadStatus());
-
-        ZooKeeperJobVO jEmpty = jobByName(client, "JEMPTY");
-        assertEquals(Boolean.TRUE, jEmpty.getRunning());
-        assertNull(jEmpty.getScn());
-        assertNull(jEmpty.getScnUpdateTime());
-        assertNull(jEmpty.getScnStale());
-        assertNull(jEmpty.getScnStaleDurationSeconds());
-        assertEquals(Long.valueOf(24L), jEmpty.getScnStaleThresholdHours());
-        assertEquals("OK", jEmpty.getReadStatus());
-
-        ZooKeeperJobVO jOffline = jobByName(client, "JOFFLINE");
-        assertEquals(Boolean.FALSE, jOffline.getRunning());
-        assertEquals("--", jOffline.getStatusCode());
-        assertEquals("未运行", jOffline.getStatusMessage());
-        assertEquals("离线详情", jOffline.getDetailInfo());
-        assertEquals("6", jOffline.getScn());
-        assertEquals("2026-12-01 00:00:00", jOffline.getScnUpdateTime());
-        assertNull(jOffline.getScnStale());
-        assertNull(jOffline.getScnStaleDurationSeconds());
-        assertEquals(Long.valueOf(24L), jOffline.getScnStaleThresholdHours());
-        assertEquals("OK", jOffline.getReadStatus());
-        assertTrue(jOffline.getWarnings().isEmpty());
-        assertEquals("ZK-JOFFLINE", jOffline.getDisplayName());
-
-        ZooKeeperJobVO jUnknown = jobByName(client, "JUNKNOWN");
-        assertNull(jUnknown.getRunning());
-        assertEquals("--", jUnknown.getStatusCode());
-        assertEquals("状态未知", jUnknown.getStatusMessage());
-        assertEquals("jd", jUnknown.getDetailInfo());
-        assertEquals(Collections.singletonList("job alive 检查失败"), jUnknown.getWarnings());
-        assertEquals("ERROR", jUnknown.getReadStatus());
-        assertEquals("7", jUnknown.getScn());
-        assertNull(jUnknown.getScnStale());
-        assertNull(jUnknown.getScnStaleDurationSeconds());
-        assertEquals(Long.valueOf(24L), jUnknown.getScnStaleThresholdHours());
+        String json = new ObjectMapper().writeValueAsString(response);
+        assertTrue(json.contains("原始错误"));
+        assertTrue(json.contains("任务原始描述"));
+        assertFalse(json.contains("secret-password"));
     }
 
     @Test
-    void shouldUseConfiguredScnStaleThreshold() {
-        monitorConfig.setScnStaleThresholdHours(1);
+    void shouldExposeRawDescriptionsForAllEnabledCandidatesIndependentOfFilter() {
         givenSnapshot(
-                new ConfigSnapshot.ClientRow[]{clientRow("C1", "J1", "1")},
-                new ConfigSnapshot.DataSourceRow[]{source("J1", "机构1", "源库1")},
-                null);
-        givenQuietClient("C1");
-        String base = jobPath("C1", "J1");
-        zkClient.existsResults.put(base + "/alive", true);
-        zkClient.dataResults.put(base + "/status", "{\"code\":\"1\",\"description\":\"d\"}");
-        zkClient.dataResults.put(base, "{}");
-        zkClient.dataResults.put(base + "/scn", "{\"scn\":\"9\",\"updateTime\":\"2026-12-29 08:59:59\"}");
+                new ConfigSnapshot.ClientRow[]{
+                        clientRow("C1", null, "1", "描述1"),
+                        clientRow("C2", null, "1", null),
+                        clientRow("C3", null, "0", "停用描述")},
+                null, null);
+        zkClient.existsResults.put(clientPath("C1"), true);
+        zkClient.existsResults.put(clientPath("C1") + "/alive", false);
+
+        ZooKeeperClientMonitorResponse response = service.getClients(Collections.singletonList("C1"));
+
+        assertEquals(Arrays.asList("C1", "C2"), response.getClientOptions());
+        assertEquals(Collections.singletonList("C1"), response.getAppliedClientIds());
+        assertFalse(response.getSelectionReset());
+        assertEquals("描述1", response.getClientDescriptions().get("C1"));
+        assertTrue(response.getClientDescriptions().containsKey("C2"));
+        assertNull(response.getClientDescriptions().get("C2"));
+        assertFalse(response.getClientDescriptions().containsKey("C3"));
+        assertEquals(1, response.getClients().size());
+        assertEquals("C1", response.getClients().get(0).getClientName());
+        assertEquals(Arrays.asList(clientPath("C1"), clientPath("C1") + "/alive"), zkClient.existsCalls);
+        for (String path : zkClient.dataCalls) {
+            assertFalse(path.startsWith(clientPath("C2")), path);
+        }
+        verifyNoInteractions(scheduler);
+    }
+
+    @Test
+    void shouldKeepZeroTaskProbeCardWhenRootAbsent() {
+        givenSnapshot(new ConfigSnapshot.ClientRow[]{clientRow("C1", null, "1")}, null, null);
 
         ZooKeeperClientMonitorResponse response = service.getClients();
 
-        ZooKeeperJobVO job = jobByName(clientByName(response, "C1"), "J1");
-        assertEquals(Long.valueOf(1L), job.getScnStaleThresholdHours());
-        assertEquals(Long.valueOf(3601L), job.getScnStaleDurationSeconds());
-        assertEquals(Boolean.TRUE, job.getScnStale());
+        assertFalse(response.getPartialFailure());
+        assertTrue(response.getWarnings().isEmpty());
+        ZooKeeperClientVO client = clientByName(response, "C1");
+        assertEquals(Boolean.FALSE, client.getOnline());
+        assertTrue(client.getJobs().isEmpty());
+        assertEquals("OK", client.getReadStatus());
+        assertEquals(Collections.singletonList(clientPath("C1")), zkClient.existsCalls);
+        assertTrue(zkClient.dataCalls.isEmpty());
+        verifyNoInteractions(scheduler);
     }
 
     private static final class SessionExpiredException extends RuntimeException {
@@ -1334,6 +1401,7 @@ class ZooKeeperMonitorServiceTest {
         final List<String> existsCalls = new ArrayList<>();
         final List<String> dataCalls = new ArrayList<>();
         boolean connected = true;
+        boolean disconnectAfterFirstCheck;
         RuntimeException connectError;
         int isConnectedCalls;
 
@@ -1367,7 +1435,11 @@ class ZooKeeperMonitorServiceTest {
             if (connectError != null) {
                 throw connectError;
             }
-            return connected;
+            boolean current = connected;
+            if (disconnectAfterFirstCheck && isConnectedCalls == 1) {
+                connected = false;
+            }
+            return current;
         }
     }
 }

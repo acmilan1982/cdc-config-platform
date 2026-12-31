@@ -29,9 +29,17 @@ public class NodeDataParser {
     }
 
     public String getTextField(JsonNode node, String fieldName) {
-        if (node == null || !node.has(fieldName) || node.get(fieldName).isNull()) {
+        if (node == null || !node.isObject() || !node.has(fieldName)) {
             return null;
         }
-        return node.get(fieldName).asText();
+        JsonNode value = node.get(fieldName);
+        if (value == null || value.isNull() || value.isMissingNode() || !value.isValueNode()) {
+            return null;
+        }
+        String text = value.asText();
+        if (text == null || text.trim().isEmpty()) {
+            return null;
+        }
+        return text;
     }
 }

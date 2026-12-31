@@ -166,40 +166,58 @@ describe('ClientCard 探针三态与基本字段', () => {
     expect(wrapper.find('.detail-content').classes()).not.toContain('terminal-text--error')
   })
 
-  it('缺失字段使用占位符，路径展示在卡头提示内容中', async () => {
+  it('R3-04 缺失或空白字段统一使用 -- 占位，路径展示在卡头提示内容中', async () => {
     const wrapper = await mountCard(
       baseClient({
-        ip: null,
+        ip: '   ',
         statusCode: null,
-        statusMessage: null,
+        statusMessage: '',
         updateTime: null,
-        pid: '--',
-        startTime: '--'
+        pid: '',
+        startTime: '  '
       })
     )
-    const text = wrapper.text()
-    expect(text).toContain('IP')
-    expect(text).toContain('—')
-    expect(text).toContain('--')
+    const contents = wrapper.findAll('.el-descriptions__content').map((el) => el.text().trim())
+    expect(contents).toEqual(['--', '--', '--', '--', '--', '--'])
     expect(wrapper.find('.card-header').text()).toContain('hosp-006')
   })
 
-  it('客户端告警与任务告警就近显示且不覆盖已知状态', async () => {
+  it('R3 移除卡片与任务告警条，告警不在卡片文本中展示且不覆盖已知状态', async () => {
     const wrapper = await mountCard(
       baseClient({
+        readStatus: 'PARTIAL',
         warnings: ['alive 读取失败'],
-        jobs: [baseJob({ warnings: ['SCN 读取失败'], sourceModification: smSuccess() })]
+        jobs: [
+          baseJob({
+            readStatus: 'PARTIAL',
+            warnings: ['SCN 读取失败'],
+            sourceModification: smSuccess()
+          })
+        ]
       })
     )
     const text = wrapper.text()
-    expect(text).toContain('alive 读取失败')
-    expect(text).toContain('SCN 读取失败')
     expect(text).toContain('在线')
+    expect(wrapper.find('.el-alert').exists()).toBe(false)
+    expect(wrapper.find('.card-alert').exists()).toBe(false)
+    expect(wrapper.find('.jobs-alert').exists()).toBe(false)
+    expect(text).not.toContain('alive 读取失败')
+    expect(text).not.toContain('SCN 读取失败')
+    expect(text).not.toContain('读取异常')
   })
 
-  it('readStatus=ERROR 且无告警时显示读取异常', async () => {
-    const wrapper = await mountCard(baseClient({ readStatus: 'ERROR', warnings: [] }))
-    expect(wrapper.text()).toContain('读取异常')
+  it('R3-05 探针未知不在卡片内展示原因，仅保留橙色未知状态', async () => {
+    const wrapper = await mountCard(
+      baseClient({
+        online: null,
+        readStatus: 'ERROR',
+        warnings: ['client alive 检查失败'],
+        jobs: []
+      })
+    )
+    expect(wrapper.text()).toContain('未知')
+    expect(wrapper.find('.el-alert').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('client alive 检查失败')
   })
 })
 
@@ -246,7 +264,7 @@ describe('ClientCard 任务表结构与列约束（UI-01）', () => {
     expect(headerCells[4].find('.sm-cell').exists()).toBe(false)
   })
 
-  it('前三列弹性（min-width 90/55/80），两个时间列固定 160/170，状态列溢出提示', async () => {
+  it('前三列弹性（min-width 90/55/80），两个时间列固定 160/170，状态列使用自定义单行渲染', async () => {
     const wrapper = await mountCard(baseClient())
     const columns = wrapper.findAllComponents({ name: 'ElTableColumn' })
     expect(columns.length).toBe(5)
@@ -254,11 +272,12 @@ describe('ClientCard 任务表结构与列约束（UI-01）', () => {
     expect(columns[0].props('minWidth')).toBe('90')
     expect(columns[1].props('width')).toBeFalsy()
     expect(columns[1].props('minWidth')).toBe('55')
-    expect(columns[1].props('showOverflowTooltip')).toBe(true)
+    expect(columns[1].props('showOverflowTooltip')).toBeFalsy()
     expect(columns[2].props('width')).toBeFalsy()
     expect(columns[2].props('minWidth')).toBe('80')
     expect(columns[3].props('width')).toBe('160')
     expect(columns[4].props('width')).toBe('170')
+    expect(wrapper.find('.status-col .status-text').exists()).toBe(true)
   })
 
   it('长任务名称、长状态描述与长 SCN 提供完整悬停内容', async () => {
@@ -282,52 +301,174 @@ describe('ClientCard 任务表结构与列约束（UI-01）', () => {
       .findAllComponents({ name: 'ElTooltip' })
       .map((tooltip) => tooltip.props('content'))
     expect(contentProps).toContain(longName)
+    expect(contentProps).toContain(longStatus)
     expect(contentProps).toContain(longScn)
-    const statusColumn = wrapper
-      .findAllComponents({ name: 'ElTableColumn' })
-      .find((col) => col.props('label') === '状态描述')
-    expect(statusColumn?.props('showOverflowTooltip')).toBe(true)
   })
 
-  it('任务按 jobName 升序，displayName 缺失时回退 jobName；无任务计数 0；超过 8 项可滚动', async () => {
+  it('R3-06/R3-10 任务按 jobName 升序，任务名称仅取 displayName，空白显示 --；无任务计数 0；8/9/12 项滚动类边界', async () => {
     const wrapper = await mountCard(
       baseClient({
         jobs: [
           baseJob({ jobName: 'job-b', displayName: '' }),
-          baseJob({ jobName: 'job-a', displayName: '展示A' })
+          baseJob({ jobName: 'job-c', displayName: '   ' }),
+          baseJob({ jobName: 'job-a', displayName: ' 展示A ' })
         ]
       })
     )
     const names = wrapper.findAll('.job-name-text').map((el) => el.text())
-    expect(names).toEqual(['展示A', 'job-b'])
+    expect(names).toEqual(['展示A', '--', '--'])
+    expect(wrapper.findAll('.job-name-text--empty').length).toBe(2)
+    expect(wrapper.find('.job-name-text').text()).not.toContain('job-')
+    expect(wrapper.findAll('.path-icon-small').length).toBe(3)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await wrapper.find('.path-icon-small').trigger('mouseenter')
+    await vi.advanceTimersByTimeAsync(600)
+    await nextTick()
+    expect(document.body.textContent).toContain('任务标识：job-a')
+    expect(document.body.textContent).toContain('节点路径：')
+    vi.useRealTimers()
 
     const empty = await mountCard(baseClient({ jobs: [] }))
     expect(empty.text()).toContain('采集任务 (0)')
     expect(empty.find('.jobs-table-wrap').classes()).not.toContain('scrollable')
 
-    const manyJobs = Array.from({ length: 9 }, (_, i) =>
-      baseJob({ jobName: `job-${String(i).padStart(2, '0')}`, displayName: `任务${i}` })
-    )
-    const many = await mountCard(baseClient({ jobs: manyJobs }))
+    const makeJobs = (count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        baseJob({ jobName: `job-${String(i).padStart(2, '0')}`, displayName: `任务${i}` })
+      )
+    const eight = await mountCard(baseClient({ jobs: makeJobs(8) }))
+    expect(eight.text()).toContain('采集任务 (8)')
+    expect(eight.find('.jobs-table-wrap').classes()).not.toContain('scrollable')
+    const many = await mountCard(baseClient({ jobs: makeJobs(9) }))
     expect(many.text()).toContain('采集任务 (9)')
     expect(many.find('.jobs-table-wrap').classes()).toContain('scrollable')
+    const twelve = await mountCard(baseClient({ jobs: makeJobs(12) }))
+    expect(twelve.text()).toContain('采集任务 (12)')
+    expect(twelve.find('.jobs-table-wrap').classes()).toContain('scrollable')
   })
 
-  it('空 SCN 显示“—”；仅 scnStale=true 突出 SCN 更新时间并保留阈值提示', async () => {
+  it('R3-08 SCN 缺失或无效时两列均为 --；SCN 有效但时间无效仅时间占位；不依赖 running', async () => {
     const wrapper = await mountCard(
       baseClient({
         jobs: [
           baseJob({ jobName: 'a', scn: null, scnUpdateTime: null, scnStale: null }),
-          baseJob({ jobName: 'b', scnStale: true }),
-          baseJob({ jobName: 'c', scnStale: false })
+          baseJob({
+            jobName: 'b',
+            scn: '  ',
+            scnUpdateTime: '2026-12-29 09:00:00',
+            scnStale: true
+          }),
+          baseJob({
+            jobName: 'c',
+            running: false,
+            scn: '12345',
+            scnUpdateTime: null,
+            scnStale: true
+          }),
+          baseJob({
+            jobName: 'd',
+            running: false,
+            scn: '67890',
+            scnUpdateTime: '2026-12-29 09:00:00',
+            scnStale: true,
+            scnStaleThresholdHours: 24,
+            scnStaleDurationSeconds: 90000
+          })
         ]
       })
     )
-    expect(wrapper.findAll('.scn-value--empty').length).toBe(1)
-    expect(wrapper.findAll('.scn-value--empty')[0].text()).toBe('—')
+    expect(wrapper.findAll('.scn-value--empty').length).toBe(2)
+    expect(wrapper.findAll('.scn-value--empty').map((el) => el.text())).toEqual(['--', '--'])
+    expect(wrapper.findAll('.scn-time-value--empty').length).toBe(3)
+    expect(wrapper.findAll('.scn-time-value--empty').map((el) => el.text())).toEqual(['--', '--', '--'])
+    expect(wrapper.findAll('.scn-value').map((el) => el.text())).toEqual(['--', '--', '12345', '67890'])
+    expect(wrapper.findAll('.scn-time-value').map((el) => el.text())).toEqual([
+      '--',
+      '--',
+      '--',
+      '2026-12-29 09:00:00'
+    ])
     const stale = wrapper.findAll('.scn-time-stale')
     expect(stale.length).toBe(1)
     expect(stale[0].text()).toBe('2026-12-29 09:00:00')
+  })
+})
+
+describe('ClientCard R3 状态描述列', () => {
+  it('R3-07 alive 确认存在且 description 有效时展示原描述', async () => {
+    const wrapper = await mountCard(
+      baseClient({ jobs: [baseJob({ running: true, statusMessage: '采集运行中' })] })
+    )
+    const status = wrapper.find('.status-col .status-text')
+    expect(status.text()).toBe('采集运行中')
+    expect(status.classes()).not.toContain('status-text--error')
+  })
+
+  it('R3-07 alive 确认不存在显示未运行，不使用红色错误', async () => {
+    const wrapper = await mountCard(
+      baseClient({
+        jobs: [
+          baseJob({
+            running: false,
+            statusCode: '--',
+            statusMessage: '未运行',
+            warnings: ['job status 节点不存在']
+          })
+        ]
+      })
+    )
+    const status = wrapper.find('.status-col .status-text')
+    expect(status.text()).toBe('未运行')
+    expect(status.classes()).not.toContain('status-text--error')
+  })
+
+  it('R3-07 其余局部状态异常统一红色状态获取失败并悬停具体原因，不串到第五列', async () => {
+    const wrapper = await mountCard(
+      baseClient({
+        jobs: [
+          baseJob({
+            jobName: 'a',
+            running: null,
+            statusCode: '--',
+            statusMessage: '状态获取失败',
+            warnings: ['job alive 检查失败'],
+            readStatus: 'ERROR',
+            sourceModification: smSuccess('2026-12-29 09:30:00')
+          }),
+          baseJob({
+            jobName: 'b',
+            running: true,
+            statusCode: '--',
+            statusMessage: '状态获取失败',
+            warnings: ['job status 描述', 'job status description 不可用'],
+            readStatus: 'PARTIAL',
+            sourceModification: smSuccess('2026-12-29 08:00:00')
+          }),
+          baseJob({
+            jobName: 'c',
+            running: true,
+            statusMessage: '',
+            warnings: null,
+            readStatus: 'OK'
+          })
+        ]
+      })
+    )
+    const statuses = wrapper.findAll('.status-col .status-text')
+    expect(statuses.length).toBe(3)
+    for (const el of statuses) {
+      expect(el.text()).toBe('状态获取失败')
+      expect(el.classes()).toContain('status-text--error')
+    }
+    const tooltipContents = wrapper
+      .findAllComponents({ name: 'ElTooltip' })
+      .map((tooltip) => tooltip.props('content'))
+    expect(tooltipContents).toContain('job alive 检查失败')
+    expect(tooltipContents).toContain('job status 描述；job status description 不可用')
+    expect(tooltipContents).toContain('状态获取失败')
+    const cells = wrapper.findAll('.sm-cell')
+    expect(cells[0].text()).toBe('2026-12-29 09:30:00')
+    expect(cells[1].text()).toBe('2026-12-29 08:00:00')
   })
 })
 
@@ -673,5 +814,67 @@ describe('ClientCard 第五列状态与悬停分层（UI-02/UI-03）', () => {
     const cells = wrapper.findAll('.sm-cell')
     expect(cells[0].text()).toBe('2026-12-29 09:00:00')
     expect(cells[1].text()).toBe('查询中')
+  })
+
+  it('R3-09 closeOverlays 关闭详情弹窗、详细信息浮层与第五列浮层并清空快照', async () => {
+    const wrapper = await mountCard(
+      baseClient({
+        jobs: [
+          baseJob({
+            jobName: 'a',
+            sourceModification: sm({
+              status: 'FAILED',
+              latestModifiedTime: null,
+              queryEndedAt: null,
+              failedAt: '2026-12-29 10:08:00',
+              failureStage: 'CONNECT',
+              reason: 'R3_CLOSE_OVERLAY'
+            })
+          })
+        ]
+      })
+    )
+    const pop = await hoverSmCell(wrapper)
+    const link = pop.querySelector('.sm-detail-link') as HTMLButtonElement
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    vi.useRealTimers()
+    await flushPromises()
+    await nextTick()
+    expect(document.querySelector('.sm-detail-body')).not.toBeNull()
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const detailContent = wrapper.find('.detail-content')
+    await detailContent.trigger('mouseenter')
+    await vi.advanceTimersByTimeAsync(400)
+    await nextTick()
+    const detailPoppers = Array.from(document.querySelectorAll('.detail-popover-content'))
+    const visibleDetail = detailPoppers.filter((el) => {
+      const popper = el.closest('.el-popper') as HTMLElement | null
+      return !popper || popper.style.display !== 'none'
+    })
+    expect(visibleDetail.length).toBeGreaterThan(0)
+
+    ;(wrapper.vm as unknown as { closeOverlays: () => void }).closeOverlays()
+    await vi.advanceTimersByTimeAsync(500)
+    await nextTick()
+    await flushPromises()
+    vi.useRealTimers()
+    await nextTick()
+
+    const dialog = wrapper.findComponent(SourceModificationDetailDialog)
+    expect(dialog.props('modelValue')).toBe(false)
+    expect(dialog.props('snapshot')).toBeNull()
+    const visibleAfter = Array.from(document.querySelectorAll('.sm-popover-content')).filter((el) => {
+      const popper = el.closest('.el-popper') as HTMLElement | null
+      return !popper || popper.style.display !== 'none'
+    })
+    expect(visibleAfter.length).toBe(0)
+    const visibleDetailAfter = Array.from(
+      document.querySelectorAll('.detail-popover-content')
+    ).filter((el) => {
+      const popper = el.closest('.el-popper') as HTMLElement | null
+      return !popper || popper.style.display !== 'none'
+    })
+    expect(visibleDetailAfter.length).toBe(0)
   })
 })
